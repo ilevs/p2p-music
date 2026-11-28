@@ -4,6 +4,9 @@ on:
   push:
     branches: [claude/project-thread-vrkla3]
     paths: [probe/**, .github/workflows/singles-probe.yml]
+concurrency:
+  group: singles-probe
+  cancel-in-progress: true
 jobs:
   probe:
     runs-on: ubuntu-latest

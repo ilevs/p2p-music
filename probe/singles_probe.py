@@ -120,15 +120,21 @@ def search(q):
     return res, time.time() - t
 
 TORRENTS = {}
+FAILS = []
 def files_of(r):
     k = (r["src"], r["id"])
     if k not in TORRENTS:
         try:
             url = "https://d.rutor.info/download/" + r["id"] if r["src"] == "rutor" else r["id"]
-            t = time.time(); raw = get(url)
+            if r["src"] == "knaben": time.sleep(3)
+            t = time.time()
+            try: raw = get(url)
+            except Exception as e:
+                if "429" not in str(e): raise
+                time.sleep(20); t = time.time(); raw = get(url)
             TORRENTS[k] = (torrent_files(raw), time.time() - t)
         except Exception as e:
-            TORRENTS[k] = (None, 0); print(f"torrent fail {r['title']}: {e}", file=sys.stderr)
+            TORRENTS[k] = (None, 0); FAILS.append(1); print(f"torrent fail {r['title']}: {e}", file=sys.stderr)
     return TORRENTS[k][0]
 
 COLLECTION = re.compile(r"дискограф|discograph|сборник|collection|антолог|antholog|альбомы|albums|\d{4}\s*[-–]\s*\d{4}", re.I)
@@ -234,11 +240,12 @@ def main():
             print("deezer fail", artist, e, file=sys.stderr); continue
         singles = [x for x in albums if x.get("record_type") == "single"][:SINGLES_PER_ARTIST]
         full = [x for x in albums if x.get("record_type") in ("album", "ep")]
-        album_isrc, album_keys = set(), set()
+        album_isrc, album_keys, key_album = set(), set(), {}
         for x in full[:25]:
             try:
                 for t in deezer(f"album/{x['id']}/tracks?limit=100")["data"]:
                     album_isrc.add(t.get("isrc")); album_keys.add((key(t["title"]), round(t.get("duration", 0) / 5)))
+                    key_album.setdefault(key(t["title"]), store_title(x["title"]))
             except Exception as e:
                 print("deezer album fail", e, file=sys.stderr)
         wide, wide_s = search(artist)
@@ -258,6 +265,13 @@ def main():
                 for r in rank(artist, title, exact)[:6]:
                     tf = files_of(r)
                     if tf: extra.append((r, tf))
+                m0 = track_match(artist, t["title"], rel + extra)
+                via = key_album.get(key(t["title"]))
+                if not m0 and via:
+                    found, _ = search(f"{artist} {via}")
+                    for r in rank(artist, via, found)[:3]:
+                        tf = files_of(r)
+                        if tf: extra.append((r, tf))
                 t0 = time.perf_counter(); m = track_match(artist, t["title"], rel + extra); match_ms = (time.perf_counter() - t0) * 1000
                 on_album = t.get("isrc") in album_isrc
                 on_album_title = (key(t["title"]), round(t.get("duration", 0) / 5)) in album_keys
@@ -268,7 +282,7 @@ def main():
                              "current_release": cur_r and cur_r["title"], "current_files": (cur_files or [])[:3],
                              "current_n_files": len(cur_files or []), "current_exact_file": cur_exact,
                              "track_release": m and m[1]["title"], "track_file": m and m[2],
-                             "match_ms": round(match_ms, 2)})
+                             "match_ms": round(match_ms, 2), "via_album": via, "plain": not VERSION.search(t["title"])})
                 json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
                 print(f"{artist} | {t['title']} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
     n = len(rows)
@@ -279,8 +293,14 @@ def main():
     print(f"METRIC singles_found_current={share(lambda r: r['current_n_files'] > 0)}")
     print(f"METRIC singles_found_current_exact_file={share(lambda r: r['current_exact_file'])}")
     print(f"METRIC singles_found_track_matcher={share(lambda r: r['track_file'])}")
+    plain = [r for r in rows if r["plain"]]
+    print(f"METRIC singles_plain_total={len(plain)}")
+    print(f"METRIC singles_plain_found_current={sum(1 for r in plain if r['current_n_files'] > 0)}/{len(plain)}")
+    print(f"METRIC singles_plain_found_track_matcher={sum(1 for r in plain if r['track_file'])}/{len(plain)}")
+    print(f"METRIC singles_with_catalog_album_title={sum(1 for r in rows if r['via_album'])}/{n}")
     ms = sorted(r["match_ms"] for r in rows)
     if ms: print(f"METRIC track_match_median_ms={ms[len(ms)//2]} max_ms={ms[-1]}")
+    print(f"METRIC torrent_fetch_failures={len(FAILS)}")
     tt = sorted(v[1] for v in TORRENTS.values() if v[0])
     if tt: print(f"METRIC torrent_file_median_s={tt[len(tt)//2]:.2f} n={len(tt)}")
     nf = sorted(len(v[0][1]) for v in TORRENTS.values() if v[0])
