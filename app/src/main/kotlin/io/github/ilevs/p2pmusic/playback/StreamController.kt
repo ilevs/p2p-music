@@ -161,6 +161,7 @@ class StreamController(
     ) {
         val before = state.value
         mutableState.update { StreamState(isLoading = true, albumId = albumId, opening = opening) }
+        watchStats()
         val mine = ++opens
         scope.launch {
             val result =
@@ -171,6 +172,7 @@ class StreamController(
             if (mine != opens) return@launch
             result
                 .onSuccess { album ->
+                    log.info { "shows «${album.name}»" }
                     hash = album.hash
                     mutableState.update {
                         it.copy(torrentName = album.name, files = album.files, isLoading = false, coverUrl = coverUrl)
@@ -301,7 +303,10 @@ class StreamController(
             scope.launch {
                 while (isActive) {
                     val handle = withContext(io) { hash?.let(engine::find) }
-                    if (handle != null) {
+                    if (state.value.isLoading) {
+                        // The DHT alone while an album opens: the peers and trackers of the album before would mislead.
+                        mutableState.update { it.copy(dhtNodes = engine.dhtNodes) }
+                    } else if (handle != null) {
                         val (status, trackers) = withContext(io) { handle.status() to trackerCounts(handle) }
                         // A disk error pauses the torrent silently; without this the track just never starts.
                         val diskError =
