@@ -12,8 +12,10 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.Deezer
+import io.github.ilevs.p2pmusic.catalog.Discogs
 import io.github.ilevs.p2pmusic.catalog.ITunes
 import io.github.ilevs.p2pmusic.catalog.MusicBrainz
+import io.github.ilevs.p2pmusic.catalog.NetEase
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
 import io.github.ilevs.p2pmusic.engine.SoulseekStalledException
 import io.github.ilevs.p2pmusic.engine.TorrentEngine
@@ -114,6 +116,8 @@ class AppGraph(
                 MusicBrainz(catalogClient)::searchAlbums,
                 ITunes(catalogClient)::searchAlbums,
                 Deezer(catalogClient)::searchAlbums,
+                Discogs(catalogClient)::searchAlbums,
+                NetEase(catalogClient)::searchAlbums,
             ),
             sources,
             stream,
