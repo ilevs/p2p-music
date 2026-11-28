@@ -13,6 +13,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: pip install libtorrent==2.0.11
-      - run: python3 tools/source_probe2.py | tee probe.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-libtorrent
+      - run: /usr/bin/python3 tools/source_probe2.py | tee probe.txt
       - run: grep -E '^(ROW2|METRIC|DEAD)' probe.txt >> "$GITHUB_STEP_SUMMARY"
