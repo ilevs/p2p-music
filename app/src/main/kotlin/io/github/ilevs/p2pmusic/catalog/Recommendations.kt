@@ -16,7 +16,10 @@ data class Artist(
     val picture: String = "",
 )
 
-/** Popular and similar artists on deezer.com: free, no key or account. Blocking. */
+/**
+ * Popular and similar artists on deezer.com: free, no key or account. Blocking.
+ * The app asks from the user's own device, so Deezer's chart is the one of the user's country, not a fixed one.
+ */
 class DeezerArtists(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl = "https://api.deezer.com/".toHttpUrl(),
