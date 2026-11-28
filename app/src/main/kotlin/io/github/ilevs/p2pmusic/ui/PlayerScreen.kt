@@ -18,11 +18,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
 import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.catalog.CatalogController
+import io.github.ilevs.p2pmusic.catalog.LrcLib
 import io.github.ilevs.p2pmusic.playback.StreamController
 
 /** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
@@ -45,12 +49,16 @@ fun PlayerScreen(
     controller: StreamController,
     catalog: CatalogController,
     cast: CastController,
+    lrclib: LrcLib,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(playback.albumId)
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    // Fetched as the player opens, so the lyrics button shows them at once.
+    val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
@@ -66,6 +74,9 @@ fun PlayerScreen(
             )
             // Where it plays: this device or a TV.
             CastButton(cast)
+            TextButton(onClick = { showLyrics = !showLyrics }) {
+                Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
+            }
         }
         // Landscape head units are short: the cover goes beside the controls instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -74,7 +85,11 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                PlayerCover(playback.coverUrl, Modifier.fillMaxHeight())
+                if (showLyrics) {
+                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    PlayerCover(playback.coverUrl, Modifier.fillMaxHeight())
+                }
                 PlayerControls(controller, catalog, playback, Modifier.weight(1f))
             }
         } else {
@@ -83,8 +98,12 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f),
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
-                Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    PlayerCover(playback.coverUrl)
+                if (showLyrics) {
+                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxWidth())
+                } else {
+                    Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                        PlayerCover(playback.coverUrl)
+                    }
                 }
                 PlayerControls(controller, catalog, playback, Modifier.fillMaxWidth())
             }

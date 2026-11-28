@@ -127,7 +127,7 @@ private fun ScreenContent(
 ) {
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onClose = onBack, modifier = modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
         null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
