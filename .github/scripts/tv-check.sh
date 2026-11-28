@@ -48,6 +48,15 @@ for _ in $(seq 20); do
   screen | grep -q 'text="Поиск"' && break
   sleep 1
 done || fail "No search screen after launch"
+# The first launch asks for the user's taste: its grid and buttons must be reachable by remote too.
+if screen | grep -q 'text="Кого вы слушаете'; then
+  dpad "Пропустить" DOWN 15 || fail "The taste poll's skip button cannot be reached by remote"
+  key CENTER
+  for _ in $(seq 10); do
+    screen | grep -q 'text="Поиск"' && break
+    sleep 1
+  done
+fi
 metric tv_launch_to_ui_s "$launched"
 adb exec-out screencap -p > screen-tv-start.png
 
