@@ -55,7 +55,6 @@ fun MainScreen(
     graph: AppGraph,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     val recs by graph.recs.state.collectAsState()
     val liked =
         graph.catalog.state
@@ -67,11 +66,20 @@ fun MainScreen(
     if (recs.needsPoll) {
         ArtistPollScreen(
             graph.recs,
-            onDone = { graph.recs.finishPoll(liked) },
+            onFinish = { graph.recs.finishPoll(liked) },
             modifier = modifier.safeDrawingPadding(),
         )
-        return
+    } else {
+        Tabs(graph, modifier)
     }
+}
+
+@Composable
+private fun Tabs(
+    graph: AppGraph,
+    modifier: Modifier = Modifier,
+) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
     val top = screens.lastOrNull()
@@ -122,15 +130,34 @@ fun MainScreen(
         // Each screen keeps its state while away: back from an album, the search shows the same query and tab.
         val saved = rememberSaveableStateHolder()
         saved.SaveableStateProvider(top?.name ?: tab.name) {
-            val back = { screens = screens.dropLast(1) }
-            when (top) {
-                Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = back, modifier = content)
-                Screen.Player -> PlayerScreen(graph.stream, graph.catalog, onClose = back, modifier = content)
-                Screen.Debug -> DebugScreen(graph.stream, onOpen = { open(Screen.Album) }, modifier = content)
-                Screen.Artists -> ArtistPollScreen(graph.recs, onDone = back, modifier = content)
-                null -> TabContent(tab, graph, onScreen = open, modifier = content)
-            }
+            ScreenContent(
+                top,
+                tab,
+                graph,
+                onScreen = open,
+                onBack = { screens = screens.dropLast(1) },
+                modifier = content,
+            )
         }
+    }
+}
+
+/** The [top] screen over the tabs, or the [tab] when nothing is opened over it. */
+@Composable
+private fun ScreenContent(
+    top: Screen?,
+    tab: Tab,
+    graph: AppGraph,
+    onScreen: (Screen) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (top) {
+        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, onClose = onBack, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
+        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
 }
 

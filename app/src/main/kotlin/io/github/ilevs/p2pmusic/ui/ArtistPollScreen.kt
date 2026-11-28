@@ -51,7 +51,7 @@ private const val NAME_LINES = 2
 @Composable
 fun ArtistPollScreen(
     recs: RecommendController,
-    onDone: () -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by recs.state.collectAsState()
@@ -90,8 +90,8 @@ fun ArtistPollScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            if (state.needsPoll) TextButton(onClick = onDone) { Text(stringResource(R.string.poll_skip)) }
-            Button(onClick = onDone) { Text(stringResource(R.string.poll_done, picked.size)) }
+            if (state.needsPoll) TextButton(onClick = onFinish) { Text(stringResource(R.string.poll_skip)) }
+            Button(onClick = onFinish) { Text(stringResource(R.string.poll_done, picked.size)) }
         }
     }
 }

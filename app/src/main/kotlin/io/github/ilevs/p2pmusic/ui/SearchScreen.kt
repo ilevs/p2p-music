@@ -40,7 +40,6 @@ import io.github.ilevs.p2pmusic.R
 import io.github.ilevs.p2pmusic.catalog.Album
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.RecommendController
-import io.github.ilevs.p2pmusic.catalog.RecommendState
 import io.github.ilevs.p2pmusic.catalog.coverUrl
 import io.github.ilevs.p2pmusic.search.SearchController
 import io.github.ilevs.p2pmusic.search.SearchResult
@@ -62,7 +61,6 @@ fun SearchScreen(
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
-    val recsState by recs.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var showAlbums by rememberSaveable { mutableStateOf(true) }
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
@@ -94,28 +92,19 @@ fun SearchScreen(
             )
         }
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
-        message?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = MESSAGE_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        message?.let { ErrorText(it) }
         // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             Suggestions(
-                recs = recsState,
+                recs = recs,
+                catalog = catalog,
                 queries = state.queries,
-                liked = catalogState.liked.map { it.id }.toSet(),
                 onQuery = {
                     query = it
                     showAlbums = true
                     search()
                 },
                 onAlbum = onAlbum,
-                onLike = catalog::toggleLike,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -135,20 +124,26 @@ fun SearchScreen(
 /** Artists for the user (a tap searches their albums), the chart's albums, then the recent [queries]. */
 @Composable
 private fun Suggestions(
-    recs: RecommendState,
+    recs: RecommendController,
+    catalog: CatalogController,
     queries: List<String>,
-    liked: Set<String>,
     onQuery: (String) -> Unit,
     onAlbum: (Album) -> Unit,
-    onLike: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by recs.state.collectAsState()
+    val liked =
+        catalog.state
+            .collectAsState()
+            .value.liked
+            .map { it.id }
+            .toSet()
     LazyColumn(modifier = modifier) {
-        if (recs.forYou.isNotEmpty()) {
-            item { Header(if (recs.isPersonal) R.string.for_you else R.string.popular_artists) }
+        if (state.forYou.isNotEmpty()) {
+            item { Header(if (state.isPersonal) R.string.for_you else R.string.popular_artists) }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recs.forYou, key = { it.id }) { artist ->
+                    items(state.forYou, key = { it.id }) { artist ->
                         ArtistTile(
                             artist,
                             isPicked = false,
@@ -159,8 +154,8 @@ private fun Suggestions(
                 }
             }
         }
-        if (recs.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
-        albumItems(recs.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, onLike)
+        if (state.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
+        albumItems(state.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, catalog::toggleLike)
         if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
         items(queries) { query ->
             Text(
@@ -288,4 +283,19 @@ private fun TwoLineRow(
         }
         content()
     }
+}
+
+/** A few lines at most: on a head unit's small screen long tracker errors left no room for the results. */
+@Composable
+private fun ErrorText(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = message,
+        color = MaterialTheme.colorScheme.error,
+        maxLines = MESSAGE_LINES,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }
