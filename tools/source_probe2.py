@@ -179,7 +179,7 @@ def main():
             continue
         params = lt.parse_magnet_uri(magnet)
         params.save_path = "/tmp/probe"
-        params.flags &= ~lt.torrent_flags.auto_managed
+        params.flags &= ~(lt.torrent_flags.auto_managed | lt.torrent_flags.paused)
         handle = ses.add_torrent(params)
         started[key] = (handle, time.monotonic())
     p(f"metadata: {len(started)} magnets added at once")
