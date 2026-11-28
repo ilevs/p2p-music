@@ -43,7 +43,7 @@ val cargoHost =
 tasks.named("preBuild") { dependsOn(cargoNdk) }
 
 android {
-    namespace = "io.github.ilevs.p2pmusic"
+    namespace = "io.github.ilevs.peerlude"
     compileSdk = 36
 
     defaultConfig {

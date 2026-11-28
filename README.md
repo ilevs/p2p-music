@@ -50,7 +50,7 @@ Android-приложение для стриминга музыки с опыт�
 
 ```bash
 keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 4096 \
-  -validity 10000 -alias p2p-music
+  -validity 10000 -alias peerlude
 ```
 
 Важно: после перехода с debug-ключа на release-ключ уже установленное
