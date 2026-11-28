@@ -91,7 +91,7 @@ class MediaServer(
     }
 }
 
-private fun copy(
+internal fun copy(
     input: InputStream,
     output: OutputStream,
     count: Long,

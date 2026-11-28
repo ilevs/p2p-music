@@ -54,7 +54,7 @@ internal data class CastMessage(
 )
 
 /** Where the TV's player is, as of [atMs] on the phone's clock. */
-private data class MediaStatus(
+internal data class MediaStatus(
     val sessionId: Long,
     val positionMs: Long,
     val isPlaying: Boolean,
@@ -186,9 +186,9 @@ class GoogleCastRenderer(
 
 private val requestIds = AtomicInteger()
 
-private fun request(type: String) = JSONObject().put("type", type).put("requestId", requestIds.incrementAndGet())
+internal fun request(type: String) = JSONObject().put("type", type).put("requestId", requestIds.incrementAndGet())
 
-private fun mediaStatus(json: JSONObject) =
+internal fun mediaStatus(json: JSONObject) =
     MediaStatus(
         sessionId = json.optLong("mediaSessionId"),
         positionMs = (json.optDouble("currentTime", 0.0) * MS_PER_SECOND).toLong(),
@@ -197,7 +197,7 @@ private fun mediaStatus(json: JSONObject) =
     )
 
 /** The transport id of the Default Media Receiver if it runs; another app on the TV means it does not. */
-private fun receiverTransport(json: JSONObject): String? {
+internal fun receiverTransport(json: JSONObject): String? {
     val apps = json.optJSONObject("status")?.optJSONArray("applications") ?: return null
     return (0 until apps.length())
         .map { apps.getJSONObject(it) }

@@ -149,7 +149,7 @@ private class NsdListener(
     }
 }
 
-private fun Element.text(tag: String) =
+internal fun Element.text(tag: String) =
     getElementsByTagName(tag)
         .item(0)
         ?.textContent

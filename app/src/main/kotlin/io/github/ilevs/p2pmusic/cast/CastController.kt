@@ -121,7 +121,7 @@ class CastController(
         scope.launch { withContext(remote) { renderer.close() } }
     }
 
-    private fun load() {
+    internal fun load() {
         val renderer = mutableActive.value ?: return
         val item = player.currentMediaItem ?: return
         val metadata = item.mediaMetadata
@@ -170,7 +170,7 @@ class CastController(
         }
     }
 
-    private fun command(block: Renderer.() -> Unit) {
+    internal fun command(block: Renderer.() -> Unit) {
         val renderer = mutableActive.value ?: return
         scope.launch {
             withContext(remote) { runCatching { renderer.block() } }.onFailure { log.warning("cast: $it") }
