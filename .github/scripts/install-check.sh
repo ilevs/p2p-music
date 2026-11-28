@@ -392,10 +392,11 @@ echo "::group::Play a catalog album from Soulseek"
 page="$(adb shell getconf PAGE_SIZE 2>/dev/null | tr -d '\r')"
 user="p2pm-${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}-$(adb shell getprop ro.build.version.sdk | tr -d '\r')-${page:-4096}"
 # Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows.
+# Down first, then back up: a swipe can carry the target above the screen on a long page.
 tap_scrolling() {
-  for _ in 1 2 3 4 5; do
+  for i in $(seq 10); do
     python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    adb shell input swipe 160 500 160 150 300
+    if [ "$i" -le 5 ]; then adb shell input swipe 160 500 160 150 300; else adb shell input swipe 160 150 160 500 300; fi
     sleep 1
   done
   return 1
