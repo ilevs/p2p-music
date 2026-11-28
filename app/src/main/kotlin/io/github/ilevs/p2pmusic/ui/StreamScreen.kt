@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.playback.StreamController
 import io.github.ilevs.p2pmusic.playback.StreamState
 
@@ -55,6 +56,7 @@ private const val SECONDS_PER_MINUTE = 60
 @Composable
 fun StreamScreen(
     controller: StreamController,
+    cast: CastController,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -62,12 +64,12 @@ fun StreamScreen(
         // Landscape head units are short: the controls go beside the tracks instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                PlayerPanel(controller, state, Modifier.weight(1f))
+                PlayerPanel(controller, cast, state, Modifier.weight(1f))
                 TrackList(controller, state, Modifier.weight(1f))
             }
         } else {
             Column {
-                PlayerPanel(controller, state)
+                PlayerPanel(controller, cast, state)
                 TrackList(controller, state, Modifier.weight(1f))
             }
         }
@@ -152,6 +154,7 @@ private fun StatusText(state: StreamState) {
 @Composable
 private fun PlayerPanel(
     controller: StreamController,
+    cast: CastController,
     state: StreamState,
     modifier: Modifier = Modifier,
 ) {
@@ -197,6 +200,7 @@ private fun PlayerPanel(
             IconButton(onClick = player::seekToNextMediaItem) {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
             }
+            CastButton(cast)
         }
     }
 }
