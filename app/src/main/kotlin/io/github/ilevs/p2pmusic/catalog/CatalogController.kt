@@ -140,7 +140,8 @@ class CatalogController(
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
-            val opened = torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+            val opened =
+                torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
             if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
             log.info { "album «${album.title}»: «${opened.name}»" }
             opened
