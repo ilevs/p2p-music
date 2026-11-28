@@ -1,5 +1,7 @@
 package io.github.ilevs.p2pmusic.ui
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -23,13 +25,17 @@ internal fun Modifier.remoteKeys(
     keyboard: SoftwareKeyboardController?,
     input: InputModeManager,
 ): Modifier =
-    onFocusChanged { if (it.isFocused && input.inputMode == InputMode.Keyboard) keyboard?.hide() }
-        .onPreviewKeyEvent { event ->
-            event.type == KeyEventType.KeyDown &&
-                when (event.key) {
-                    Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
-                    Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
-                    Key.DirectionCenter -> keyboard?.run { show() } != null
-                    else -> false
-                }
+    onFocusChanged {
+        // Posted: the field starts its input session, which shows the keyboard, after this callback.
+        if (it.isFocused && input.inputMode == InputMode.Keyboard) {
+            Handler(Looper.getMainLooper()).post { keyboard?.hide() }
         }
+    }.onPreviewKeyEvent { event ->
+        event.type == KeyEventType.KeyDown &&
+            when (event.key) {
+                Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
+                Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
+                Key.DirectionCenter -> keyboard?.run { show() } != null
+                else -> false
+            }
+    }
