@@ -207,4 +207,5 @@ def main():
     print(f"ROW rutracker_api|status {status}|{round(ms)} ms|{(text or '')[:200]!r}")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -13,5 +13,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/source_probe.py | tee probe.txt
-      - run: grep -E '^(ROW|METRIC|ARTIST)' probe.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: pip install libtorrent==2.0.11
+      - run: python3 tools/source_probe2.py | tee probe.txt
+      - run: grep -E '^(ROW2|METRIC|DEAD)' probe.txt >> "$GITHUB_STEP_SUMMARY"
