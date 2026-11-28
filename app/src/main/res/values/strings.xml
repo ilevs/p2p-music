@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English is the default. Every string also goes into values-ru/strings.xml; a new language is one more values-xx. -->
 <resources>
-  <string name="app_name" translatable="false">P2P Music</string>
+  <string name="app_name" translatable="false">Peerlude</string>
   <string name="magnet_label">Magnet link</string>
   <string name="open">Open</string>
   <string name="loading_metadata">Looking for peers and the file list…</string>
   <string name="error">Error: %1$s</string>
+  <string name="reconnecting">Reconnecting to the release…</string>
   <string name="no_audio">No audio files in this release</string>
   <string name="previous">Previous track</string>
   <string name="next">Next track</string>
@@ -64,7 +65,7 @@
   <string name="nnm_needs_login">NNM-Club gives out a .torrent only after login</string>
   <string name="logged_in">Logged in to %1$s</string>
   <string name="track_failed">The track doesn’t play: %1$s</string>
-  <string name="release_stopped">the release stopped, %1$s</string>
+  <string name="release_stopped">The release stopped and doesn’t restart. Open the album again or pick another release</string>
   <string name="rutracker_no_login">Enter your RuTracker login and password in Settings</string>
   <string name="rutracker_captcha">RuTracker asks for a captcha: log in once in a browser</string>
   <string name="rutracker_bad_login">RuTracker didn’t accept the login or password</string>

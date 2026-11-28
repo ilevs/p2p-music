@@ -4,6 +4,7 @@
   <string name="open">Открыть</string>
   <string name="loading_metadata">Ищу пиров и список файлов…</string>
   <string name="error">Ошибка: %1$s</string>
+  <string name="reconnecting">Подключаюсь к раздаче заново…</string>
   <string name="no_audio">В раздаче нет аудиофайлов</string>
   <string name="previous">Предыдущий трек</string>
   <string name="next">Следующий трек</string>
@@ -58,7 +59,7 @@
   <string name="nnm_needs_login">NNM-Club отдаёт .torrent только после входа</string>
   <string name="logged_in">Вход в %1$s выполнен</string>
   <string name="track_failed">Трек не играет: %1$s</string>
-  <string name="release_stopped">раздача остановлена, %1$s</string>
+  <string name="release_stopped">раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу</string>
   <string name="rutracker_no_login">Укажите логин и пароль RuTracker в настройках</string>
   <string name="rutracker_captcha">RuTracker просит капчу: войдите один раз через браузер</string>
   <string name="rutracker_bad_login">RuTracker не принял логин или пароль</string>
