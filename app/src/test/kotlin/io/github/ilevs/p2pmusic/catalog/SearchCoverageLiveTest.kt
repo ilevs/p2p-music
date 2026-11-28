@@ -6,6 +6,7 @@ import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.Rutor
 import io.github.ilevs.p2pmusic.search.SearchResult
 import io.github.ilevs.p2pmusic.search.TorrentSource
+import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -22,9 +23,12 @@ class SearchCoverageLiveTest {
         val client = trackerHttpClient(proxy = null)
         val rutor = Rutor(client = { client })
         val knaben = Knaben(client = { client })
-        // "all" is the app's own setup: Knaben only when the trackers find nothing.
+        val csv = TorrentsCsv(client = { client })
         val nnm = NnmClub(client = { client })
-        for (source in listOf(rutor, knaben, nnm, AllSources(listOf(rutor), fallback = listOf(knaben, nnm)))) {
+        // "all" is the app's own setup: NNM-Club only when the others find nothing; "before" is the one before it.
+        val all = AllSources(listOf(rutor, csv, knaben), fallback = listOf(nnm))
+        val before = AllSources(listOf(rutor), fallback = listOf(knaben, nnm))
+        for (source in listOf(rutor, knaben, csv, nnm, all, before)) {
             val times = mutableListOf<Long>()
             val found =
                 Albums.filter { album ->
@@ -51,10 +55,14 @@ class SearchCoverageLiveTest {
     ) = rankTorrents(album, results).any { namesAlbum(album, it) }
 
     private fun label(source: TorrentSource) =
-        if (source is AllSources) "all" else source.name.lowercase().replace('-', '_')
+        when {
+            source !is AllSources -> source.name.lowercase().replace('-', '_')
+            source.name.startsWith("Rutor, torrents") -> "all"
+            else -> "all_before"
+        }
 
     private companion object {
-        // Russian and Western, popular and niche; the set of the 2026-11-28 source research.
+        // Russian, Western and from other countries, popular and niche; the sets of the source research.
         val Albums =
             listOf(
                 "Кино" to "Группа крови",
@@ -69,6 +77,13 @@ class SearchCoverageLiveTest {
                 "Daft Punk" to "Discovery",
                 "Burial" to "Untrue",
                 "Molchat Doma" to "Этажи",
+                // From other countries, added 2026-11-29: the app is for listeners everywhere.
+                "Taylor Swift" to "1989",
+                "Bad Bunny" to "Un Verano Sin Ti",
+                "Rammstein" to "Mutter",
+                "BTS" to "Map of the Soul",
+                "Utada Hikaru" to "First Love",
+                "Burna Boy" to "African Giant",
             ).map { (artist, title) -> Album("", title, artist, "") }
     }
 }

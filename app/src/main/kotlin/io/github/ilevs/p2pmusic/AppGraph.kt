@@ -27,6 +27,7 @@ import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import io.github.ilevs.p2pmusic.search.RuTracker
 import io.github.ilevs.p2pmusic.search.Rutor
+import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.SearchController
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
@@ -94,8 +95,13 @@ class AppGraph(
 
     private val sources =
         AllSources(
-            listOf(tracker, Rutor(client = ::trackerClient)),
-            fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
+            listOf(
+                tracker,
+                Rutor(client = ::trackerClient),
+                TorrentsCsv(client = ::trackerClient),
+                Knaben(client = ::trackerClient),
+            ),
+            fallback = listOf(NnmClub(client = ::trackerClient)),
         )
 
     val search = SearchController(sources, tracker, soulseek, engine, settings, scope, io)
