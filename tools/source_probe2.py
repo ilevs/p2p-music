@@ -179,11 +179,12 @@ def main():
             continue
         params = lt.parse_magnet_uri(magnet)
         params.save_path = "/tmp/probe"
-        params.flags |= lt.torrent_flags.upload_mode
         params.flags &= ~lt.torrent_flags.auto_managed
         handle = ses.add_torrent(params)
         started[key] = (handle, time.monotonic())
     p(f"metadata: {len(started)} magnets added at once")
+    time.sleep(20)
+    p("dht nodes after 20 s:", ses.status().dht_nodes, "peers:", sum(h.status().num_peers for h, _ in started.values()))
     done = {}
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline and len(done) < len(started):
