@@ -13,6 +13,9 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - run: pip install libtorrent
       - timeout-minutes: 40
         run: python3 probe/singles_probe.py | tee out.txt; grep '^METRIC' out.txt >> "$GITHUB_STEP_SUMMARY"
