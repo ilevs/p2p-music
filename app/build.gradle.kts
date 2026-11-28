@@ -47,7 +47,6 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // The code package keeps the old name; only the installed id follows the app name.
         applicationId = "io.github.ilevs.peerlude"
         minSdk = 26
         targetSdk = 36
