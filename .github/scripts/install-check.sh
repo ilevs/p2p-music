@@ -10,9 +10,19 @@ activity="$package/io.github.ilevs.p2pmusic.MainActivity"
 adb shell getprop ro.build.version.release
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 
-# The checks below read the Russian texts: switch the emulator to Russian, as on ilia's phone.
-# English, the default, gets its own run below.
-bash "$(dirname "$0")/russian-locale.sh"
+# The checks read the Russian texts, and emulators start in English, the app's default: switch the system to
+# Russian, as on ilia's phone; English gets its own run below. Phone images allow adb root (TV images do not).
+adb root > /dev/null; adb wait-for-device
+adb shell setprop persist.sys.locale ru-RU
+adb shell setprop ctl.restart zygote
+sleep 10
+adb wait-for-device
+for _ in $(seq 60); do
+  adb shell pm path android 2> /dev/null | grep -q package && adb shell dumpsys window | grep -q mCurrentFocus && break
+  sleep 2
+done
+sleep 10
+echo "System locale: $(adb shell getprop persist.sys.locale)"
 adb shell getprop ro.product.cpu.abilist
 adb shell getconf PAGE_SIZE
 

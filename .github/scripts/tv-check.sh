@@ -12,7 +12,7 @@ echo "Package $package"
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
 adb shell pm list features | grep -E "leanback|touchscreen" || true
-bash "$here/russian-locale.sh"
+# The TV image allows no adb root to switch the system to Russian, so this check runs in English, the default.
 
 fail() {
   adb exec-out screencap -p > screen-tv-failed.png
@@ -36,7 +36,7 @@ position() {
   screen | grep -o 'text="[0-9]*:[0-9]* / [^"]*"' | head -1 | sed -E 's/text="([0-9]+):([0-9]+) .*/\1 \2/' |
     awk '{ print $1 * 60 + $2 }'
 }
-playing() { screen | grep -q 'content-desc="Пауза"'; }
+playing() { screen | grep -q 'content-desc="Pause"'; }
 
 adb install -r "$apk" || fail "The APK does not install on Android TV"
 # The TV launcher lists only apps with a LEANBACK_LAUNCHER activity; monkey starts it the same way.
@@ -46,14 +46,14 @@ adb logcat -c
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LEANBACK_LAUNCHER 1
 for _ in $(seq 20); do
-  screen | grep -q 'text="Поиск"' && break
+  screen | grep -q 'text="Search"' && break
   sleep 1
 done || fail "No search screen after launch"
 metric tv_launch_to_ui_s "$launched"
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Артист, альбом" DOWN 6 || dpad "Артист, альбом" RIGHT 4 || fail "The search field cannot be reached by remote"
+dpad "Artist, album" DOWN 6 || dpad "Artist, album" RIGHT 4 || fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
@@ -67,7 +67,7 @@ searched=$(date +%s)
 for i in $(seq 60); do
   sleep 1
   # MusicBrainz answers 503 to the runners' shared addresses at times: search again, as a user would.
-  [ $((i % 15)) -eq 0 ] && dpad "Найти" RIGHT 3 && key CENTER
+  [ $((i % 15)) -eq 0 ] && dpad "Find" RIGHT 3 && key CENTER
   screen | grep -q 'text="Pink Floyd · 1973"' && break
 done || fail "The catalog shows no Pink Floyd album of 1973"
 metric tv_search_to_albums_s "$searched"
@@ -95,10 +95,10 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-dpad "Пауза" UP 12 || fail "The pause button cannot be reached by remote"
+dpad "Pause" UP 12 || fail "The pause button cannot be reached by remote"
 key CENTER
 sleep 2
-screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
+screen | grep -q 'content-desc="Play"' || fail "OK on the pause button does not pause"
 paused="$(position)"
 sleep 3
 [ "$(position)" = "$paused" ] || fail "The position moves while paused"
@@ -120,14 +120,14 @@ adb exec-out screencap -p > screen-tv-seek.png
 echo "::endgroup::"
 
 echo "::group::Settings with the remote"
-dpad "Настройки" LEFT 4 || dpad "Настройки" DOWN 4 || fail "The settings tab cannot be reached by remote"
+dpad "Settings" LEFT 4 || dpad "Settings" DOWN 4 || fail "The settings tab cannot be reached by remote"
 key CENTER
 # The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
 # passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
-dpad "Логин" UP 20 || fail "The settings fields cannot be climbed by remote"
+dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
 # Save and check login share a row; down lands on either one.
-dpad "Проверить вход" DOWN 20 || dpad "Сохранить" DOWN 1 || fail "The settings buttons cannot be reached by remote"
-dpad "Сохранить" LEFT 2 || fail "The save button cannot be reached by remote"
+dpad "Check login" DOWN 20 || dpad "Save" DOWN 1 || fail "The settings buttons cannot be reached by remote"
+dpad "Save" LEFT 2 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"

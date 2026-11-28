@@ -58,5 +58,5 @@ def main():
 
 # Self-check of the matcher, so a typo here does not read as an app that cannot be reached by remote.
 _row = ET.fromstring('<node class="android.view.View" focused="true"><node text="Pink Floyd · 1973" /></node>')
-assert matches(_row, "Pink Floyd · 1973") and not matches(_row, "Найти") and matches(_row, "class:android.view.View")
+assert matches(_row, "Pink Floyd · 1973") and not matches(_row, "Find") and matches(_row, "class:android.view.View")
 sys.exit(main())
