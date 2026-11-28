@@ -123,22 +123,29 @@ fun MiniPlayer(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                // Named, so a screen reader, and the install check, find the bar apart from the track's row in a list.
-                modifier =
-                    Modifier
-                        .semantics { contentDescription = openLabel }
-                        .clickable(onClick = onOpen)
-                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(end = 8.dp),
             ) {
-                playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        text = if (playback.isBuffering) bufferingText(controller) else album?.artist.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // The heart and pause stay outside the part that opens the player: a remote, a screen reader and
+                // the install check reach each on its own. Named, to tell it from the track's row in a list.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = openLabel }
+                            .clickable(onClick = onOpen)
+                            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
+                    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (playback.isBuffering) bufferingText(controller) else album?.artist.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 album?.let {
                     LikeButton(

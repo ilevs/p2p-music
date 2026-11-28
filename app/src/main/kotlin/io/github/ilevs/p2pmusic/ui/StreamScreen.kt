@@ -22,13 +22,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +86,15 @@ private fun TrackList(
     state: StreamState,
     modifier: Modifier = Modifier,
 ) {
+    // A remote lands on the album's first track when it opens, not on the tabs. Touch focuses nothing, so phones
+    // see no change: the request fails there and is ignored.
+    val firstTrack = remember { FocusRequester() }
+    val firstIndex = state.files.firstOrNull()?.index
+    LaunchedEffect(firstIndex) {
+        if (firstIndex == null) return@LaunchedEffect
+        withFrameNanos {} // the list lays its rows out in the next frame
+        runCatching { firstTrack.requestFocus() }
+    }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName) } }
         item { StatusText(state) }
@@ -96,6 +109,7 @@ private fun TrackList(
                     Modifier
                         .fillMaxWidth()
                         .semantics { contentDescription = description }
+                        .then(if (i == 0) Modifier.focusRequester(firstTrack) else Modifier)
                         .clickable { controller.play(file) }
                         .padding(vertical = 12.dp),
             )
@@ -177,6 +191,7 @@ internal fun StatusText(state: StreamState) {
         when {
             state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
             state.isLoading -> stringResource(R.string.loading_metadata)
+            state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
             else -> state.torrentName.orEmpty()
