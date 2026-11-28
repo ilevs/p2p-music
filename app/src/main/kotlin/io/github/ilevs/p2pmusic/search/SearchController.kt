@@ -32,6 +32,8 @@ data class SearchState(
     val results: List<SearchResult> = emptyList(),
     val isLoading: Boolean = false,
     val message: String? = null,
+    /** The search history of both searches, newest first. */
+    val queries: List<String> = emptyList(),
 )
 
 /**
@@ -46,12 +48,18 @@ class SearchController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
-    private val mutableState = MutableStateFlow(SearchState())
+    private val mutableState = MutableStateFlow(SearchState(queries = settings.queries()))
     val state: StateFlow<SearchState> = mutableState.asStateFlow()
 
     // The files of each Soulseek folder in the results, by its result id.
     @Volatile
     private var folders = emptyMap<String, List<SoulseekFile>>()
+
+    /** Puts [query], searched for in the catalog or on the trackers, first in the search history. */
+    fun rememberQuery(query: String) {
+        settings.addQuery(query)
+        mutableState.update { it.copy(queries = settings.queries()) }
+    }
 
     fun search(query: String) {
         run {
@@ -120,7 +128,9 @@ class SearchController(
             val result = runCatching { withContext(io) { block() } }
             mutableState.update { state ->
                 result.fold(
-                    onSuccess = { (results, message) -> SearchState(results, isLoading = false, message = message) },
+                    onSuccess = { (results, message) ->
+                        state.copy(results = results, isLoading = false, message = message)
+                    },
                     onFailure = { state.copy(isLoading = false, message = it.message ?: it.toString()) },
                 )
             }

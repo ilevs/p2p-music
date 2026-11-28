@@ -38,6 +38,7 @@ fun UserSettings.proxy(): ProxySettings? {
 
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
+private const val QUERIES_SIZE = 10
 
 /** An album played before, with the torrent that holds it, so it plays again without the tracker. */
 data class SavedAlbum(
@@ -84,6 +85,12 @@ internal fun trimHistory(
     history: List<SavedAlbum>,
     liked: Set<String>,
 ): List<SavedAlbum> = history.filterIndexed { i, saved -> i < LIBRARY_SIZE || saved.album.id in liked }
+
+/** [queries] with [query] first and no other spelling of it, at most [QUERIES_SIZE]. */
+internal fun recentQueries(
+    queries: List<String>,
+    query: String,
+): List<String> = (listOf(query) + queries.filterNot { it.equals(query, ignoreCase = true) }).take(QUERIES_SIZE)
 
 class SettingsStore(
     context: Context,
@@ -151,6 +158,16 @@ class SettingsStore(
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
     }
 
+    /** The search history: what the user searched for, newest first. */
+    fun queries(): List<String> {
+        val array = JSONArray(prefs.getString(QUERIES, "[]").orEmpty())
+        return (0 until array.length()).map(array::getString)
+    }
+
+    fun addQuery(query: String) {
+        prefs.edit { putString(QUERIES, JSONArray(recentQueries(queries(), query)).toString()) }
+    }
+
     private companion object {
         const val RUTRACKER_LOGIN = "rutracker_login"
         const val RUTRACKER_PASSWORD = "rutracker_password"
@@ -163,6 +180,7 @@ class SettingsStore(
         const val LAST_POSITION = "last_position"
         const val LIBRARY = "library"
         const val LIKED = "liked"
+        const val QUERIES = "queries"
         const val SEEDING = "seeding"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"

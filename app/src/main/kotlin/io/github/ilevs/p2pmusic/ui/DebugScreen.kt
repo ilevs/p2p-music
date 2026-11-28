@@ -26,10 +26,11 @@ import io.github.ilevs.p2pmusic.playback.StreamState
 private const val MS_PER_SECOND = 1_000f
 private const val BYTES_PER_MB = 1_048_576f
 
-/** Opens a given magnet, and shows what the torrent in the player is doing: peers, trackers, DHT, timings. */
+/** Opens a given magnet, then its tracks; shows what the torrent in the player does: peers, trackers, DHT, timings. */
 @Composable
 fun DebugScreen(
     controller: StreamController,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -44,7 +45,10 @@ fun DebugScreen(
                 modifier = Modifier.weight(1f),
             )
             Button(
-                onClick = { controller.open(magnet.trim()) },
+                onClick = {
+                    controller.open(magnet.trim())
+                    onOpen()
+                },
                 enabled = magnet.isNotBlank() && !state.isLoading,
                 modifier = Modifier.padding(start = 8.dp),
             ) { Text(stringResource(R.string.open)) }

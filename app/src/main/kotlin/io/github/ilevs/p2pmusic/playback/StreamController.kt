@@ -3,6 +3,7 @@ package io.github.ilevs.p2pmusic.playback
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -41,6 +42,9 @@ import java.util.logging.Logger
 private const val STATS_INTERVAL_MS = 1_000L
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val PREFETCH_MS = 30_000L
+
+/** The catalog album of a queued track, in its [MediaMetadata.extras]. */
+const val ALBUM_ID = "album_id"
 
 // Shows in logcat under the tag "p2pmusic", as the catalog's release tries do.
 private val log = Logger.getLogger("p2pmusic")
@@ -211,6 +215,8 @@ class StreamController(
                         .setAlbumTitle(current.torrentName)
                         // The notification and the car show it too.
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
+                        // The player's heart likes the album of the track playing, which can be another one.
+                        .setExtras(current.albumId?.let { id -> bundleOf(ALBUM_ID to id) })
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
                         .build(),
