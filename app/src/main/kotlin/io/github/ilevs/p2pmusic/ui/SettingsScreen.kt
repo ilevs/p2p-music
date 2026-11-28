@@ -43,6 +43,7 @@ fun SettingsScreen(
     catalog: CatalogController,
     onSave: (UserSettings) -> Unit,
     onDebug: () -> Unit,
+    onArtists: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var settings by remember { mutableStateOf(store.load()) }
@@ -55,6 +56,9 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text(stringResource(R.string.favorite_artists), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.favorite_artists_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onArtists) { Text(stringResource(R.string.favorite_artists_change)) }
         Text(stringResource(R.string.rutracker_section), style = MaterialTheme.typography.titleMedium)
         Credentials(settings.rutrackerLogin, settings.rutrackerPassword, onChange = { login, password ->
             settings = settings.copy(rutrackerLogin = login, rutrackerPassword = password)

@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,24 +39,30 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
 import io.github.ilevs.p2pmusic.catalog.Album
 import io.github.ilevs.p2pmusic.catalog.CatalogController
+import io.github.ilevs.p2pmusic.catalog.RecommendController
+import io.github.ilevs.p2pmusic.catalog.RecommendState
 import io.github.ilevs.p2pmusic.catalog.coverUrl
 import io.github.ilevs.p2pmusic.search.SearchController
 import io.github.ilevs.p2pmusic.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
+private const val POPULAR_SHOWN = 10
+private val ARTIST_TILE_WIDTH = 104.dp
 
 /** Albums from the catalog (the app picks the release), or raw releases from the tracker. */
 @Composable
 fun SearchScreen(
     catalog: CatalogController,
     controller: SearchController,
+    recs: RecommendController,
     onAlbum: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
+    val recsState by recs.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var showAlbums by rememberSaveable { mutableStateOf(true) }
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
@@ -95,12 +103,21 @@ fun SearchScreen(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // An empty field shows what was searched for before; a tap searches it again.
+        // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
-            RecentQueries(state.queries, onQuery = {
-                query = it
-                search()
-            }, modifier = Modifier.weight(1f))
+            Suggestions(
+                recs = recsState,
+                queries = state.queries,
+                liked = catalogState.liked.map { it.id }.toSet(),
+                onQuery = {
+                    query = it
+                    showAlbums = true
+                    search()
+                },
+                onAlbum = onAlbum,
+                onLike = catalog::toggleLike,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             SearchResults(
                 albums = catalogState.albums.takeIf { showAlbums },
@@ -115,13 +132,35 @@ fun SearchScreen(
     }
 }
 
+/** Artists for the user (a tap searches their albums), the chart's albums, then the recent [queries]. */
 @Composable
-private fun RecentQueries(
+private fun Suggestions(
+    recs: RecommendState,
     queries: List<String>,
+    liked: Set<String>,
     onQuery: (String) -> Unit,
+    onAlbum: (Album) -> Unit,
+    onLike: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
+        if (recs.forYou.isNotEmpty()) {
+            item { Header(if (recs.isPersonal) R.string.for_you else R.string.popular_artists) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recs.forYou, key = { it.id }) { artist ->
+                        ArtistTile(
+                            artist,
+                            isPicked = false,
+                            onClick = { onQuery(artist.name) },
+                            modifier = Modifier.width(ARTIST_TILE_WIDTH),
+                        )
+                    }
+                }
+            }
+        }
+        if (recs.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
+        albumItems(recs.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, onLike)
         if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
         items(queries) { query ->
             Text(

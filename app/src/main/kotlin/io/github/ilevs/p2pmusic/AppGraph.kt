@@ -12,8 +12,10 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.Deezer
+import io.github.ilevs.p2pmusic.catalog.DeezerArtists
 import io.github.ilevs.p2pmusic.catalog.ITunes
 import io.github.ilevs.p2pmusic.catalog.MusicBrainz
+import io.github.ilevs.p2pmusic.catalog.RecommendController
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
 import io.github.ilevs.p2pmusic.engine.SoulseekStalledException
 import io.github.ilevs.p2pmusic.engine.TorrentEngine
@@ -112,6 +114,14 @@ class AppGraph(
             sources,
             stream,
             settings,
+            scope,
+            io,
+        )
+
+    val recs =
+        RecommendController(
+            DeezerArtists(catalogClient),
+            context.getSharedPreferences("recommendations", Context.MODE_PRIVATE),
             scope,
             io,
         )

@@ -140,6 +140,48 @@ await_desc() {
 }
 
 here="$(dirname "$0")"
+# Waits up to $2 s for an element with text $1 on screen.
+await_text() {
+  for _ in $(seq "$2"); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -qF "text=\"$1" && return 0
+  done
+  return 1
+}
+# The first launch asks for the user's taste: pick an artist found by name, and the search tab then recommends
+# artists like it, the chart's albums under them; the next launch shows them at once from the device.
+echo "::group::Taste poll and recommendations"
+adb shell am force-stop "$package"
+launched=$(date +%s)
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_text "Кого вы слушаете" 20 || fail "No taste poll on the first launch"
+metric() {
+  echo "METRIC $1=$(($(date +%s) - $2))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+metric launch_to_poll_s "$launched"
+python3 "$here/tap.py" "Найти исполнителя" || fail "No artist search in the poll"
+adb shell input text "Pink%sFloyd"
+typed=$(date +%s)
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+# The search field holds the same text, so the artist is the second element with it.
+for _ in $(seq 30); do
+  sleep 1
+  python3 "$here/tap.py" "=Pink Floyd" 1 > /dev/null && break
+done || fail "The poll's search does not find Pink Floyd"
+metric poll_search_to_artist_s "$typed"
+python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
+done_at=$(date +%s)
+await_text "Для вас" 30 || fail "No recommendations for the picked artist"
+metric poll_to_recommendations_s "$done_at"
+await_text "Популярные альбомы" 30 || fail "No popular albums under the recommendations"
+adb exec-out screencap -p > screen-recommendations.png
+adb shell am force-stop "$package"
+launched=$(date +%s)
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
+metric launch_to_recommendations_s "$launched"
+echo "::endgroup::"
 echo "::group::Play a track from a local seeder"
 work="$(mktemp -d)"
 hash="$(python3 "$here/make-test-torrent.py" "$work")"
@@ -552,6 +594,7 @@ adb shell pm clear "$package"
 adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
+python3 "$here/tap.py" "Пропустить" || fail "No skip button on the taste poll after clearing the data"
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
 type_into "Логин" "$user" 1
 type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}" 1

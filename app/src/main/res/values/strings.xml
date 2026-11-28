@@ -56,4 +56,16 @@
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
   <string name="save">Сохранить</string>
   <string name="check_login">Проверить вход</string>
+  <string name="poll_title">Кого вы слушаете?</string>
+  <string name="poll_hint">Выберите нескольких исполнителей. Рекомендации будут по ним и по альбомам, которые вы лайкнете.</string>
+  <string name="poll_search">Найти исполнителя</string>
+  <string name="poll_skip">Пропустить</string>
+  <string name="poll_done">Готово (%1$d)</string>
+  <string name="poll_picked">Выбран</string>
+  <string name="for_you">Для вас</string>
+  <string name="popular_artists">Популярные исполнители</string>
+  <string name="popular_albums">Популярные альбомы</string>
+  <string name="favorite_artists">Любимые исполнители</string>
+  <string name="favorite_artists_hint">По ним и по лайкам подбираются рекомендации на вкладке поиска.</string>
+  <string name="favorite_artists_change">Изменить</string>
 </resources>

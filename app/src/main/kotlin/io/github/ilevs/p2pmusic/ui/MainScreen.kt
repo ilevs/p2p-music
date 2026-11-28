@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
@@ -19,6 +20,8 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,8 +47,8 @@ private enum class Tab(
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
-private enum class Screen { Album, Player, Debug }
+/** A screen over the tabs: the opened album's tracks, the full player, the settings' debug and taste poll screens. */
+private enum class Screen { Album, Player, Debug, Artists }
 
 @Composable
 fun MainScreen(
@@ -53,6 +56,22 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    val recs by graph.recs.state.collectAsState()
+    val liked =
+        graph.catalog.state
+            .collectAsState()
+            .value.liked
+    // On launch and on each like: the recommendations follow the likes.
+    LaunchedEffect(liked) { graph.recs.refresh(liked) }
+    // The first launch asks for the user's taste before anything else.
+    if (recs.needsPoll) {
+        ArtistPollScreen(
+            graph.recs,
+            onDone = { graph.recs.finishPoll(liked) },
+            modifier = modifier.safeDrawingPadding(),
+        )
+        return
+    }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
     val top = screens.lastOrNull()
@@ -108,6 +127,7 @@ fun MainScreen(
                 Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = back, modifier = content)
                 Screen.Player -> PlayerScreen(graph.stream, graph.catalog, onClose = back, modifier = content)
                 Screen.Debug -> DebugScreen(graph.stream, onOpen = { open(Screen.Album) }, modifier = content)
+                Screen.Artists -> ArtistPollScreen(graph.recs, onDone = back, modifier = content)
                 null -> TabContent(tab, graph, onScreen = open, modifier = content)
             }
         }
@@ -134,6 +154,7 @@ private fun TabContent(
             SearchScreen(
                 catalog = graph.catalog,
                 controller = graph.search,
+                recs = graph.recs,
                 onAlbum = openAlbum,
                 onOpen = { result ->
                     graph.stream.openAlbum(null) { graph.search.open(result, graph.engine) }
@@ -150,6 +171,7 @@ private fun TabContent(
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
                 onDebug = { onScreen(Screen.Debug) },
+                onArtists = { onScreen(Screen.Artists) },
                 modifier = modifier,
             )
         }
