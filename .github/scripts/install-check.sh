@@ -75,9 +75,9 @@ open_magnet() {
     python3 "$here/tap.py" "Отладка" > /dev/null && break
     sleep 1
   done || fail "No debug tab"
-  python3 "$here/tap.py" "Magnet-ссылка" || fail "No magnet field on the debug tab"
-  # A slow emulator can drop keys typed while its keyboard still opens: type again until the field holds it all.
+  # A slow emulator can drop keys typed while its keyboard still opens, or the tap before focus: tap and type again.
   for typing in 1 2 3; do
+    python3 "$here/tap.py" "Magnet-ссылка" > /dev/null || [ "$typing" != 1 ] || fail "No magnet field on the debug tab"
     sleep 2
     # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back
     [ "$typing" = 1 ] || adb shell input keyevent 123 $(printf '67 %.0s' $(seq 250))
