@@ -1,0 +1,247 @@
+"""Probe: can catalog singles be found as files inside tracker releases (albums, discographies)?
+
+Compares the app's current album-level pick (replica of rankTorrents + albumFiles) with a track-level
+matcher over the file lists of the artist's releases. Stdlib only. Prints METRIC lines and writes probe.json.
+"""
+import json, re, sys, time, unicodedata, urllib.parse, urllib.request
+
+ARTISTS = ["Баста", "Макс Корж", "Zivert", "Монеточка", "Скриптонит", "Слава КПСС", "Сплин", "Би-2",
+           "Земфира", "Ленинград", "Кино", "Radiohead", "Daft Punk", "Imagine Dragons", "Coldplay",
+           "The Weeknd", "Burial", "Molchat Doma"]
+SINGLES_PER_ARTIST = 4
+RELEASES_PER_ARTIST = 12
+UA = {"User-Agent": "Mozilla/5.0 (probe)"}
+AUDIO = (".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav", ".ape", ".wv", ".alac")
+
+def get(url, data=None, headers=None, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers={**UA, **(headers or {})})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                return r.read()
+        except Exception as e:
+            err = e
+            time.sleep(1 + i)
+    raise err
+
+def deezer(path):
+    time.sleep(0.15)
+    j = json.loads(get("https://api.deezer.com/" + path))
+    if "error" in j: raise IOError(str(j["error"]))
+    return j
+
+# ---------- normalization (same as the app's normalize) ----------
+NONWORD = re.compile(r"[^\w]+", re.U)
+def normalize(t):
+    t = t.lower().replace("ё", "е")
+    t = NONWORD.sub(" ", t).replace("_", " ")
+    return " " + " ".join(t.split()) + " "
+
+TR = dict(zip("абвгдезийклмнопрстуфхцы", "abvgdezijklmnoprstufhcy"))
+TR.update({"ж": "zh", "ч": "ch", "ш": "sh", "щ": "sch", "ю": "yu", "я": "ya", "ь": "", "ъ": "", "э": "e", "е": "e"})
+def translit(t):
+    return "".join(TR.get(c, c) for c in t)
+
+def key(t):
+    """Title key for the track matcher: no brackets, no feat., translit, no accents."""
+    t = t.lower().replace("ё", "е")
+    t = re.sub(r"\s*[\(\[][^)\]]*[\)\]]", " ", t)
+    t = re.sub(r"\s(feat|ft|featuring|prod)\.?\s.*$", " ", t)
+    t = unicodedata.normalize("NFKD", t)
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return normalize(translit(t)).strip()
+
+VERSION = re.compile(r"remix|rmx|live|instrumental|minus|минус|karaoke|acoustic|акустик|demo|edit|version|mix\b|cover", re.I)
+EDITION = re.compile(r"(\s*(\([^()]*\)|\[[^\[\]]*]|\s-\s(EP|Single)))+$")
+def store_title(t):
+    return EDITION.sub("", t) or t
+
+# ---------- bencode ----------
+def bdecode(b, i=0):
+    c = b[i:i+1]
+    if c == b"i":
+        e = b.index(b"e", i); return int(b[i+1:e]), e + 1
+    if c == b"l":
+        i += 1; out = []
+        while b[i:i+1] != b"e":
+            v, i = bdecode(b, i); out.append(v)
+        return out, i + 1
+    if c == b"d":
+        i += 1; out = {}
+        while b[i:i+1] != b"e":
+            k, i = bdecode(b, i); v, i = bdecode(b, i); out[k] = v
+        return out, i + 1
+    colon = b.index(b":", i); n = int(b[i:colon]); s = colon + 1
+    return b[s:s+n], s + n
+
+def dec(x):
+    for enc in ("utf-8", "cp1251"):
+        try: return x.decode(enc)
+        except Exception: pass
+    return x.decode("utf-8", "replace")
+
+def torrent_files(raw):
+    meta, _ = bdecode(raw)
+    info = meta[b"info"]
+    name = dec(info.get(b"name.utf-8", info[b"name"]))
+    if b"files" not in info:
+        return name, [(name, info[b"length"])]
+    files = []
+    for f in info[b"files"]:
+        parts = f.get(b"path.utf-8", f[b"path"])
+        files.append((name + "/" + "/".join(dec(p) for p in parts), f[b"length"]))
+    return name, files
+
+# ---------- trackers ----------
+def rutor_search(q):
+    html = get("https://rutor.info/search/0/2/300/0/" + urllib.parse.quote(q)).decode("utf-8", "replace")
+    out = []
+    for row in re.findall(r'<tr class="(?:gai|tum)">(.*?)</tr>', html, re.S):
+        m = re.search(r'<a href="/torrent/(\d+)/[^"]*">(.*?)</a>', row)
+        if not m: continue
+        seeds = re.search(r'<span class="green">.*?(\d+)\s*</span>', row, re.S)
+        out.append({"src": "rutor", "id": m.group(1), "title": re.sub("<.*?>", "", m.group(2)),
+                    "seeds": int(seeds.group(1)) if seeds else 0})
+    return out
+
+def knaben_search(q):
+    body = json.dumps({"search_type": "100%", "search_field": "title", "query": q, "categories": [1000000],
+                       "order_by": "seeders", "order_direction": "desc", "size": 100, "hide_unsafe": False,
+                       "hide_xxx": True}).encode()
+    j = json.loads(get("https://api.knaben.org/v1", data=body, headers={"Content-Type": "application/json"}))
+    return [{"src": "knaben", "id": h["link"], "title": h.get("title", ""), "seeds": h.get("seeders") or 0}
+            for h in j.get("hits", []) if h.get("link")]
+
+def search(q):
+    t = time.time(); res = []
+    for f in (rutor_search, knaben_search):
+        try: res += f(q)
+        except Exception as e: print(f"search fail {f.__name__} {q}: {e}", file=sys.stderr)
+    return res, time.time() - t
+
+TORRENTS = {}
+def files_of(r):
+    k = (r["src"], r["id"])
+    if k not in TORRENTS:
+        try:
+            url = "https://d.rutor.info/download/" + r["id"] if r["src"] == "rutor" else r["id"]
+            t = time.time(); raw = get(url)
+            TORRENTS[k] = (torrent_files(raw), time.time() - t)
+        except Exception as e:
+            TORRENTS[k] = (None, 0); print(f"torrent fail {r['title']}: {e}", file=sys.stderr)
+    return TORRENTS[k][0]
+
+COLLECTION = re.compile(r"дискограф|discograph|сборник|collection|антолог|antholog|альбомы|albums|\d{4}\s*[-–]\s*\d{4}", re.I)
+
+def rank(artist, title, results):
+    a = normalize(artist)
+    ok = [r for r in results if r["seeds"] > 0 and a in normalize(r["title"])]
+    return sorted(ok, key=lambda r: (normalize(title) in normalize(r["title"]), bool(COLLECTION.search(r["title"])), r["seeds"]), reverse=True)
+
+def current_app(artist, title, exact, wide):
+    """Replica of CatalogController.openRelease + albumFiles: files it would list, or None."""
+    seen = set(); picks = []
+    for r in rank(artist, title, exact) + rank(artist, title, [w for w in wide if (w["src"], w["id"]) not in {(e["src"], e["id"]) for e in exact}]):
+        if (r["src"], r["id"]) in seen: continue
+        seen.add((r["src"], r["id"])); picks.append(r)
+    for r in picks[:6]:
+        tf = files_of(r)
+        if not tf: continue
+        name, files = tf
+        audio = [p for p, _ in files if p.lower().endswith(AUDIO)]
+        t = normalize(title)
+        hit = [p for p in audio if t in normalize(p)] or (audio if t in normalize(name) else [])
+        if hit: return r, hit
+    return None, None
+
+TRACKNO = re.compile(r"^\s*(?:cd\s*\d+\s*[-_. ]+)?(?:\d{1,2}[-.])?\d{1,3}\s*[-_.)\]]*\s*")
+def file_title(path, artist):
+    base = path.rsplit("/", 1)[-1]
+    base = base.rsplit(".", 1)[0]
+    base = TRACKNO.sub("", base)
+    # "Artist - Title" or "Title"
+    parts = re.split(r"\s+[-–—]\s+", base)
+    if len(parts) > 1 and key(parts[0]) and (key(parts[0]) in key(artist) or key(artist) in key(parts[0])):
+        base = " - ".join(parts[1:])
+    elif len(parts) > 1 and TRACKNO.match(parts[0]) and not TRACKNO.sub("", parts[0]):
+        base = " - ".join(parts[1:])
+    return base
+
+def track_match(artist, title, releases):
+    """Track-level matcher: best audio file over all file lists whose title key equals the catalog's."""
+    want = key(title); want_version = bool(VERSION.search(title))
+    best = None
+    for r, (name, files) in releases:
+        for p, size in files:
+            if not p.lower().endswith(AUDIO): continue
+            ft = file_title(p, artist)
+            if key(ft) != want: continue
+            if VERSION.search(ft) and not want_version: continue
+            score = (p.lower().endswith(".flac"), r["seeds"])
+            if best is None or score > best[0]: best = (score, r, p)
+    return best
+
+def main():
+    rows = []; stats = {}
+    for artist in ARTISTS:
+        try:
+            a = deezer("search/artist?q=" + urllib.parse.quote(artist))["data"][0]
+            albums = deezer(f"artist/{a['id']}/albums?limit=200")["data"]
+        except Exception as e:
+            print("deezer fail", artist, e, file=sys.stderr); continue
+        singles = [x for x in albums if x.get("record_type") == "single"][:SINGLES_PER_ARTIST]
+        full = [x for x in albums if x.get("record_type") in ("album", "ep")]
+        album_isrc, album_keys = set(), set()
+        for x in full[:25]:
+            try:
+                for t in deezer(f"album/{x['id']}/tracks?limit=100")["data"]:
+                    album_isrc.add(t.get("isrc")); album_keys.add((key(t["title"]), round(t.get("duration", 0) / 5)))
+            except Exception as e:
+                print("deezer album fail", e, file=sys.stderr)
+        wide, wide_s = search(artist)
+        rel = []
+        for r in rank(artist, "", wide)[:RELEASES_PER_ARTIST]:
+            tf = files_of(r)
+            if tf: rel.append((r, tf))
+        stats[artist] = {"wide_found": len(wide), "releases_listed": len(rel), "wide_search_s": round(wide_s, 2)}
+        for s in singles:
+            try: tracks = deezer(f"album/{s['id']}/tracks")["data"]
+            except Exception: continue
+            for t in tracks[:1]:  # the single's lead track
+                title = store_title(s["title"])
+                exact, _ = search(f"{artist} {title}")
+                t0 = time.perf_counter(); cur_r, cur_files = current_app(artist, title, exact, wide); cur_ms = (time.perf_counter() - t0) * 1000
+                extra = []
+                for r in rank(artist, title, exact)[:6]:
+                    tf = files_of(r)
+                    if tf: extra.append((r, tf))
+                t0 = time.perf_counter(); m = track_match(artist, t["title"], rel + extra); match_ms = (time.perf_counter() - t0) * 1000
+                on_album = t.get("isrc") in album_isrc
+                on_album_title = (key(t["title"]), round(t.get("duration", 0) / 5)) in album_keys
+                cur_exact = bool(cur_files) and any(key(file_title(p, artist)) == key(t["title"]) for p in cur_files)
+                rows.append({"artist": artist, "single": s["title"], "track": t["title"], "isrc": t.get("isrc"),
+                             "duration": t.get("duration"), "single_on_album_isrc": on_album,
+                             "single_on_album_title_dur": on_album_title,
+                             "current_release": cur_r and cur_r["title"], "current_files": (cur_files or [])[:3],
+                             "current_n_files": len(cur_files or []), "current_exact_file": cur_exact,
+                             "track_release": m and m[1]["title"], "track_file": m and m[2],
+                             "match_ms": round(match_ms, 2)})
+                print(f"{artist} | {t['title']} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
+    n = len(rows)
+    def share(f): return f"{sum(1 for r in rows if f(r))}/{n}"
+    print(f"METRIC singles_total={n}")
+    print(f"METRIC singles_on_catalog_album_isrc={share(lambda r: r['single_on_album_isrc'])}")
+    print(f"METRIC singles_on_catalog_album_any={share(lambda r: r['single_on_album_isrc'] or r['single_on_album_title_dur'])}")
+    print(f"METRIC singles_found_current={share(lambda r: r['current_n_files'] > 0)}")
+    print(f"METRIC singles_found_current_exact_file={share(lambda r: r['current_exact_file'])}")
+    print(f"METRIC singles_found_track_matcher={share(lambda r: r['track_file'])}")
+    ms = sorted(r["match_ms"] for r in rows)
+    if ms: print(f"METRIC track_match_median_ms={ms[len(ms)//2]} max_ms={ms[-1]}")
+    tt = sorted(v[1] for v in TORRENTS.values() if v[0])
+    if tt: print(f"METRIC torrent_file_median_s={tt[len(tt)//2]:.2f} n={len(tt)}")
+    nf = sorted(len(v[0][1]) for v in TORRENTS.values() if v[0])
+    if nf: print(f"METRIC files_per_release_median={nf[len(nf)//2]} max={nf[-1]}")
+    json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,17 @@
+name: singles-probe
+# Temporary probe for the track-matching design; not to be merged.
+on:
+  push:
+    branches: [claude/project-thread-vrkla3]
+    paths: [probe/**, .github/workflows/singles-probe.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 probe/singles_probe.py | tee out.txt; grep '^METRIC' out.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe.json
