@@ -127,6 +127,7 @@ class StreamController(
                 val ref = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                 if (player.isPlaying && ref != null) {
                     settings.saveLastPlayed(LastPlayed(ref.hash, ref.fileIndex, player.currentPosition))
+                    settings.markPlayed(ref.toUri())
                 }
                 delay(SAVE_INTERVAL_MS)
             }

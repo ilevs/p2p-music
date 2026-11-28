@@ -3,6 +3,7 @@ package io.github.ilevs.p2pmusic.catalog
 import io.github.ilevs.p2pmusic.SavedAlbum
 import io.github.ilevs.p2pmusic.SettingsStore
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
+import io.github.ilevs.p2pmusic.engine.raceFolders
 import io.github.ilevs.p2pmusic.engine.toUri
 import io.github.ilevs.p2pmusic.parseAlbums
 import io.github.ilevs.p2pmusic.playback.AudioFile

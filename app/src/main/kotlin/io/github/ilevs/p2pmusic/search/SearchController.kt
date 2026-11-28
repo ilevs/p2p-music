@@ -5,6 +5,7 @@ import io.github.ilevs.p2pmusic.catalog.audioFolders
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
 import io.github.ilevs.p2pmusic.engine.SoulseekFile
 import io.github.ilevs.p2pmusic.engine.TorrentEngine
+import io.github.ilevs.p2pmusic.engine.raceFolders
 import io.github.ilevs.p2pmusic.engine.toUri
 import io.github.ilevs.p2pmusic.playback.AudioFile
 import io.github.ilevs.p2pmusic.playback.OpenedAlbum

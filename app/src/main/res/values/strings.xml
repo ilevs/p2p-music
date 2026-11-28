@@ -43,6 +43,12 @@
   <string name="proxy_port">Порт</string>
   <string name="seeding">Раздавать скачанное</string>
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
+  <string name="cache_downloaded">Кешировать скачанное</string>
+  <string name="cache_downloaded_hint">Хранить то, что подкачано заранее: остаток альбома и начала треков, которые вы не слушали. Выключено: удаляется при следующем запуске.</string>
+  <string name="cache_played">Кешировать воспроизводимое</string>
+  <string name="cache_played_hint">Хранить прослушанные треки, чтобы они снова играли сразу и без сети. Выключено: удаляются при следующем запуске.</string>
+  <string name="cache_size">Музыка на устройстве: %1$s</string>
+  <string name="cache_clear">Очистить</string>
   <string name="save">Сохранить</string>
   <string name="check_login">Проверить вход</string>
 </resources>

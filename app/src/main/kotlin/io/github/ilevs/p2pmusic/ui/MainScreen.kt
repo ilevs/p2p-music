@@ -127,6 +127,8 @@ private fun TabContent(
                 search = graph.search,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
+                cacheBytes = graph::cacheBytes,
+                clearCache = graph::clearCache,
                 modifier = modifier,
             )
         }

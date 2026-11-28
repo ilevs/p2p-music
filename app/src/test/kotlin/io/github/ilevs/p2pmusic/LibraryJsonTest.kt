@@ -3,6 +3,9 @@ package io.github.ilevs.p2pmusic
 import io.github.ilevs.p2pmusic.catalog.Album
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryJsonTest {
@@ -33,6 +36,19 @@ class LibraryJsonTest {
     fun likedAlbumsSurviveTheRoundTrip() {
         val albums = listOf(Album("1", "Группа крови", "Кино", "1988", "https://e/c.jpg"))
         assertEquals(albums, parseAlbums(JSONArray(albums.map { it.toJson() }).toString()))
+    }
+
+    @Test
+    fun cacheSettingsTellPlayedTracksFromTheRest() {
+        val hash = "d".repeat(HASH_LENGTH)
+        val played = setOf("torrent://$hash/1")
+        assertNull(UserSettings().keepFile(played))
+        val playedOnly = requireNotNull(UserSettings(cacheDownloaded = false).keepFile(played))
+        assertTrue(playedOnly(hash, 1))
+        assertFalse(playedOnly(hash, 2))
+        val downloadedOnly = requireNotNull(UserSettings(cachePlayed = false).keepFile(played))
+        assertFalse(downloadedOnly(hash, 1))
+        assertTrue(downloadedOnly(hash, 2))
     }
 
     private companion object {

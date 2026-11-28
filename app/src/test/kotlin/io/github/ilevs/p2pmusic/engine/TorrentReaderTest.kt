@@ -141,6 +141,33 @@ class TorrentReaderTest {
         assertArrayEquals(track, readAll(TorrentReader(engine, ref, 0)))
     }
 
+    // "Кешировать воспроизводимое" on and "Кешировать скачанное" off: the played track still plays offline after the
+    // start trimmed the rest; "Очистить" spares the playing torrent; with nothing kept no file stays.
+    @Test
+    fun keepsOnlyWhatTheCacheSettingsKeep() {
+        val ref = TorrentRef(hash, trackIndex())
+        readAll(TorrentReader(engine, ref, 0))
+        engine.close()
+        engine = TorrentEngine(File(temp.root, "engine"), localSettings(), keep = { _, i -> i == ref.fileIndex })
+        val started = System.nanoTime()
+        assertTrue(prefetchStart(engine, ref, CACHE_TIMEOUT_MS) { false })
+        println("METRIC played_only_cache_track_start_ms=${(System.nanoTime() - started) / NANOS_IN_MS}")
+        assertArrayEquals(track, readAll(TorrentReader(engine, ref, 0)))
+
+        engine.clear(setOf(hash))
+        assertTrue(engine.downloadsDir.walk().any { it.isFile })
+        engine.close()
+        engine = TorrentEngine(File(temp.root, "engine"), localSettings(), keep = { _, _ -> false })
+        engine.handle(hash)
+        assertEquals(
+            emptyList<File>(),
+            engine.downloadsDir
+                .walk()
+                .filter { it.isFile }
+                .toList(),
+        )
+    }
+
     // libtorrent parks the data of unselected files in a part file, and a track tapped while a piece there is half
     // written stops the torrent with "End of file". So the prefetch must not write there, and a skipped album
     // must still not download: the next track shares one piece with the first and gets no other.
