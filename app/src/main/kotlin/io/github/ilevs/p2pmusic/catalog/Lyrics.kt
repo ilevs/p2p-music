@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 // Another edition of a track (a remaster, a vinyl rip with longer gaps) runs a few seconds longer or shorter,
 // and its lines then come early or late: such lyrics are shown without times.
@@ -68,7 +69,7 @@ internal fun pickLyrics(
     val synced =
         all
             .filter { it.text("syncedLyrics") != null }
-            .map { it to abs((it.optDouble("duration") * MS_PER_SECOND).toLong() - durationMs) }
+            .map { it to abs((it.optDouble("duration") * MS_PER_SECOND).roundToLong() - durationMs) }
             .filter { (_, off) -> off <= SAME_RECORDING_MS }
             .minByOrNull { (_, off) -> off }
             ?.first
@@ -102,7 +103,7 @@ internal fun parseLrc(lrc: String): List<LyricLine> =
                     ).trim()
             stamps.map { stamp ->
                 val (minutes, seconds) = stamp.destructured
-                val secondsMs = (seconds.replace(':', '.').toDouble() * MS_PER_SECOND).toLong()
+                val secondsMs = (seconds.replace(':', '.').toDouble() * MS_PER_SECOND).roundToLong()
                 LyricLine(minutes.toLong() * MS_PER_MINUTE + secondsMs, text)
             }
         }.sortedBy { it.timeMs }

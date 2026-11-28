@@ -8,12 +8,11 @@ import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 /**
- * How many tracks of a fixed set, mainstream and underground from many countries, get lyrics, and synced ones,
- * from lrclib.net and from NetEase Cloud Music (a probe: not in the app). The track's length comes from Deezer or
- * iTunes, as a file's would. Prints METRIC lines only; live numbers are noisy.
+ * How many tracks of a fixed set, mainstream and underground from many countries, get lyrics from lrclib.net, and
+ * synced ones. The track's length comes from Deezer or iTunes, as a file's would. Prints METRIC lines only.
+ * A NetEase Cloud Music probe found nothing for any of them from the CI runners (2026-11-28) and was dropped.
  */
 class LyricsCoverageLiveTest {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
@@ -33,24 +32,16 @@ class LyricsCoverageLiveTest {
                 val fromLrclib = runCatching { lrclib.find(artist, title, durationMs) }
                 val lrclibMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                 fromLrclib.exceptionOrNull()?.let { println("FAIL lrclib: $artist / $title: $it") }
-                val fromNetease = runCatching { netease(artist, title, durationMs) }
-                fromNetease.exceptionOrNull()?.let { println("FAIL netease: $artist / $title: $it") }
-                val l = fromLrclib.getOrNull()
-                val n = fromNetease.getOrNull()
-                println("TRACK $artist / $title: lrclib=${l.kind()} netease=${n.kind()} ${lrclibMs}ms")
-                Triple(l, n, lrclibMs)
+                val lyrics = fromLrclib.getOrNull()
+                println("TRACK $artist / $title: ${lyrics.kind()} ${lrclibMs}ms")
+                lyrics to lrclibMs
             }
         val total = results.size
-        val lrclibs = results.map { it.first }
-        val neteases = results.map { it.second }
+        val found = results.map { it.first }
         println("METRIC lyrics_tracks_measured=$total/${Tracks.size}")
-        println("METRIC lyrics_synced_lrclib=${lrclibs.count { it?.synced == true }}/$total")
-        println("METRIC lyrics_any_lrclib=${lrclibs.count { it != null }}/$total")
-        println("METRIC lyrics_synced_netease=${neteases.count { it?.synced == true }}/$total")
-        println("METRIC lyrics_any_netease=${neteases.count { it != null }}/$total")
-        val syncedBoth = results.count { it.first?.synced == true || it.second?.synced == true }
-        println("METRIC lyrics_synced_both=$syncedBoth/$total")
-        val times = results.map { it.third }.sorted()
+        println("METRIC lyrics_synced_lrclib=${found.count { it?.synced == true }}/$total")
+        println("METRIC lyrics_any_lrclib=${found.count { it != null }}/$total")
+        val times = results.map { it.second }.sorted()
         println("METRIC lyrics_lrclib_median_ms=${times[times.size / 2]}")
         println("METRIC lyrics_lrclib_max_ms=${times.last()}")
     }
@@ -68,7 +59,6 @@ class LyricsCoverageLiveTest {
                 .Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
-                .header("Referer", "https://music.163.com/")
                 .build()
         return client.newCall(request).execute().use { JSONObject(checkNotNull(it.body).string()) }
     }
@@ -100,41 +90,6 @@ class LyricsCoverageLiveTest {
             ?.optJSONObject(0)
             ?.optLong("trackTimeMillis")
             ?.takeIf { it > 0 }
-    }
-
-    // shortcut: a probe of NetEase's open web API for the measurement; moves into the app if it adds coverage.
-    private fun netease(
-        artist: String,
-        title: String,
-        durationMs: Long,
-    ): Lyrics? {
-        val search =
-            "https://music.163.com/api/search/get/web"
-                .toHttpUrl()
-                .newBuilder()
-                .addQueryParameter("s", "$artist $title")
-                .addQueryParameter("type", "1")
-                .addQueryParameter("limit", "10")
-                .build()
-        val song =
-            get(search).optJSONObject("result")?.optJSONArray("songs")?.let { songs ->
-                (0 until songs.length())
-                    .map(songs::getJSONObject)
-                    .filter { normalize(title) in normalize(it.optString("name")) }
-                    .minByOrNull { abs(it.optLong("duration") - durationMs) }
-            } ?: return null
-        val lyric =
-            "https://music.163.com/api/song/lyric"
-                .toHttpUrl()
-                .newBuilder()
-                .addQueryParameter("id", song.getLong("id").toString())
-                .addQueryParameter("lv", "-1")
-                .build()
-        val lrc = get(lyric).optJSONObject("lrc")?.optString("lyric").orEmpty()
-        val lines = parseLrc(lrc).filter { it.text.isNotBlank() }
-        val sameLength = abs(song.optLong("duration") - durationMs) <= 3_000
-        // NetEase marks a track it has no words for with one line such as "纯音乐，请欣赏".
-        return Lyrics(lines, synced = sameLength).takeIf { lines.size > 1 }
     }
 
     private companion object {
