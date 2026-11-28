@@ -7,11 +7,13 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - run: python3 probe/singles_probe.py | tee out.txt; grep '^METRIC' out.txt >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - timeout-minutes: 40
+        run: python3 probe/singles_probe.py | tee out.txt; grep '^METRIC' out.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: probe
           path: probe.json

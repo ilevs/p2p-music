@@ -8,16 +8,16 @@ import json, re, sys, time, unicodedata, urllib.parse, urllib.request
 ARTISTS = ["Баста", "Макс Корж", "Zivert", "Монеточка", "Скриптонит", "Слава КПСС", "Сплин", "Би-2",
            "Земфира", "Ленинград", "Кино", "Radiohead", "Daft Punk", "Imagine Dragons", "Coldplay",
            "The Weeknd", "Burial", "Molchat Doma"]
-SINGLES_PER_ARTIST = 4
-RELEASES_PER_ARTIST = 12
+SINGLES_PER_ARTIST = 3
+RELEASES_PER_ARTIST = 8
 UA = {"User-Agent": "Mozilla/5.0 (probe)"}
 AUDIO = (".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav", ".ape", ".wv", ".alac")
 
-def get(url, data=None, headers=None, tries=3):
+def get(url, data=None, headers=None, tries=2):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, data=data, headers={**UA, **(headers or {})})
-            with urllib.request.urlopen(req, timeout=25) as r:
+            with urllib.request.urlopen(req, timeout=12) as r:
                 return r.read()
         except Exception as e:
             err = e
@@ -226,6 +226,7 @@ def main():
     except Exception as e: print("facts failed:", e)
     rows = []; stats = {}
     for artist in ARTISTS:
+        print("artist", artist, time.strftime("%H:%M:%S"))
         try:
             a = deezer("search/artist?q=" + urllib.parse.quote(artist))["data"][0]
             albums = deezer(f"artist/{a['id']}/albums?limit=200")["data"]
@@ -268,6 +269,7 @@ def main():
                              "current_n_files": len(cur_files or []), "current_exact_file": cur_exact,
                              "track_release": m and m[1]["title"], "track_file": m and m[2],
                              "match_ms": round(match_ms, 2)})
+                json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
                 print(f"{artist} | {t['title']} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
     n = len(rows)
     def share(f): return f"{sum(1 for r in rows if f(r))}/{n}"
@@ -286,4 +288,5 @@ def main():
     json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
     main()
