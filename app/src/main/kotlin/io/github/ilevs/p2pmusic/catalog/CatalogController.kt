@@ -16,6 +16,7 @@ import io.github.ilevs.p2pmusic.search.SOULSEEK
 import io.github.ilevs.p2pmusic.search.SearchResult
 import io.github.ilevs.p2pmusic.search.TorrentSource
 import io.github.ilevs.p2pmusic.search.open
+import io.github.ilevs.p2pmusic.search.prefetch
 import io.github.ilevs.p2pmusic.toJson
 import io.github.ilevs.p2pmusic.toSavedAlbum
 import kotlinx.coroutines.CoroutineDispatcher
@@ -47,6 +48,9 @@ private const val RACE_ROUNDS = 2
 private const val RACE_MS = 60_000L
 private const val MAX_RELEASES_TRIED = 6
 private const val NANOS_IN_MS = 1_000_000
+
+// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
+private const val ALBUMS_PREFETCHED = 6
 
 // Shows in logcat under the tag "p2pmusic": which release was opened and how long each try took.
 private val log = Logger.getLogger("p2pmusic")
@@ -90,19 +94,37 @@ class CatalogController(
         MutableStateFlow(CatalogState(library = settings.library().map { it.album }, liked = settings.liked()))
     val state: StateFlow<CatalogState> = mutableState.asStateFlow()
 
+    private val searches = SearchCache(source)
+
     /** Puts [album] in "Мои альбомы", or takes it out when it is there. */
     fun toggleLike(album: Album) {
         settings.setLiked(album, state.value.liked.none { it.id == album.id })
         mutableState.update { it.copy(liked = settings.liked()) }
     }
 
-    /** Asks all catalogs at once and shows their albums together; fails only when every catalog fails. */
+    /**
+     * Asks all catalogs at once and shows their albums together; fails only when every catalog fails. Then, while
+     * the user looks at them, makes the search a tap would and fetches the metadata.
+     */
     fun search(query: String) {
         run {
             val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
             if (failures.size == answers.size) throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
-            mutableState.update { it.copy(albums = mergeAlbums(answers.mapNotNull { a -> a.getOrNull() })) }
+            val albums = mergeAlbums(answers.mapNotNull { a -> a.getOrNull() })
+            mutableState.update { it.copy(albums = albums) }
+            // Each on its own, so a slow tracker or a silent magnet holds up no other album.
+            for (album in albums.take(ALBUMS_PREFETCHED)) {
+                scope.launch(io) {
+                    val started = System.nanoTime()
+                    // The release a tap opens first, when it opens it by its magnet; see lookInto.
+                    val pick = runCatching { rankTorrents(album, searches.search("${album.artist} ${album.title}")) }
+                    val first = pick.getOrNull()?.firstOrNull()?.takeIf { namesAlbum(album, it) }
+                    val magnet = runCatching { first?.let { source.prefetch(it, stream.engine) } }
+                    val ms = (System.nanoTime() - started) / NANOS_IN_MS
+                    log.info { "prefetch «${album.title}»: ${first?.source} «${first?.title}» $magnet in $ms ms" }
+                }
+            }
             null
         }
     }
@@ -116,12 +138,13 @@ class CatalogController(
     fun open(album: Album) {
         mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null) }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
-            runCatching { openTorrent(album) }.getOrElse { failure ->
-                val why = failure.message ?: failure.toString()
-                val opened = soulseekAlbum(stream.soulseek, settings.load(), album, why)
-                mutableState.update { it.copy(picked = SoulseekSource) }
-                opened
-            }
+            val torrent = runCatching { openTorrent(album) }
+            val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
+            val opened =
+                torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+            if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
+            log.info { "album «${album.title}»: «${opened.name}»" }
+            opened
         }
     }
 
@@ -157,7 +180,7 @@ class CatalogController(
         if (state.value.sourcesOf == albumId) return
         val album = findAlbum(settings, state.value.albums, albumId) ?: return
         scope.launch {
-            val found = withContext(io) { runCatching { source.search("${album.artist} ${album.title}") } }
+            val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
             mutableState.showSources(album, found.getOrDefault(emptyList()))
         }
     }
@@ -177,11 +200,11 @@ class CatalogController(
     // the artist's most seeded release is often another album. The second search runs only if the first gave none.
     private fun openRelease(album: Album): TorrentHandle {
         val searched = System.nanoTime()
-        val exact = runCatching { source.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
+        val exact = runCatching { searches.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
         val searchMs = (System.nanoTime() - searched) / NANOS_IN_MS
         log.info { "search «${album.artist} ${album.title}»: ${exact.size} found in $searchMs ms" }
         mutableState.showSources(album, exact)
-        val wide by lazy { runCatching { source.search(album.artist) } }
+        val wide by lazy { runCatching { searches.search(album.artist) } }
         val picks =
             sequence {
                 yieldAll(rankTorrents(album, exact))

@@ -3,7 +3,9 @@
 set -u
 apk="$1"
 published="${2:-}"
-package=io.github.ilevs.p2pmusic
+package=io.github.ilevs.peerlude
+# The code package kept its old name after the rename, so the activity is not under $package.
+activity="$package/io.github.ilevs.p2pmusic.MainActivity"
 
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
@@ -16,7 +18,9 @@ if [ -n "$published" ] && [ -f "$published" ]; then
     adb logcat -d | grep -iE "PackageManager|PackageInstaller|NativeLibrary|NativeHelper" | tail -40
     echo "::warning::The published APK does not install on API $(adb shell getprop ro.build.version.sdk)"
   fi
+  # The published APK may still carry the id from before the rename.
   adb uninstall "$package" > /dev/null 2>&1 || true
+  adb uninstall io.github.ilevs.p2pmusic > /dev/null 2>&1 || true
   echo "::endgroup::"
 fi
 
@@ -83,9 +87,9 @@ open_magnet() {
     sleep 1
   done || fail "No settings tab"
   tap_scrolling "Отладка" || fail "No debug button in the settings"
-  python3 "$here/tap.py" "Magnet-ссылка" || fail "No magnet field on the debug screen"
-  # A slow emulator can drop keys typed while its keyboard still opens: type again until the field holds it all.
+  # A slow emulator can drop keys typed while its keyboard still opens, or the tap before focus: tap and type again.
   for typing in 1 2 3; do
+    python3 "$here/tap.py" "Magnet-ссылка" > /dev/null || [ "$typing" != 1 ] || fail "No magnet field on the debug screen"
     sleep 2
     # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back
     [ "$typing" = 1 ] || adb shell input keyevent 123 $(printf '67 %.0s' $(seq 250))
@@ -531,6 +535,17 @@ fi
 adb logcat -d -b crash | tail -40
 adb logcat -d | grep -iE "ExoPlayerImpl|PlaybackException|TorrentDataSource" | tail -20
 echo "Played a track."
+
+# ilia's listening scenario: album after album of several artists, quick hops, and going back to one heard before.
+echo "::group::Listening scenario"
+# Unbuffered and into a file: the emulator runner's shell has no /dev/stderr to tee into.
+python3 -u "$here/scenario.py" > scenario.log 2>&1
+scenario=$?
+cat scenario.log
+grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$scenario" -eq 0 ] || fail "The listening scenario failed"
+adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
+echo "::endgroup::"
 
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
 # must come from Soulseek, the way a user hears an album the trackers do not have. A new account per run and

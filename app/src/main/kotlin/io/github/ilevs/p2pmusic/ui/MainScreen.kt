@@ -136,7 +136,7 @@ private fun TabContent(
                 controller = graph.search,
                 onAlbum = openAlbum,
                 onOpen = { result ->
-                    graph.stream.openAlbum(null) { graph.search.open(result, graph.engine) }
+                    graph.stream.openAlbum(null) { graph.search.open(result) }
                     onScreen(Screen.Album)
                 },
                 modifier = modifier,
