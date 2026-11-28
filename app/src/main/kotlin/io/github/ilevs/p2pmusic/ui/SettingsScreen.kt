@@ -93,7 +93,7 @@ fun SettingsScreen(
             seconds = settings.crossfadeSeconds,
             onChange = { settings = settings.copy(crossfadeSeconds = it) },
             // Applies at once, without the other fields' unsaved edits.
-            onDone = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
+            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = save) { Text(stringResource(R.string.save)) }
@@ -114,7 +114,7 @@ fun SettingsScreen(
 private fun CrossfadeSlider(
     seconds: Int,
     onChange: (Int) -> Unit,
-    onDone: () -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val label = stringResource(R.string.crossfade)
@@ -132,7 +132,7 @@ private fun CrossfadeSlider(
         Slider(
             value = seconds.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
-            onValueChangeFinished = onDone,
+            onValueChangeFinished = onFinish,
             valueRange = 0f..MAX_CROSSFADE_S.toFloat(),
             steps = MAX_CROSSFADE_S - 1,
             modifier = Modifier.semantics { contentDescription = label },

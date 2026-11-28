@@ -17,6 +17,7 @@ import io.github.ilevs.p2pmusic.catalog.MusicBrainz
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
 import io.github.ilevs.p2pmusic.engine.SoulseekStalledException
 import io.github.ilevs.p2pmusic.engine.TorrentEngine
+import io.github.ilevs.p2pmusic.playback.Crossfader
 import io.github.ilevs.p2pmusic.playback.SoulseekDataSource
 import io.github.ilevs.p2pmusic.playback.StreamController
 import io.github.ilevs.p2pmusic.playback.TorrentDataSource
