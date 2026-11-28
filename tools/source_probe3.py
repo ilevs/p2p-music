@@ -1,6 +1,7 @@
 """Third probe: torrent sources from many countries, on an international album set. Generic anchor-text hits."""
 
 import json
+import os
 import re
 import statistics
 import sys
@@ -18,6 +19,16 @@ ALBUMS = [
     ("YOASOBI", "THE BOOK"), ("Burna Boy", "African Giant"), ("Fela Kuti", "Zombie"), ("Tarkan", "Karma"),
     ("Caetano Veloso", "Transa"),
 ]
+UNDERGROUND = [
+    ("Have a Nice Life", "Deathconsciousness"), ("Grouper", "Dragging a Dead Deer Up a Hill"),
+    ("Duster", "Stratosphere"), ("Mount Eerie", "A Crow Looked at Me"), ("Lingua Ignota", "Caligula"),
+    ("Machine Girl", "WLFGRL"), ("Sewerslvt", "Draining Love Story"), ("Sematary", "Rainbow Bridge"),
+    ("Haru Nemuri", "Shunka Ryougen"), ("Буерак", "Танцы по расчёту"), ("Shortparis", "Так закалялась сталь"),
+    ("Кровосток", "Река"), ("Аигел", "1190"), ("Molchat Doma", "Этажи"),
+]
+SET = os.environ.get("SET", "intl")
+if SET == "underground":
+    ALBUMS = UNDERGROUND
 lock = threading.Lock()
 
 
@@ -107,8 +118,8 @@ def probe(name, region, request, parse):
         time.sleep(1.5)
     med = round(statistics.median(times)) if times else -1
     with lock:
-        print(f"METRIC probe3_found_{name}={hits}/{len(ALBUMS)}")
-        print(f"ROW3 {name}|{region}|hits {hits}/{len(ALBUMS)}|median {med} ms|lossless {lossless}|status {st_count}"
+        print(f"METRIC probe3_{SET}_found_{name}={hits}/{len(ALBUMS)}")
+        print(f"ROW3 {SET} {name}|{region}|hits {hits}/{len(ALBUMS)}|median {med} ms|lossless {lossless}|status {st_count}"
               f"|page: {first_body!r}")
         sys.stdout.flush()
 
@@ -158,6 +169,7 @@ META = [
     ("boomplay", "Africa", g("https://www.boomplay.com/search/default/{q}"), None),
     ("anghami", "MENA", g("https://www.anghami.com/search/{q}"), None),
     ("theaudiodb", "global", None, None),
+    ("mixcloud", "global (DJ mixes)", g("https://api.mixcloud.com/search/?q={q}&type=cloudcast"), meta(["data"], "name")),
     ("jamendo_nokey", "global (free)", g("https://api.jamendo.com/v3.0/albums/?format=json&namesearch={q}"),
      meta(["results"], "name")),
 ]
@@ -187,8 +199,8 @@ def probe_meta(name, region, request, parse):
         time.sleep(1.2)
     med = round(statistics.median(times)) if times else -1
     with lock:
-        print(f"METRIC probe3_meta_found_{name}={hits}/{len(ALBUMS)}")
-        print(f"ROW3 meta {name}|{region}|hits {hits}/{len(ALBUMS)}|median {med} ms|status {st_count}|page: {first!r}")
+        print(f"METRIC probe3_{SET}_meta_found_{name}={hits}/{len(ALBUMS)}")
+        print(f"ROW3 {SET} meta {name}|{region}|hits {hits}/{len(ALBUMS)}|median {med} ms|status {st_count}|page: {first!r}")
         sys.stdout.flush()
 
 
