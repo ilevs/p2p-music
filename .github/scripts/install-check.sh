@@ -44,9 +44,9 @@ echo "Installed and running."
 # Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows, then back up. Slow, short
 # swipes: a fast one flings the list on, and carried the settings' proxy fields past the screen in both directions.
 tap_scrolling() {
-  for i in $(seq 16); do
+  for i in $(seq 24); do
     python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    if [ "$i" -le 8 ]; then adb shell input swipe 160 500 160 300 1000; else adb shell input swipe 160 300 160 500 1000; fi
+    if [ "$i" -le 12 ]; then adb shell input swipe 160 500 160 300 1000; else adb shell input swipe 160 300 160 500 1000; fi
     sleep 1
   done
   return 1
