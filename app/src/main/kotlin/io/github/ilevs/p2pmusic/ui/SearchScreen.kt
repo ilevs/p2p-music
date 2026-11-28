@@ -79,18 +79,7 @@ fun SearchScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = showAlbums,
-                onClick = { showAlbums = true },
-                label = { Text(stringResource(R.string.albums)) },
-            )
-            FilterChip(
-                selected = !showAlbums,
-                onClick = { showAlbums = false },
-                label = { Text(stringResource(R.string.releases)) },
-            )
-        }
+        ModeChips(showAlbums, onShowAlbums = { showAlbums = it })
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         message?.let { ErrorText(it) }
         // An empty field shows recommendations and what was searched for before; a tap searches it again.
@@ -298,4 +287,25 @@ private fun ErrorText(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
+}
+
+/** Albums from the catalog or raw releases from the trackers. */
+@Composable
+private fun ModeChips(
+    showAlbums: Boolean,
+    onShowAlbums: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = showAlbums,
+            onClick = { onShowAlbums(true) },
+            label = { Text(stringResource(R.string.albums)) },
+        )
+        FilterChip(
+            selected = !showAlbums,
+            onClick = { onShowAlbums(false) },
+            label = { Text(stringResource(R.string.releases)) },
+        )
+    }
 }
