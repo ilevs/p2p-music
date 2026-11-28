@@ -235,10 +235,46 @@ metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
 adb exec-out screencap -p > screen-album.png
+# Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
+# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
+switch_source() {
+  python3 "$here/tap.py" "=$1" || fail "No release $1 in the source menu"
+  switched=$(date +%s)
+  last_sound=$switched
+  replaced=
+  for _ in $(seq 75); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    grep -q 'text="Ошибка: ' ui.xml && break
+    if ! grep -q 'content-desc="Пауза"' ui.xml; then
+      # Swapping tracks takes a moment, and so may the old release's next track on the emulator's slow link.
+      [ $(($(date +%s) - last_sound)) -le 30 ] || {
+        grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
+        fail "The sound stopped while switching to another release"
+      }
+      continue
+    fi
+    # The button names the new release once it holds the album and sent the track, and the loading line goes
+    # when its track replaced the one before: from then on "Пауза" is the new release's sound.
+    if ! grep -q 'text="Ищу пиров' ui.xml && python3 -c 'import sys, xml.etree.ElementTree as ET; sys.exit(all(n.get("text") != "Источник: " + sys.argv[2] for n in ET.parse(sys.argv[1]).iter("node")))' ui.xml "$1"; then
+      # The first sight of the new release can still show the old track's last frame: look once more.
+      [ -n "$replaced" ] && return 0
+      replaced=yes
+      continue
+    fi
+    last_sound=$(date +%s)
+  done
+  grep -oE 'text="Ошибка[^"]*"' ui.xml || true
+  # The old release must still sound after a source that failed.
+  grep -q 'content-desc="Пауза"' ui.xml || fail "The old release went silent after another release failed"
+  return 1
+}
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in
-# the wrong format: the track plays on until the new release sounds. A release that does not hold the album or
-# send the track is an error the user sees while the old release plays on; the check then picks the next one, as a
-# user would. The sound must never stop for long; a live swarm may have no other working release, which only warns.
+# the wrong format. A release that does not hold the album or send the track is an error the user sees while the
+# old release plays on; the check then picks the next one, as a user would. A live swarm may have no other working
+# release, which only warns. Then back to the first release, which must sound at once: it is still in the session.
+first="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Источник: [^"]*"' | head -1 | sed 's/^text="Источник: //; s/"$//')"
 tried=
 playing=
 for attempt in 1 2 3; do
@@ -265,44 +301,19 @@ PY
   [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; break; }
   tried="$tried$other"$'\n'
   echo "Source $attempt: $other"
-  python3 "$here/tap.py" "=$other" || fail "No release $other in the source menu"
-  switched=$(date +%s)
-  last_sound=$switched
-  replaced=
-  for _ in $(seq 75); do
-    sleep 1
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-    adb shell cat /sdcard/ui.xml > ui.xml
-    grep -q 'text="Ошибка: ' ui.xml && break
-    if ! grep -q 'content-desc="Пауза"' ui.xml; then
-      # Swapping tracks takes a moment, and so may the old release's next track on the emulator's slow link;
-      # half a minute is a source switch that cut the sound.
-      [ $(($(date +%s) - last_sound)) -le 30 ] || {
-        grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
-        fail "The sound stopped while switching to another release"
-      }
-      continue
-    fi
-    # The button names the new release once it holds the album and sent the track, and the loading line goes
-    # when its track replaced the one before: from then on "Пауза" is the new release's sound.
-    if ! grep -q 'text="Ищу пиров' ui.xml && python3 -c 'import sys, xml.etree.ElementTree as ET; sys.exit(all(n.get("text") != "Источник: " + sys.argv[2] for n in ET.parse(sys.argv[1]).iter("node")))' ui.xml "$other"; then
-      [ -n "$replaced" ] && { playing=yes; break; }
-      # The first sight of the new release can still show the old track's last frame: look once more.
-      replaced=yes
-      continue
-    fi
-    last_sound=$(date +%s)
-  done
-  [ -n "$playing" ] && break
-  grep -oE 'text="Ошибка[^"]*"' ui.xml || true
-  # The old release must still sound after a source that failed.
-  grep -q 'content-desc="Пауза"' ui.xml || fail "The old release went silent after another release failed"
+  switch_source "$other" && { playing=yes; break; }
 done
 echo "METRIC source_switch_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-source.png
+[ -n "$first" ] || fail "The source button names no release"
 if [ -n "$playing" ]; then
   metric source_switch_to_sound_s "$switched"
   metric source_switch_silence_s "$last_sound"
+  echo "Back to: $first"
+  python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
+  sleep 2
+  switch_source "$first" || fail "The first release does not play again after another one"
+  metric source_return_to_sound_s "$switched"
 else
   echo "::warning::No other release of the album sent its track; the first one played on"
 fi

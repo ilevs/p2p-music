@@ -86,9 +86,11 @@ private val Collection =
         RegexOption.IGNORE_CASE,
     )
 
-// 24-bit files take 3-6 times the bytes per second: on 2026-11-28 CI a 24-bit FLAC release streamed at 0.5 MB/s
-// stopped to load after 11 s, where the 16-bit release of the same album played on.
-private val HiRes = Regex("24[ -]?bit|hi-?res|24/\\d{2,3}|\\bdsd|sacd", RegexOption.IGNORE_CASE)
+// 24-bit and multichannel files take 3-6 times the bytes per second: on 2026-11-28 CI a 24-bit FLAC release
+// streamed at 0.5 MB/s stopped to load after 11 s, and a 5.1 one stalled the next steps, where the 16-bit stereo
+// release of the same album played on.
+private val HiRes =
+    Regex("24[ -]?bit|hi-?res|24/\\d{2,3}|\\bdsd|sacd|\\b5\\.1\\b|surround|quadro", RegexOption.IGNORE_CASE)
 
 // Trackers and the catalog spell "ё" both ways.
 internal fun normalize(text: String): String {
