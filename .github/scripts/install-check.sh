@@ -37,11 +37,12 @@ if ! adb shell pidof "$package" > /dev/null; then
 fi
 echo "Installed and running."
 
-# Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows.
+# Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows, then back up: a swipe can
+# carry a field above the screen's top, as the settings screen's longer list did.
 tap_scrolling() {
-  for _ in 1 2 3 4 5; do
+  for i in $(seq 10); do
     python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    adb shell input swipe 160 500 160 150 300
+    if [ "$i" -le 5 ]; then adb shell input swipe 160 500 160 150 300; else adb shell input swipe 160 150 160 500 300; fi
     sleep 1
   done
   return 1
