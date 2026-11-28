@@ -55,3 +55,7 @@ keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 4096 \
 
 Важно: после перехода с debug-ключа на release-ключ уже установленное
 приложение придётся удалить перед установкой новой версии.
+
+## Лицензия
+
+GPL-3.0-or-later, текст в [LICENSE](LICENSE).
