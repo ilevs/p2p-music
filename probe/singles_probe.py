@@ -7,7 +7,10 @@ import json, re, sys, time, unicodedata, urllib.parse, urllib.request
 
 ARTISTS = ["Баста", "Макс Корж", "Zivert", "Монеточка", "Скриптонит", "Слава КПСС", "Сплин", "Би-2",
            "Земфира", "Ленинград", "Кино", "Radiohead", "Daft Punk", "Imagine Dragons", "Coldplay",
-           "The Weeknd", "Burial", "Molchat Doma"]
+           "The Weeknd", "Burial", "Molchat Doma",
+           # international and underground, added after RuTracker was dropped from the app
+           "Aphex Twin", "Boards of Canada", "Kendrick Lamar", "Billie Eilish", "Fontaines D.C.",
+           "Death Grips", "Ploho", "Буерак"]
 SINGLES_PER_ARTIST = 3
 RELEASES_PER_ARTIST = 8
 UA = {"User-Agent": "Mozilla/5.0 (probe)"}
@@ -110,12 +113,48 @@ def knaben_search(q):
                        "hide_xxx": True}).encode()
     j = json.loads(get("https://api.knaben.org/v1", data=body, headers={"Content-Type": "application/json"}))
     return [{"src": "knaben", "id": h["link"], "title": h.get("title", ""), "seeds": h.get("seeders") or 0,
-             "hash": h.get("hash") or ""}
+             "hash": h.get("hash") or "", "tracker": (h.get("tracker") or "").lower()}
             for h in j.get("hits", []) if h.get("link")]
+
+def csv_search(q):
+    j = json.loads(get("https://torrents-csv.com/service/search?q=" + urllib.parse.quote(q) + "&size=50"))
+    return [{"src": "tcsv", "id": t["infohash"], "title": t.get("name", ""), "seeds": t.get("seeders") or 0,
+             "hash": t["infohash"]} for t in j.get("torrents", []) if t.get("infohash")]
+
+NNM_FORUMS = """313 1291 680 1149 429 681 330 1256 1285 370 1260 371 1261 375 1259 374 1257 373 1258 372
+    1160 876 1255 376 326 1352 359 358 1353 1188 1189 328 1370 1180 1181 364 363 1179 879 322
+    1350 962 333 1356 965 336 1362 337 338 1351 963 334 1357 961 332 325 1354 1355 1165 1166
+    1168 1167 1162 352 1164 1163 1161 353 324 1327 1328 1325 1326 1365 1366 1323 1324 976 346
+    1363 977 345 349 1243 347 979 673 671 1224 1225 1367 980 672 1316 1317 1364 981 344 1368
+    983 984 982 348 674 323 1369 1187 339 1186 340 1185 341 329 1361 369 368 1218 365 1217 366
+    1215 1216 1213 367 331 1358 1157 711 1159 378 1359 1158 379 380 1178 1360 361 360 327 1184
+    824 1182 354 877 1183 1190 917""".split()
+
+def nnm_search(q):
+    url = "https://nnmclub.to/forum/tracker.php?" + "&".join("f[]=" + f for f in NNM_FORUMS) + "&nm=" + urllib.parse.quote(q)
+    html = get(url).decode("cp1251", "replace")
+    out = []
+    for row in re.findall(r'<tr class="prow[12]">(.*?)</tr>', html, re.S):
+        m = re.search(r'<a[^>]*class="[^"]*topictitle[^"]*"[^>]*href="viewtopic\.php\?t=(\d+)"[^>]*>(.*?)</a>', row, re.S) \
+            or re.search(r'<a[^>]*href="viewtopic\.php\?t=(\d+)"[^>]*class="[^"]*topictitle[^"]*"[^>]*>(.*?)</a>', row, re.S)
+        if not m: continue
+        seeds = re.search(r'class="seedmed"[^>]*>(?:<b>)?\s*(\d+)', row)
+        out.append({"src": "nnm", "id": m.group(1), "title": re.sub("<.*?>", "", m.group(2)),
+                    "seeds": int(seeds.group(1)) if seeds else 0})
+    return out
+
+def nnm_hash(r):
+    if "hash" not in r:
+        try:
+            html = get("https://nnmclub.to/forum/viewtopic.php?t=" + r["id"]).decode("cp1251", "replace")
+            m = re.search(r'magnet:\?xt=urn:btih:([0-9A-Za-z]+)', html)
+            r["hash"] = m.group(1) if m else ""
+        except Exception: r["hash"] = ""
+    return r["hash"]
 
 def search(q):
     t = time.time(); res = []
-    for f in (rutor_search, knaben_search):
+    for f in (rutor_search, knaben_search, csv_search, nnm_search):
         try: res += f(q)
         except Exception as e: print(f"search fail {f.__name__} {q}: {e}", file=sys.stderr)
     return res, time.time() - t
@@ -135,7 +174,9 @@ def prefetch(results):
     todo = {}; same = {}
     for r in results:
         k = (r["src"], r["id"])
-        if r["src"] != "knaben" or k in TORRENTS or not r.get("hash"): continue
+        if r["src"] == "rutor" or k in TORRENTS: continue
+        if r["src"] == "nnm": nnm_hash(r)
+        if not r.get("hash"): continue
         if r["hash"].lower() in same: same[r["hash"].lower()].append(k); continue
         same[r["hash"].lower()] = []
         uri = "magnet:?xt=urn:btih:" + r["hash"] + "".join("&tr=" + urllib.parse.quote(t) for t in TRACKERS)
@@ -168,8 +209,9 @@ def files_of(r):
     if k not in TORRENTS:
         try:
             url = "https://d.rutor.info/download/" + r["id"] if r["src"] == "rutor" else r["id"]
-            if r["src"] == "knaben":
+            if r["src"] != "rutor":
                 prefetch([r])
+                if k not in TORRENTS: raise IOError("no magnet")
                 if k in TORRENTS: return TORRENTS[k][0]
                 time.sleep(3)
             t = time.time()
@@ -272,6 +314,16 @@ def facts():
     it = json.loads(get("https://itunes.apple.com/search?term=" + urllib.parse.quote("Radiohead Creep") + "&entity=song&limit=1"))["results"][0]
     print("FACT itunes song keys:", sorted(it.keys()))
 
+NEW_ARTISTS = {"Aphex Twin", "Boards of Canada", "Kendrick Lamar", "Billie Eilish", "Fontaines D.C.", "Death Grips", "Ploho", "Буерак"}
+SUBSETS = {
+    "rutor": lambda r: r["src"] == "rutor",
+    "knaben": lambda r: r["src"] == "knaben",
+    "knaben_no_rutracker": lambda r: r["src"] == "knaben" and "rutracker" not in r.get("tracker", ""),
+    "tcsv": lambda r: r["src"] == "tcsv",
+    "nnm": lambda r: r["src"] == "nnm",
+    "all_no_rutracker": lambda r: not (r["src"] == "knaben" and "rutracker" in r.get("tracker", "")),
+}
+
 def main():
     try: facts()
     except Exception as e: print("facts failed:", e)
@@ -294,12 +346,13 @@ def main():
             except Exception as e:
                 print("deezer album fail", e, file=sys.stderr)
         wide, wide_s = search(artist)
+        print("  wide by source:", {src: sum(1 for w in wide if w["src"] == src) for src in ("rutor", "knaben", "tcsv", "nnm")})
         rel = []
         prefetch(rank(artist, "", wide)[:RELEASES_PER_ARTIST])
         for r in rank(artist, "", wide)[:RELEASES_PER_ARTIST]:
             tf = files_of(r)
             if tf: rel.append((r, tf))
-        print("  releases:", [ (r["src"], r["title"][:60], len(tf[1])) for r, tf in rel])
+        print("  releases:", [ (r["src"] + ("/" + r["tracker"] if r.get("tracker") else ""), r["title"][:60], len(tf[1])) for r, tf in rel])
         stats[artist] = {"wide_found": len(wide), "releases_listed": len(rel), "wide_search_s": round(wide_s, 2)}
         for s in singles:
             try: tracks = deezer(f"album/{s['id']}/tracks")["data"]
@@ -320,6 +373,9 @@ def main():
                     for r in rank(artist, via, found)[:3]:
                         tf = files_of(r)
                         if tf: extra.append((r, tf))
+                pool = rel + extra
+                by_src = {name: bool(track_match(artist, t["title"], [x for x in pool if keep(x[0])]))
+                          for name, keep in SUBSETS.items()}
                 t0 = time.perf_counter(); m = track_match(artist, t["title"], rel + extra); match_ms = (time.perf_counter() - t0) * 1000
                 on_album = t.get("isrc") in album_isrc
                 on_album_title = (key(t["title"]), round(t.get("duration", 0) / 5)) in album_keys
@@ -330,13 +386,13 @@ def main():
                              "current_release": cur_r and cur_r["title"], "current_files": (cur_files or [])[:3],
                              "current_n_files": len(cur_files or []), "current_exact_file": cur_exact,
                              "track_release": m and m[1]["title"], "track_file": m and m[2],
-                             "match_ms": round(match_ms, 2), "via_album": via, "plain": not VERSION.search(t["title"])})
+                             "match_ms": round(match_ms, 2), "via_album": via, "by_src": by_src, "artist_group": "new" if artist in NEW_ARTISTS else "old", "plain": not VERSION.search(t["title"])})
                 if not m:
                     want = set(key(t["title"]).split())
                     near = [p for _, (_, fl) in rel + extra for p, _ in fl if p.lower().endswith(AUDIO) and want and want <= set(key(file_title(p, artist)).split())][:2]
                     if near: print("  near:", near)
                 json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
-                print(f"{artist} | {t['title']} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
+                print(f"{artist} | {t['title']} | src={[k for k, v in by_src.items() if v]} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
     n = len(rows)
     def share(f): return f"{sum(1 for r in rows if f(r))}/{n}"
     print(f"METRIC singles_total={n}")
@@ -350,6 +406,11 @@ def main():
     print(f"METRIC singles_plain_found_current={sum(1 for r in plain if r['current_n_files'] > 0)}/{len(plain)}")
     print(f"METRIC singles_plain_found_track_matcher={sum(1 for r in plain if r['track_file'])}/{len(plain)}")
     print(f"METRIC singles_with_catalog_album_title={sum(1 for r in rows if r['via_album'])}/{n}")
+    for name in SUBSETS:
+        print(f"METRIC singles_found_track_matcher_{name}={sum(1 for r in rows if r['by_src'][name])}/{n}")
+    for g in ("old", "new"):
+        gr = [r for r in rows if r["artist_group"] == g]
+        print(f"METRIC singles_found_{g}_artists_all={sum(1 for r in gr if r['track_file'])}/{len(gr)} no_rutracker={sum(1 for r in gr if r['by_src']['all_no_rutracker'])}/{len(gr)} current={sum(1 for r in gr if r['current_n_files'] > 0)}/{len(gr)}")
     ms = sorted(r["match_ms"] for r in rows)
     if ms: print(f"METRIC track_match_median_ms={ms[len(ms)//2]} max_ms={ms[-1]}")
     print(f"METRIC torrent_fetch_failures={len(FAILS)}")
