@@ -109,7 +109,8 @@ def knaben_search(q):
                        "order_by": "seeders", "order_direction": "desc", "size": 100, "hide_unsafe": False,
                        "hide_xxx": True}).encode()
     j = json.loads(get("https://api.knaben.org/v1", data=body, headers={"Content-Type": "application/json"}))
-    return [{"src": "knaben", "id": h["link"], "title": h.get("title", ""), "seeds": h.get("seeders") or 0}
+    return [{"src": "knaben", "id": h["link"], "title": h.get("title", ""), "seeds": h.get("seeders") or 0,
+             "hash": h.get("hash") or ""}
             for h in j.get("hits", []) if h.get("link")]
 
 def search(q):
@@ -120,13 +121,47 @@ def search(q):
     return res, time.time() - t
 
 TORRENTS = {}
+import libtorrent as lt
+SES = lt.session({"listen_interfaces": "0.0.0.0:6881,[::]:6881", "enable_dht": True,
+                  "announce_to_all_trackers": True, "alert_mask": 0})
+TRACKERS = ["udp://tracker.opentrackr.org:1337/announce", "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce", "udp://exodus.desync.com:6969/announce",
+            "http://retracker.local/announce", "http://bt.t-ru.org/ann", "http://bt2.t-ru.org/ann",
+            "http://bt3.t-ru.org/ann", "http://bt4.t-ru.org/ann"]
+MAGNET_WAIT_S = 25
+
+def prefetch(results):
+    """Fetches the metadata of every Knaben result by magnet at once, as the app would (its .torrent link fails)."""
+    todo = {}
+    for r in results:
+        k = (r["src"], r["id"])
+        if r["src"] != "knaben" or k in TORRENTS or not r.get("hash"): continue
+        uri = "magnet:?xt=urn:btih:" + r["hash"] + "".join("&tr=" + urllib.parse.quote(t) for t in TRACKERS)
+        params = lt.parse_magnet_uri(uri); params.save_path = "/tmp/probe-dl"
+        params.flags |= lt.torrent_flags.upload_mode
+        todo[k] = (SES.add_torrent(params), time.time())
+    deadline = time.time() + MAGNET_WAIT_S
+    while todo and time.time() < deadline:
+        for k, (h, t0) in list(todo.items()):
+            if h.status().has_metadata:
+                ti = h.torrent_file(); fs = ti.files()
+                files = [(fs.file_path(i).replace("\\", "/"), fs.file_size(i)) for i in range(fs.num_files())]
+                TORRENTS[k] = ((ti.name(), files), time.time() - t0); MAGNETS.append(time.time() - t0)
+                SES.remove_torrent(h); del todo[k]
+        time.sleep(0.3)
+    for k, (h, _) in todo.items():
+        TORRENTS[k] = (None, 0); FAILS.append(1); SES.remove_torrent(h)
+MAGNETS = []
 FAILS = []
 def files_of(r):
     k = (r["src"], r["id"])
     if k not in TORRENTS:
         try:
             url = "https://d.rutor.info/download/" + r["id"] if r["src"] == "rutor" else r["id"]
-            if r["src"] == "knaben": time.sleep(3)
+            if r["src"] == "knaben":
+                prefetch([r])
+                if k in TORRENTS: return TORRENTS[k][0]
+                time.sleep(3)
             t = time.time()
             try: raw = get(url)
             except Exception as e:
@@ -250,6 +285,7 @@ def main():
                 print("deezer album fail", e, file=sys.stderr)
         wide, wide_s = search(artist)
         rel = []
+        prefetch(rank(artist, "", wide)[:RELEASES_PER_ARTIST])
         for r in rank(artist, "", wide)[:RELEASES_PER_ARTIST]:
             tf = files_of(r)
             if tf: rel.append((r, tf))
@@ -260,6 +296,7 @@ def main():
             for t in tracks[:1]:  # the single's lead track
                 title = store_title(s["title"])
                 exact, _ = search(f"{artist} {title}")
+                prefetch(rank(artist, title, exact)[:6] + rank(artist, title, [w for w in wide])[:6])
                 t0 = time.perf_counter(); cur_r, cur_files = current_app(artist, title, exact, wide); cur_ms = (time.perf_counter() - t0) * 1000
                 extra = []
                 for r in rank(artist, title, exact)[:6]:
@@ -301,6 +338,8 @@ def main():
     ms = sorted(r["match_ms"] for r in rows)
     if ms: print(f"METRIC track_match_median_ms={ms[len(ms)//2]} max_ms={ms[-1]}")
     print(f"METRIC torrent_fetch_failures={len(FAILS)}")
+    mm = sorted(MAGNETS)
+    if mm: print(f"METRIC magnet_metadata_median_s={mm[len(mm)//2]:.2f} n={len(mm)}")
     tt = sorted(v[1] for v in TORRENTS.values() if v[0])
     if tt: print(f"METRIC torrent_file_median_s={tt[len(tt)//2]:.2f} n={len(tt)}")
     nf = sorted(len(v[0][1]) for v in TORRENTS.values() if v[0])
