@@ -373,6 +373,16 @@ adb logcat -d -b crash | tail -40
 adb logcat -d | grep -iE "ExoPlayerImpl|PlaybackException|TorrentDataSource" | tail -20
 echo "Played a track."
 
+# The join of two tracks of the album that plays, without a crossfade and with one: the silence between them.
+echo "::group::Track change"
+python3 -u "$here/track-gap.py" > track-gap.log 2>&1
+gap=$?
+cat track-gap.log
+grep "^METRIC" track-gap.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-track-gap.png
+[ "$gap" -eq 0 ] || fail "No automatic track change"
+echo "::endgroup::"
+
 # ilia's listening scenario: album after album of several artists, quick hops, and going back to one heard before.
 echo "::group::Listening scenario"
 # Unbuffered and into a file: the emulator runner's shell has no /dev/stderr to tee into.

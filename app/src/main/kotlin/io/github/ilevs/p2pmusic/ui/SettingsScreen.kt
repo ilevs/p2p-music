@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -37,6 +40,10 @@ import io.github.ilevs.p2pmusic.SettingsStore
 import io.github.ilevs.p2pmusic.UserSettings
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.search.SearchController
+import kotlin.math.roundToInt
+
+// As in Spotify.
+private const val MAX_CROSSFADE_S = 12
 
 @Composable
 fun SettingsScreen(
@@ -82,6 +89,12 @@ fun SettingsScreen(
             }
             Switch(checked = settings.seeding, onCheckedChange = { settings = settings.copy(seeding = it) })
         }
+        CrossfadeSlider(
+            seconds = settings.crossfadeSeconds,
+            onChange = { settings = settings.copy(crossfadeSeconds = it) },
+            // Applies at once, without the other fields' unsaved edits.
+            onDone = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = save) { Text(stringResource(R.string.save)) }
             FilledTonalButton(
@@ -94,6 +107,36 @@ fun SettingsScreen(
         }
         state.message?.let { Text(it) }
         LibrarySync(catalog)
+    }
+}
+
+@Composable
+private fun CrossfadeSlider(
+    seconds: Int,
+    onChange: (Int) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.crossfade)
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text =
+                if (seconds == 0) {
+                    stringResource(R.string.crossfade_off)
+                } else {
+                    stringResource(R.string.crossfade_seconds, seconds)
+                },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Slider(
+            value = seconds.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            onValueChangeFinished = onDone,
+            valueRange = 0f..MAX_CROSSFADE_S.toFloat(),
+            steps = MAX_CROSSFADE_S - 1,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }
 

@@ -1,0 +1,99 @@
+"""The join between two tracks of an album: the silence at an automatic track change, without a crossfade and with
+one, as the app logs it ("track gap N ms"). Run by install-check.sh with a track of a torrent album playing.
+
+Seeks near the end of the playing track, waits for the next one to start, and prints METRIC lines. A crossfade
+that did not happen (the next track had not come in) is reported, not failed: the join is then the plain one.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+CROSSFADE_S = 6
+MAX_CROSSFADE_S = 12
+SEEK_TO = 0.95
+WAIT_S = 120
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=False, capture_output=True, text=True).stdout
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    try:
+        return list(ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def bounds(node):
+    return list(map(int, re.findall(r"\d+", node.get("bounds"))))
+
+
+def tap_at(node, fraction):
+    x1, y1, x2, y2 = bounds(node)
+    adb("shell", "input", "tap", str(x1 + int((x2 - x1) * fraction)), str((y1 + y2) // 2))
+
+
+def tap(text):
+    for node in nodes():
+        if text == node.get("text", "") + node.get("content-desc", ""):
+            tap_at(node, 0.5)
+            return True
+    return False
+
+
+def slider(label=None):
+    """The crossfade slider by its [label], scrolling to it, or else the widest slider: the player's position."""
+    for _ in range(6):
+        found = [n for n in nodes() if re.search("SeekBar|ProgressBar", n.get("class", ""))]
+        if label:
+            found = [n for n in found if n.get("content-desc", "") == label]
+        if found:
+            return max(found, key=lambda n: bounds(n)[2] - bounds(n)[0])
+        adb("shell", "input", "swipe", "160", "500", "160", "150", "300")
+        time.sleep(1)
+    return None
+
+
+def set_crossfade(seconds):
+    if not tap("Настройки"):
+        sys.exit("No settings tab")
+    node = slider("Кроссфейд между треками")
+    if node is None:
+        sys.exit("No crossfade slider in the settings")
+    tap_at(node, seconds / MAX_CROSSFADE_S if seconds else 0.0)
+    time.sleep(1)
+    texts = [n.get("text", "") for n in nodes()]
+    print("Crossfade shows:", [t for t in texts if t == "Выключен" or t.endswith(" с")])
+
+
+def measure(name):
+    if not tap("Плеер"):
+        sys.exit("No player tab")
+    time.sleep(1)
+    node = slider()
+    if node is None:
+        sys.exit("No position slider in the player")
+    adb("logcat", "-c")
+    tap_at(node, SEEK_TO)
+    deadline = time.time() + WAIT_S
+    while time.time() < deadline:
+        time.sleep(2)
+        log = adb("logcat", "-d", "-s", "p2pmusic:I")
+        gap = re.search(r"track gap (\d+) ms", log)
+        if gap:
+            print("\n".join(line for line in log.splitlines() if "crossfade" in line or "track gap" in line))
+            print(f"METRIC {name}={gap.group(1)}")
+            if "crossfade" in name:
+                print(f"METRIC crossfade_done={0 if 'crossfade skipped' in log or 'crossfade from' not in log else 1}")
+            return
+    sys.exit(f"No track change {WAIT_S} s after a seek to {SEEK_TO:.0%} of the track")
+
+
+measure("track_gap_ms")
+set_crossfade(CROSSFADE_S)
+measure("track_gap_crossfade_ms")
+set_crossfade(0)

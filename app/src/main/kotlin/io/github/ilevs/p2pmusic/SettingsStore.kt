@@ -19,6 +19,8 @@ data class UserSettings(
     val seeding: Boolean = true,
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
+    // 0 is off: tracks of a gapless album must join without a mix.
+    val crossfadeSeconds: Int = 0,
 )
 
 fun UserSettings.credentials(): Credentials? =
@@ -101,6 +103,7 @@ class SettingsStore(
             seeding = prefs.getBoolean(SEEDING, true),
             soulseekLogin = prefs.getString(SOULSEEK_LOGIN, "").orEmpty(),
             soulseekPassword = prefs.getString(SOULSEEK_PASSWORD, "").orEmpty(),
+            crossfadeSeconds = prefs.getInt(CROSSFADE, 0),
         )
 
     fun save(settings: UserSettings) {
@@ -114,6 +117,7 @@ class SettingsStore(
             putBoolean(SEEDING, settings.seeding)
             putString(SOULSEEK_LOGIN, settings.soulseekLogin)
             putString(SOULSEEK_PASSWORD, settings.soulseekPassword)
+            putInt(CROSSFADE, settings.crossfadeSeconds)
         }
     }
 
@@ -166,5 +170,6 @@ class SettingsStore(
         const val SEEDING = "seeding"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
+        const val CROSSFADE = "crossfade_seconds"
     }
 }
