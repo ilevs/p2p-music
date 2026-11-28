@@ -1,0 +1,20 @@
+name: Source probe
+
+on:
+  push:
+    branches: [claude/project-thread-swh6bv]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-libtorrent
+      - run: /usr/bin/python3 tools/source_probe3.py | tee probe3.txt
+      - run: SET=underground /usr/bin/python3 tools/source_probe3.py | tee probe4.txt
+      - run: /usr/bin/python3 tools/source_probe2.py | tee probe.txt
+      - run: grep -hE '^(ROW2|ROW3|METRIC|DEAD)' probe3.txt probe4.txt probe.txt >> "$GITHUB_STEP_SUMMARY"
