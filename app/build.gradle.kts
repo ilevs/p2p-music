@@ -146,7 +146,7 @@ androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
-            output.versionCode.set(output.versionCode.map { it * 10 + (abiCodes[abi] ?: 0) })
+            output.versionCode.set(requireNotNull(android.defaultConfig.versionCode) * 10 + (abiCodes[abi] ?: 0))
         }
     }
 }
