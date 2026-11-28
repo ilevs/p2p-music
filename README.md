@@ -33,6 +33,7 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 - **Plays while it downloads.** libtorrent fetches the pieces of the tapped track first and queues the rest of the album, so the next track is ready in time. Seeking works on parts that are not downloaded yet.
 - **Soulseek fallback.** When no torrent has the album, Peerlude searches Soulseek and races several users for the same folder.
 - **Library.** "My albums" holds the albums you like; everything you open goes to the listening history and plays again offline from the cache. The library can be saved to and loaded from a file.
+- **Android TV.** Shows up in the TV launcher and the whole path, from search to playback, works with the remote.
 - **Background and car.** Media3 playback service with media buttons, notification controls and Android Auto browsing. The APK also installs directly on head units without Google Play Services (x86 and ARM).
 - **Your network, your choice.** Seeding is on by default and can be switched off on metered connections. An optional SOCKS5 proxy is used for tracker requests only, so the music itself keeps full speed.
 - **Private by design.** No Google Play Services, no analytics, no ads.
@@ -86,7 +87,6 @@ Work in progress, not in `main` yet:
 
 - English and Russian interface, English by default
 - New player bar with like and pause, full-screen player, Library / Search / Settings tabs
-- Android TV with full remote control
 - Recommendations
 - F-Droid release
 
