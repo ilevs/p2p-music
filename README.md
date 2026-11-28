@@ -153,7 +153,7 @@ For real signing add these in *Settings → Secrets and variables → Actions*:
 
 ```bash
 keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 4096 \
-  -validity 10000 -alias p2p-music
+  -validity 10000 -alias peerlude
 ```
 
 </details>
