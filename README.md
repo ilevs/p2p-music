@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="128" alt="Peerlude logo"></p>
+
 # Peerlude
 
 Android-приложение для стриминга музыки с опытом как у Spotify, где треки
