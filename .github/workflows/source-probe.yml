@@ -1,0 +1,17 @@
+name: Source probe
+
+on:
+  push:
+    branches: [claude/project-thread-swh6bv]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/source_probe.py | tee probe.txt
+      - run: grep -E '^(ROW|METRIC|ARTIST)' probe.txt >> "$GITHUB_STEP_SUMMARY"
