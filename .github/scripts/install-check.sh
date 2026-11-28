@@ -31,6 +31,13 @@ if ! adb install -r "$apk"; then
   exit 1
 fi
 
+# The app list as the user sees it, to check the launcher icon by eye.
+read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h / 5)) 300; sleep 3
+adb exec-out screencap -p > screen-launcher.png
+adb shell input keyevent KEYCODE_HOME
+
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 15
 if ! adb shell pidof "$package" > /dev/null; then
