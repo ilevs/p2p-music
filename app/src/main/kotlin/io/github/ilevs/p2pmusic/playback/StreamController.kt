@@ -71,6 +71,8 @@ data class StreamState(
     val coverUrl: String? = null,
     /** The catalog album in the player, whose source can be changed; null for a release or magnet opened as is. */
     val albumId: String? = null,
+    /** What is being opened, for the user while it loads: the catalog album's artist and title. */
+    val opening: String? = null,
     val startupMs: Long? = null,
     val seekMs: Long? = null,
     val peers: Int = 0,
@@ -152,12 +154,13 @@ class StreamController(
     fun openAlbum(
         coverUrl: String?,
         albumId: String? = null,
+        opening: String? = null,
         playAt: Int? = null,
         onOpened: (OpenedAlbum) -> Unit = {},
         open: () -> OpenedAlbum,
     ) {
         val before = state.value
-        mutableState.update { StreamState(isLoading = true, albumId = albumId) }
+        mutableState.update { StreamState(isLoading = true, albumId = albumId, opening = opening) }
         val mine = ++opens
         scope.launch {
             val result =

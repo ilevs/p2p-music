@@ -115,7 +115,7 @@ class CatalogController(
      */
     fun open(album: Album) {
         mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null) }
-        stream.openAlbum(album.coverUrl, album.id) {
+        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
             runCatching { openTorrent(album) }.getOrElse { failure ->
                 val why = failure.message ?: failure.toString()
                 val opened = soulseekAlbum(stream.soulseek, settings.load(), album, why)
@@ -143,7 +143,7 @@ class CatalogController(
             }
             mutableState.update { it.copy(picked = pick) }
         }
-        stream.openAlbum(album.coverUrl, album.id, track, kept) {
+        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
             if (pick.source == SOULSEEK) {
                 soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
             } else {

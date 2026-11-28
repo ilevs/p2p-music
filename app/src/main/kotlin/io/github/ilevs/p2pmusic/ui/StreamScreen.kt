@@ -174,6 +174,7 @@ private fun SourcePicker(
 internal fun StatusText(state: StreamState) {
     val text =
         when {
+            state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
             state.isLoading -> stringResource(R.string.loading_metadata)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)

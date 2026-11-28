@@ -3,6 +3,7 @@
   <string name="app_name">P2P Music</string>
   <string name="magnet_label">Magnet-ссылка</string>
   <string name="open">Открыть</string>
+  <string name="opening">Открываю «%1$s»: ищу раздачу и пиров…</string>
   <string name="loading_metadata">Ищу пиров и список файлов…</string>
   <string name="error">Ошибка: %1$s</string>
   <string name="no_audio">В раздаче нет аудиофайлов</string>
