@@ -285,10 +285,13 @@ for attempt in 1 2; do
   if await_tracks 120; then
     play_first_track 90 && playing=yes
   fi
-  grep -q 'раздача остановлена' ui.xml && fail "The app stopped the torrent of the NNM-Club album"
+  # The app starts a stopped torrent again by itself, so the screen no longer shows it; its log does.
+  restarts=$(adb logcat -d -s p2pmusic:I | grep -c 'restart «')
+  [ "$restarts" -eq 0 ] || fail "A torrent stopped on an error and the app had to restart it ($restarts times)"
   [ -n "$playing" ] && break
 done
 echo "METRIC nnm_album_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "METRIC torrent_restarts=$restarts" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-nnm-album.png
 echo "Texts with the NNM-Club album:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
 [ -n "$playing" ] || fail "The album that only NNM-Club has does not play"

@@ -116,6 +116,7 @@ private fun StatusText(state: StreamState) {
     val text =
         when {
             state.isLoading -> stringResource(R.string.loading_metadata)
+            state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
             else -> state.torrentName.orEmpty()

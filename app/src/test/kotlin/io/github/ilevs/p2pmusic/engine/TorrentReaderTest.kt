@@ -21,6 +21,8 @@ import org.libtorrent4j.swig.settings_pack
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
@@ -153,6 +155,18 @@ class TorrentReaderTest {
         val inside = firstInside until ((nextStart + COVER_SIZE) / PIECE_SIZE).toInt()
         Thread.sleep(SETTLE_MS)
         inside.forEach { assertFalse("piece $it", handle.havePiece(it)) }
+    }
+
+    // libtorrent pauses a torrent on a failed write and never resumes it; the app does, once the cause is gone.
+    @Test
+    fun restartsATorrentThatStoppedOnAnError() {
+        val handle = engine.handle(hash)
+        val inTheWay = File(handle.savePath(), info.files().filePath(trackIndex())).apply { mkdirs() }
+        val read = CompletableFuture.supplyAsync { readAll(TorrentReader(engine, TorrentRef(hash, trackIndex()), 0)) }
+        assertTrue(engine.awaitUntil(CACHE_TIMEOUT_MS) { handle.status().errorCode().isError })
+        inTheWay.delete()
+        restart(handle, trackIndex())
+        assertArrayEquals(track, read.get(SEED_TIMEOUT_MS, TimeUnit.MILLISECONDS))
     }
 
     @Test

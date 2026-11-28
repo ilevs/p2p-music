@@ -20,6 +20,7 @@ import io.github.ilevs.p2pmusic.engine.TorrentRef
 import io.github.ilevs.p2pmusic.engine.isAudioFile
 import io.github.ilevs.p2pmusic.engine.parseTorrentUri
 import io.github.ilevs.p2pmusic.engine.prefetchStart
+import io.github.ilevs.p2pmusic.engine.restart
 import io.github.ilevs.p2pmusic.engine.toUri
 import io.github.ilevs.p2pmusic.engine.trackerCounts
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,6 +40,9 @@ import java.io.IOException
 import java.util.logging.Logger
 
 private const val STATS_INTERVAL_MS = 1_000L
+private const val MAX_RESTARTS = 3
+private const val STOPPED =
+    "раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу"
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val PREFETCH_MS = 30_000L
 
@@ -68,6 +72,8 @@ data class StreamState(
     val files: List<AudioFile> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
+    // A torrent that stopped on an error is being started again; shown instead of the error.
+    val isReconnecting: Boolean = false,
     val coverUrl: String? = null,
     val startupMs: Long? = null,
     val seekMs: Long? = null,
@@ -103,6 +109,7 @@ class StreamController(
     private var seekClock = 0L
     private var statsJob: Job? = null
     private var retriedTrack: String? = null
+    private var restarts = 0
 
     init {
         player.addListener(
@@ -157,6 +164,7 @@ class StreamController(
             result
                 .onSuccess { album ->
                     hash = album.hash
+                    restarts = 0
                     mutableState.update {
                         it.copy(torrentName = album.name, files = album.files, isLoading = false, coverUrl = coverUrl)
                     }
@@ -228,6 +236,7 @@ class StreamController(
     // Not private: called from the listener object, and lint forbids synthetic accessors.
     internal fun onReady() {
         retriedTrack = null
+        restarts = 0
         val now = SystemClock.elapsedRealtime()
         when {
             seekClock > 0 -> mutableState.update { it.copy(seekMs = now - seekClock) }
@@ -269,14 +278,23 @@ class StreamController(
                     val handle = withContext(io) { hash?.let(engine::find) }
                     if (handle != null) {
                         val (status, trackers) = withContext(io) { handle.status() to trackerCounts(handle) }
-                        // A disk error pauses the torrent silently; without this the track just never starts.
-                        val diskError =
-                            status.errorCode().takeIf { it.isError }?.let { "раздача остановлена, ${it.message}" }
+                        // An error pauses the torrent silently, and the track just never starts: start it again,
+                        // and tell the user only about a torrent that keeps stopping.
+                        val isStopped = status.errorCode().isError
+                        val isLost = isStopped && restarts >= MAX_RESTARTS
+                        if (isStopped && !isLost) {
+                            restarts++
+                            val playing = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
+                            log.info { "restart «${status.name()}» after: ${status.errorCode().message}" }
+                            withContext(io) { restart(handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
+                        }
+                        val isWaiting = player.playbackState == Player.STATE_BUFFERING
                         mutableState.update {
                             it.copy(
                                 peers = status.numPeers(),
                                 downloadRate = status.downloadRate(),
-                                error = diskError ?: it.error,
+                                error = if (isLost) STOPPED else it.error,
+                                isReconnecting = !isLost && (isStopped || it.isReconnecting && isWaiting),
                                 // Shows a blocked tracker or DHT when a torrent finds no peers.
                                 trackersUp = trackers.first,
                                 trackers = trackers.second,
