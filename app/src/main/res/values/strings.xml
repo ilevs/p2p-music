@@ -26,6 +26,9 @@
   <string name="albums">Albums</string>
   <string name="releases">Releases</string>
   <string name="library">My albums</string>
+  <string name="history">Listening history</string>
+  <string name="like">Add to my albums: %1$s</string>
+  <string name="unlike">Remove from my albums: %1$s</string>
   <string name="export_library">Save to a file</string>
   <string name="import_library">Load from a file</string>
   <string name="result_details">%1$s · %2$.0f MB · Seeds: %3$d</string>
@@ -61,6 +64,7 @@
   <string name="nnm_needs_login">NNM-Club gives out a .torrent only after login</string>
   <string name="logged_in">Logged in to %1$s</string>
   <string name="track_failed">The track doesn’t play: %1$s</string>
+  <string name="release_stopped">the release stopped, %1$s</string>
   <string name="rutracker_no_login">Enter your RuTracker login and password in Settings</string>
   <string name="rutracker_captcha">RuTracker asks for a captcha: log in once in a browser</string>
   <string name="rutracker_bad_login">RuTracker didn’t accept the login or password</string>
