@@ -181,7 +181,49 @@ def track_match(artist, title, releases):
             if best is None or score > best[0]: best = (score, r, p)
     return best
 
+def facts():
+    """Checks of catalog API facts the design relies on, and timings of the searches a typed search would make."""
+    def timed(name, url, data=None, headers=None):
+        t = time.time()
+        try:
+            body = get(url, data, headers); ok = True
+        except Exception as e:
+            body = str(e).encode(); ok = False
+        print(f"METRIC catalog_{name}_ms={int((time.time() - t) * 1000)}" + ("" if ok else " FAILED"))
+        return body
+    q = urllib.parse.quote("глюкоза")
+    timed("deezer_search_artist", f"https://api.deezer.com/search/artist?q={q}&limit=10")
+    timed("deezer_search_track", f"https://api.deezer.com/search/track?q={q}&limit=25")
+    timed("deezer_search_album", f"https://api.deezer.com/search/album?q={q}&limit=25")
+    timed("itunes_search_artist", f"https://itunes.apple.com/search?term={q}&country=RU&media=music&entity=musicArtist&limit=10")
+    timed("itunes_search_song", f"https://itunes.apple.com/search?term={q}&country=RU&media=music&entity=song&limit=25")
+    mb = {"User-Agent": "P2PMusic/0.1 ( https://github.com/ilevs/p2p-music )"}
+    timed("mb_search_artist", f"https://musicbrainz.org/ws/2/artist?query={q}&limit=10&fmt=json", headers=mb); time.sleep(1.1)
+    timed("mb_search_recording", f"https://musicbrainz.org/ws/2/recording?query={q}&limit=25&fmt=json", headers=mb); time.sleep(1.1)
+    # Deezer facts
+    tr = json.loads(get("https://api.deezer.com/search/track?q=" + urllib.parse.quote("Radiohead Creep") + "&limit=1"))["data"][0]
+    full = json.loads(get(f"https://api.deezer.com/track/{tr['id']}"))
+    print("FACT deezer /track has isrc:", "isrc" in full, full.get("isrc"), "duration:", full.get("duration"))
+    alb = json.loads(get(f"https://api.deezer.com/album/{full['album']['id']}"))
+    print("FACT deezer /album keys:", sorted(alb.keys()))
+    t0 = alb["tracks"]["data"][0]
+    print("FACT deezer /album tracks item keys:", sorted(t0.keys()))
+    t1 = json.loads(get(f"https://api.deezer.com/album/{full['album']['id']}/tracks"))["data"][0]
+    print("FACT deezer /album/{id}/tracks item keys:", sorted(t1.keys()))
+    byisrc = json.loads(get(f"https://api.deezer.com/track/isrc:{full.get('isrc')}"))
+    print("FACT deezer /track/isrc: works:", byisrc.get("id"), byisrc.get("title"))
+    a = json.loads(get("https://api.deezer.com/search/artist?q=Radiohead&limit=1"))["data"][0]
+    albs = json.loads(get(f"https://api.deezer.com/artist/{a['id']}/albums?limit=200"))["data"]
+    print("FACT deezer artist albums record_type values:", sorted({x.get("record_type") for x in albs}), "n=", len(albs))
+    j = json.loads(get(f"https://musicbrainz.org/ws/2/isrc/{full.get('isrc')}?inc=releases+release-groups&fmt=json", headers=mb))
+    rgs = {rg["title"] + "/" + str(rg.get("primary-type")) for r in j.get("recordings", []) for rel in r.get("releases", []) for rg in [rel.get("release-group", {})]}
+    print("FACT mb isrc lookup recordings:", len(j.get("recordings", [])), "release groups:", sorted(rgs)[:15])
+    it = json.loads(get("https://itunes.apple.com/search?term=" + urllib.parse.quote("Radiohead Creep") + "&entity=song&limit=1"))["results"][0]
+    print("FACT itunes song keys:", sorted(it.keys()))
+
 def main():
+    try: facts()
+    except Exception as e: print("facts failed:", e)
     rows = []; stats = {}
     for artist in ARTISTS:
         try:
