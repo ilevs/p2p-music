@@ -36,6 +36,10 @@ read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' '
 adb shell input keyevent KEYCODE_HOME; sleep 3
 adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h / 5)) 300; sleep 3
 adb exec-out screencap -p > screen-launcher.png
+# Artifacts may be out of reach for the reviewer, so the log carries a small copy.
+if command -v convert > /dev/null; then
+  echo "SCREEN launcher.jpg base64: $(convert screen-launcher.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
 adb shell input keyevent KEYCODE_HOME
 
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
