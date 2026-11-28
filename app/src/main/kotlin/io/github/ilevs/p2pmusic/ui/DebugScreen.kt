@@ -17,6 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
@@ -41,7 +44,12 @@ fun DebugScreen(
                 onValueChange = { magnet = it },
                 label = { Text(stringResource(R.string.magnet_label)) },
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier.weight(1f).remoteKeys(
+                        LocalFocusManager.current,
+                        LocalSoftwareKeyboardController.current,
+                        LocalInputModeManager.current,
+                    ),
             )
             Button(
                 onClick = { controller.open(magnet.trim()) },
