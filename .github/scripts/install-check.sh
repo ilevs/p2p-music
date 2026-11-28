@@ -314,6 +314,21 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
   fail "The full player does not show the album liked from the bar"
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
+# Lyrics: the button swaps the cover for the playing track's lyrics, fetched from lrclib.net as the player opened.
+python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+lyrics_tapped=$(date +%s)
+for _ in $(seq 20); do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
+  sleep 1
+done
+metric lyrics_tap_to_text_s "$lyrics_tapped"
+adb logcat -d -s p2pmusic | grep "lyrics «" | tail -3
+echo "METRIC lyrics_lines=$(adb logcat -d -s p2pmusic | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-lyrics.png
+python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
