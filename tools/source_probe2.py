@@ -140,13 +140,13 @@ def run_meta(name, search, out):
 
 def main():
     meta_out = {}
-    meta_threads = [threading.Thread(target=run_meta, args=(n, s, meta_out)) for n, s in META.items()]
+    meta_threads = []  # catalogs measured in run 3
     for t in meta_threads:
         t.start()
-    bandcamp_debug()
 
     ses = lt.session({"listen_interfaces": "0.0.0.0:6881,[::]:6881", "enable_dht": True,
-                      "alert_mask": lt.alert.category_t.status_notification})
+                      "alert_mask": lt.alert.category_t.status_notification,
+                      "active_downloads": -1, "active_limit": -1, "active_dht_limit": -1, "active_tracker_limit": -1})
     for node in ["router.bittorrent.com:6881", "dht.transmissionbt.com:6881", "router.utorrent.com:6881"]:
         host, port = node.split(":")
         ses.add_dht_router(host, int(port))
@@ -180,11 +180,12 @@ def main():
         params = lt.parse_magnet_uri(magnet)
         params.save_path = "/tmp/probe"
         params.flags |= lt.torrent_flags.upload_mode
+        params.flags &= ~lt.torrent_flags.auto_managed
         handle = ses.add_torrent(params)
         started[key] = (handle, time.monotonic())
     p(f"metadata: {len(started)} magnets added at once")
     done = {}
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline and len(done) < len(started):
         for key, (h, t0) in started.items():
             if key not in done and h.status().has_metadata:
