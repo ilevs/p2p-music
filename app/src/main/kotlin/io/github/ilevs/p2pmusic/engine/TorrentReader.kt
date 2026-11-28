@@ -153,7 +153,8 @@ private fun selectOnly(
 // Playing a file downloads all of it in the background, then the rest of its album folder: a torrent
 // with nothing left to fetch loses its unchoke slot at the seeds, and the next track would wait for one.
 // Other folders (albums of a discography, scans) stay untouched.
-private fun selectForPlayback(
+// Not private: called from the class, and lint forbids synthetic accessors.
+internal fun selectForPlayback(
     handle: TorrentHandle,
     fileIndex: Int,
 ) {
