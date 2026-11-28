@@ -5,6 +5,7 @@
   <string name="open">Открыть</string>
   <string name="loading_metadata">Ищу пиров и список файлов…</string>
   <string name="error">Ошибка: %1$s</string>
+  <string name="reconnecting">Подключаюсь к раздаче заново…</string>
   <string name="no_audio">В раздаче нет аудиофайлов</string>
   <string name="previous">Предыдущий трек</string>
   <string name="next">Следующий трек</string>

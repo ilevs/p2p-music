@@ -40,16 +40,7 @@ class TorrentReader(
         span = FileSpan(files.fileOffset(ref.fileIndex), files.fileSize(ref.fileIndex), info.pieceLength())
         path = files.filePath(ref.fileIndex, handle.savePath())
         val wasIdle = handle.status().isFinished
-        // Playing a file downloads all of it in the background, then the rest of its album folder: a torrent
-        // with nothing left to fetch loses its unchoke slot at the seeds, and the next track would wait for one.
-        // Other folders (albums of a discography, scans) stay untouched.
-        handle.filePriority(ref.fileIndex, Priority.TOP_PRIORITY)
-        val album = File(files.filePath(ref.fileIndex)).parent
-        for (i in 0 until files.numFiles()) {
-            val isAlbumTrack = File(files.filePath(i)).parent == album && isAudioFile(files.fileName(i))
-            // Below DEFAULT, not only IGNORE: the prefetch leaves the files it touched at LOW.
-            if (isAlbumTrack && handle.filePriority(i) < Priority.DEFAULT) handle.filePriority(i, Priority.DEFAULT)
-        }
+        selectForPlayback(handle, ref.fileIndex)
         // With nothing selected the torrent announced itself as complete, and trackers send no seeds to a seed.
         if (wasIdle) {
             handle.forceReannounce()
@@ -157,4 +148,36 @@ private fun selectOnly(
         .flatMap { pieces.getValue(it) }
         .minus(wanted)
         .forEach { handle.piecePriority(it, Priority.IGNORE) }
+}
+
+// Playing a file downloads all of it in the background, then the rest of its album folder: a torrent
+// with nothing left to fetch loses its unchoke slot at the seeds, and the next track would wait for one.
+// Other folders (albums of a discography, scans) stay untouched.
+// Not private: called from the class, and lint forbids synthetic accessors.
+internal fun selectForPlayback(
+    handle: TorrentHandle,
+    fileIndex: Int,
+) {
+    val files = handle.torrentFile().files()
+    handle.filePriority(fileIndex, Priority.TOP_PRIORITY)
+    val album = File(files.filePath(fileIndex)).parent
+    for (i in 0 until files.numFiles()) {
+        val isAlbumTrack = File(files.filePath(i)).parent == album && isAudioFile(files.fileName(i))
+        // Below DEFAULT, not only IGNORE: the prefetch leaves the files it touched at LOW.
+        if (isAlbumTrack && handle.filePriority(i) < Priority.DEFAULT) handle.filePriority(i, Priority.DEFAULT)
+    }
+}
+
+/**
+ * Starts again a torrent that libtorrent paused on an error (a write that failed, a piece it could not move
+ * out of its part file). The file priorities of the failed change were dropped, so the playing [fileIndex]
+ * is selected again.
+ */
+fun restart(
+    handle: TorrentHandle,
+    fileIndex: Int?,
+) {
+    handle.swig().clear_error()
+    handle.resume()
+    fileIndex?.let { selectForPlayback(handle, it) }
 }
