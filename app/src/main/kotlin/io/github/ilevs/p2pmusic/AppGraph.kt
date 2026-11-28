@@ -15,7 +15,6 @@ import io.github.ilevs.p2pmusic.catalog.Deezer
 import io.github.ilevs.p2pmusic.catalog.Discogs
 import io.github.ilevs.p2pmusic.catalog.ITunes
 import io.github.ilevs.p2pmusic.catalog.MusicBrainz
-import io.github.ilevs.p2pmusic.catalog.NetEase
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
 import io.github.ilevs.p2pmusic.engine.SoulseekStalledException
 import io.github.ilevs.p2pmusic.engine.TorrentEngine
@@ -29,8 +28,8 @@ import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import io.github.ilevs.p2pmusic.search.RuTracker
 import io.github.ilevs.p2pmusic.search.Rutor
-import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.SearchController
+import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -117,7 +116,6 @@ class AppGraph(
                 ITunes(catalogClient)::searchAlbums,
                 Deezer(catalogClient)::searchAlbums,
                 Discogs(catalogClient)::searchAlbums,
-                NetEase(catalogClient)::searchAlbums,
             ),
             sources,
             stream,

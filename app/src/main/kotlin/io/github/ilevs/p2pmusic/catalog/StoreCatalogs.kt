@@ -6,8 +6,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
-import java.time.Instant
-import java.time.ZoneOffset
 
 /** Album search on deezer.com: free, no key or account. Fresh releases appear there on the day they come out. */
 class Deezer(
@@ -68,26 +66,6 @@ class Discogs(
     }
 }
 
-/** Album search on music.163.com (NetEase Cloud Music): no key or account; strong on Asian music. */
-class NetEase(
-    private val client: OkHttpClient,
-    private val baseUrl: HttpUrl = "https://music.163.com/".toHttpUrl(),
-) {
-    fun searchAlbums(query: String): List<Album> {
-        val url =
-            baseUrl
-                .newBuilder()
-                .addPathSegments("api/search/get")
-                .addQueryParameter("s", query)
-                .addQueryParameter("type", NETEASE_ALBUMS)
-                .addQueryParameter("limit", PAGE_SIZE)
-                .build()
-        return parseNetEaseAlbums(getText(client, url, "NetEase"))
-    }
-}
-
-private const val NETEASE_ALBUMS = "10"
-
 // Discogs tells same-named artists apart as "Burial (2)".
 private val ArtistNumber = Regex("""\s\(\d+\)$""")
 
@@ -104,21 +82,6 @@ internal fun parseDiscogsAlbums(json: String): List<Album> {
             artist = artist.replace(ArtistNumber, ""),
             year = master.optString("year"),
             cover = master.optString("cover_image"),
-        )
-    }
-}
-
-internal fun parseNetEaseAlbums(json: String): List<Album> {
-    val albums = JSONObject(json).optJSONObject("result")?.optJSONArray("albums") ?: return emptyList()
-    return (0 until albums.length()).map(albums::getJSONObject).map { album ->
-        val published = album.optLong("publishTime")
-        Album(
-            id = "netease:${album.getLong("id")}",
-            title = storeTitle(album.optString("name")),
-            artist = album.optJSONObject("artist")?.optString("name").orEmpty(),
-            year = if (published > 0) Instant.ofEpochMilli(published).atZone(ZoneOffset.UTC).year.toString() else "",
-            // Android refuses plain http, which NetEase gives its covers.
-            cover = album.optString("picUrl").replace("http://", "https://"),
         )
     }
 }

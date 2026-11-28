@@ -78,23 +78,6 @@ class StoreCatalogsTest {
         server.shutdown()
     }
 
-    @Test
-    fun searchesNetEase() {
-        val server = MockWebServer().apply { start() }
-        server.enqueue(MockResponse().setBody(NETEASE))
-        val albums = NetEase(OkHttpClient(), server.url("/")).searchAlbums("utada hikaru first love")
-        assertEquals(
-            listOf(
-                Album("netease:9", "First Love", "宇多田ヒカル", "1999", "https://p1.music.126.net/a.jpg"),
-                Album("netease:10", "Single", "", ""),
-            ),
-            albums,
-        )
-        assertEquals("10", server.takeRequest().requestUrl?.queryParameter("type"))
-        assertEquals(emptyList<Album>(), parseNetEaseAlbums("""{"result":{},"code":200}"""))
-        server.shutdown()
-    }
-
     private companion object {
         val DISCOGS =
             """
@@ -102,11 +85,6 @@ class StoreCatalogsTest {
             {"id":1234,"title":"Burial (2) - Untrue (Deluxe)","year":"2007",
             "cover_image":"https://i.discogs.com/c.jpg"},
             {"id":5,"title":"Some Band - Live - Paris"}]}
-            """.trimIndent()
-        val NETEASE =
-            """
-            {"result":{"albums":[{"id":9,"name":"First Love","artist":{"name":"宇多田ヒカル"},
-            "publishTime":921196800000,"picUrl":"http://p1.music.126.net/a.jpg"},{"id":10,"name":"Single"}]},"code":200}
             """.trimIndent()
         val DEEZER =
             """

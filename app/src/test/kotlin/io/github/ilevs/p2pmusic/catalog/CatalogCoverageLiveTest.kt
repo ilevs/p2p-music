@@ -20,7 +20,6 @@ class CatalogCoverageLiveTest {
                 "itunes" to ITunes(client)::searchAlbums,
                 "deezer" to Deezer(client)::searchAlbums,
                 "discogs" to Discogs(client)::searchAlbums,
-                "netease" to NetEase(client)::searchAlbums,
             )
         val answers =
             catalogs.map { (name, search) ->
@@ -40,7 +39,7 @@ class CatalogCoverageLiveTest {
                 lists
             }
         report("all", Albums.indices.map { i -> mergeAlbums(answers.map { it[i] }) })
-        // The three catalogs before Discogs and NetEase came in.
+        // The three catalogs before Discogs came in.
         report("all_before", Albums.indices.map { i -> mergeAlbums(answers.take(BEFORE).map { it[i] }) })
         // Fresh Russian rap the user asked about on 2026-11-28, by artist alone: which albums each catalog has.
         for ((name, search) in catalogs) {
