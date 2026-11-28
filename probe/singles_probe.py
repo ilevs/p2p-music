@@ -132,25 +132,35 @@ MAGNET_WAIT_S = 25
 
 def prefetch(results):
     """Fetches the metadata of every Knaben result by magnet at once, as the app would (its .torrent link fails)."""
-    todo = {}
+    todo = {}; same = {}
     for r in results:
         k = (r["src"], r["id"])
         if r["src"] != "knaben" or k in TORRENTS or not r.get("hash"): continue
+        if r["hash"].lower() in same: same[r["hash"].lower()].append(k); continue
+        same[r["hash"].lower()] = []
         uri = "magnet:?xt=urn:btih:" + r["hash"] + "".join("&tr=" + urllib.parse.quote(t) for t in TRACKERS)
         params = lt.parse_magnet_uri(uri); params.save_path = "/tmp/probe-dl"
         params.flags |= lt.torrent_flags.upload_mode
-        todo[k] = (SES.add_torrent(params), time.time())
+        todo[k] = (SES.add_torrent(params), time.time(), r["hash"].lower())
     deadline = time.time() + MAGNET_WAIT_S
     while todo and time.time() < deadline:
-        for k, (h, t0) in list(todo.items()):
-            if h.status().has_metadata:
+        for k, (h, t0, ih) in list(todo.items()):
+            try: ready = h.status().has_metadata
+            except RuntimeError: ready = False
+            if ready:
                 ti = h.torrent_file(); fs = ti.files()
                 files = [(fs.file_path(i).replace("\\", "/"), fs.file_size(i)) for i in range(fs.num_files())]
                 TORRENTS[k] = ((ti.name(), files), time.time() - t0); MAGNETS.append(time.time() - t0)
-                SES.remove_torrent(h); del todo[k]
+                for k2 in same[ih]: TORRENTS[k2] = TORRENTS[k]
+                try: SES.remove_torrent(h)
+                except RuntimeError: pass
+                del todo[k]
         time.sleep(0.3)
-    for k, (h, _) in todo.items():
-        TORRENTS[k] = (None, 0); FAILS.append(1); SES.remove_torrent(h)
+    for k, (h, _, ih) in todo.items():
+        TORRENTS[k] = (None, 0); FAILS.append(1)
+        for k2 in same[ih]: TORRENTS[k2] = (None, 0)
+        try: SES.remove_torrent(h)
+        except RuntimeError: pass
 MAGNETS = []
 FAILS = []
 def files_of(r):
@@ -289,6 +299,7 @@ def main():
         for r in rank(artist, "", wide)[:RELEASES_PER_ARTIST]:
             tf = files_of(r)
             if tf: rel.append((r, tf))
+        print("  releases:", [ (r["src"], r["title"][:60], len(tf[1])) for r, tf in rel])
         stats[artist] = {"wide_found": len(wide), "releases_listed": len(rel), "wide_search_s": round(wide_s, 2)}
         for s in singles:
             try: tracks = deezer(f"album/{s['id']}/tracks")["data"]
@@ -320,6 +331,10 @@ def main():
                              "current_n_files": len(cur_files or []), "current_exact_file": cur_exact,
                              "track_release": m and m[1]["title"], "track_file": m and m[2],
                              "match_ms": round(match_ms, 2), "via_album": via, "plain": not VERSION.search(t["title"])})
+                if not m:
+                    want = set(key(t["title"]).split())
+                    near = [p for _, (_, fl) in rel + extra for p, _ in fl if p.lower().endswith(AUDIO) and want and want <= set(key(file_title(p, artist)).split())][:2]
+                    if near: print("  near:", near)
                 json.dump({"rows": rows, "stats": stats}, open("probe.json", "w"), ensure_ascii=False, indent=1)
                 print(f"{artist} | {t['title']} | onAlbum={on_album or on_album_title} | current={'%d files' % len(cur_files) if cur_files else '-'} exact={cur_exact} | track={m[2] if m else '-'}")
     n = len(rows)
