@@ -450,7 +450,12 @@ echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: 
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
 python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
-# The artist under the track opens the artist's page (ilia, 2026-11-29); back returns to the player.
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+# The artist under the track in the player opens the artist's page (ilia, 2026-11-29); the page replaces the
+# player, so back returns to the album.
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 python3 "$here/tap.py" "=Pink Floyd" || fail "No artist under the track in the player"
 for _ in $(seq 30); do
   sleep 1
@@ -462,9 +467,7 @@ done || {
   fail "A tap on the artist in the player does not open the artist's page"
 }
 adb shell input keyevent 4
-await_desc "Свернуть плеер" 10 || fail "Back from the artist's page did not return to the player"
-python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+await_desc "Трек 1. " 10 || fail "Back from the artist's page did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
 # setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
