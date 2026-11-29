@@ -94,7 +94,12 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-dpad "Пауза" UP 12 || fail "The pause button cannot be reached by remote"
+# The button reads "Играть" while the track rebuffers: reach it either way, then wait for the sound to pause it.
+dpad "Пауза|Играть" UP 12 || fail "The pause button cannot be reached by remote"
+for _ in $(seq 30); do
+  playing && break
+  sleep 1
+done || fail "The track does not play again after buffering"
 key CENTER
 sleep 2
 screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
