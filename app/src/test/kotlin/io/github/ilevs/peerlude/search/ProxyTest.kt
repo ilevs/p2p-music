@@ -53,14 +53,8 @@ class ProxyTest {
             ProxySettings("proxy.example", 3128, type = ProxyType.HTTP),
             parseProxyLink("http://proxy.example:3128"),
         )
-        assertEquals(
-            ProxySettings("5.6.7.8", 443, "u", "p w"),
-            parseProxyLink("tg://socks?server=5.6.7.8&port=443&user=u&pass=p%20w"),
-        )
-        assertEquals(ProxySettings("5.6.7.8", 1080), parseProxyLink("https://t.me/socks?server=5.6.7.8&port=1080"))
-        // MTProto relays only to Telegram, a plain host is not a link, a link needs a port.
-        assertNull(parseProxyLink("tg://proxy?server=5.6.7.8&port=443&secret=dd00"))
-        assertNull(parseProxyLink("https://t.me/proxy?server=5.6.7.8&port=443&secret=dd00"))
+        // Telegram links are not read, a plain host is not a link, a link needs a port.
+        assertNull(parseProxyLink("tg://socks?server=5.6.7.8&port=443"))
         assertNull(parseProxyLink("1.2.3.4"))
         assertNull(parseProxyLink("socks5://1.2.3.4"))
     }

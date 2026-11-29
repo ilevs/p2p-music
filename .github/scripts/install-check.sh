@@ -152,6 +152,53 @@ await_desc() {
 }
 
 here="$(dirname "$0")"
+# Waits up to $2 s for an element with text $1 on screen.
+await_text() {
+  for _ in $(seq "$2"); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -qF "text=\"$1" && return 0
+  done
+  return 1
+}
+# The first launch asks for the user's taste: pick an artist found by name, and the search tab then recommends
+# artists like it, the chart's albums under them; the next launch shows them at once from the device.
+echo "::group::Taste poll and recommendations"
+adb shell am force-stop "$package"
+launched=$(date +%s)
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_text "Кого вы слушаете" 20 || fail "No taste poll on the first launch"
+metric() {
+  echo "METRIC $1=$(($(date +%s) - $2))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+metric launch_to_poll_s "$launched"
+python3 "$here/tap.py" "Найти исполнителя" || fail "No artist search in the poll"
+# Typed at once, the first letter was lost to the keyboard still opening on API 37.0.
+sleep 1
+adb shell input text "Pink%sFloyd"
+typed=$(date +%s)
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+# The search field may hold the same text, so the artist is the last element with it.
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  found=$(adb shell cat /sdcard/ui.xml | grep -o 'text="Pink Floyd"' | wc -l)
+  in_field=$(adb shell cat /sdcard/ui.xml | grep -o 'text="Pink Floyd"[^>]*class="android.widget.EditText"' | wc -l)
+  [ "$found" -gt "$in_field" ] && python3 "$here/tap.py" "=Pink Floyd" $((found - 1)) > /dev/null && break
+done || fail "The poll's search does not find Pink Floyd"
+metric poll_search_to_artist_s "$typed"
+python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
+done_at=$(date +%s)
+await_text "Для вас" 30 || fail "No recommendations for the picked artist"
+metric poll_to_recommendations_s "$done_at"
+await_text "Популярные альбомы" 30 || fail "No popular albums under the recommendations"
+adb exec-out screencap -p > screen-recommendations.png
+adb shell am force-stop "$package"
+launched=$(date +%s)
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
+metric launch_to_recommendations_s "$launched"
+echo "::endgroup::"
 echo "::group::Play a track from a local seeder"
 work="$(mktemp -d)"
 hash="$(python3 "$here/make-test-torrent.py" "$work")"
@@ -183,7 +230,7 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
-# Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
+# Share hands the release's magnet to the system: its share sheet, or straight to the only app that takes text
 # (Messaging on the emulator). Back returns to the player.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
 for _ in $(seq 20); do
@@ -206,21 +253,32 @@ python3 "$here/tap.py" "Следующий трек" || fail "No next button in 
 next_tapped=$(date +%s)
 await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+# The album's name on top closes the player into the album's tracks.
+python3 "$here/tap.py" "Альбом «" || fail "No album name on top of the player"
+await_desc "Трек 1. " 10 || fail "A tap on the album name did not open the album"
+await_desc "Свернуть плеер" 1 && fail "The album name left the player open"
 echo "::endgroup::"
 
 echo "::group::Open a shared link"
-# The link the share button sends, for track 2 (file 1) of the local seeder's album. The app is closed first, as
-# on the phone of whoever gets the link; the album is on disk by now, so the time is the app's own.
+# The magnet the share button sends, for track 2 (file 1) of the local seeder's album, tapped in another app. The
+# app is closed first, as on the phone of whoever gets it; the album is on disk by now, so the time is the app's own.
 adb shell am force-stop "$package"
-link="https://ilevs.github.io/p2p-music/open/#magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882&so=1"
+link="magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882&so=1"
 link_opened=$(date +%s)
-# Quoted for the device's shell; the package is named because Android 12+ hands unverified links to the browser.
+# Quoted for the device's shell; the package is named so that no torrent client of the image takes it.
 adb shell "am start -a android.intent.action.VIEW -p $package -d '$link'"
 await_length "1:30" "A shared link does not play its track"
 echo "METRIC shared_link_to_sound_s=$(($(date +%s) - link_opened))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Трек 2. ' || fail "A shared link did not show its album's tracks"
+# The same magnet pasted into the search, for track 3 (file 2): it opens the album and plays that track.
+python3 "$here/tap.py" "Поиск" || fail "No search tab"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
+sleep 2
+adb shell "input text 'magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882&so=2'"
+python3 "$here/tap.py" "Найти" || fail "No search button"
+pasted=$(date +%s)
+await_length "2:00" "A magnet pasted into the search does not play its track"
+echo "METRIC pasted_magnet_to_sound_s=$(($(date +%s) - pasted))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "::endgroup::"
 
 echo "::group::Play a track from the tracks on the device"
@@ -455,6 +513,19 @@ switch_source() {
   grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
   return 1
 }
+# The first source in the open menu (dumped to ui.xml) whose details hold <marker>, not playing now ("Сейчас · ...")
+# and not among <tried>, one per line: the menu's title and details are two texts one after the other.
+menu_source() {
+  python3 - ui.xml "$1" "$2" <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
+tried = sys.argv[3].split("\n")
+for title, details in zip(texts, texts[1:]):
+    if sys.argv[2] in details and not details.startswith("Сейчас") and title not in tried:
+        print(title)
+        break
+PY
+}
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in
 # the wrong format. A release that does not hold the album or send the track is an error the user sees while the
 # old release plays on; the check then picks the next one, as a user would. A live swarm may have no other working
@@ -469,18 +540,7 @@ for attempt in 1 2 3; do
     sleep 1
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null
     adb shell cat /sdcard/ui.xml > ui.xml
-    # The first release below the one playing ("Сейчас · ...") that was not tried yet: the menu's title and
-    # details are two texts one after the other.
-    other="$(python3 - ui.xml "$tried" <<'PY'
-import sys, xml.etree.ElementTree as ET
-texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
-tried = sys.argv[2].split("\n")
-for title, details in zip(texts, texts[1:]):
-    if " МБ · Сиды: " in details and not details.startswith("Сейчас") and title not in tried:
-        print(title)
-        break
-PY
-)"
+    other="$(menu_source " МБ · Сиды: " "$tried")"
     [ -n "$other" ] && break
   done
   [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; break; }
@@ -769,6 +829,7 @@ adb shell pm clear "$package"
 adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
+python3 "$here/tap.py" "Пропустить" || fail "No skip button on the taste poll after clearing the data"
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
 type_into "Логин" "$user"
 type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
@@ -807,6 +868,39 @@ if [ -z "$playing" ]; then
 fi
 adb exec-out screencap -p > screen-soulseek.png
 adb shell pidof "$package" > /dev/null || fail "The app died while playing from Soulseek"
+echo "::endgroup::"
+
+# Then one user's folder from the album's source menu instead of the automatic Soulseek choice. The menu lists the
+# folders once Soulseek answers. Users are often busy or queue us, so a folder that sends nothing only warns, as
+# long as the automatic choice plays on.
+echo "::group::Pick a Soulseek folder in the source menu"
+tried=
+playing=
+listed=$(date +%s)
+for attempt in 1 2; do
+  python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
+  other=
+  for _ in $(seq 40); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    other="$(menu_source " МБ/с · " "$tried")"
+    [ -n "$other" ] && break
+  done
+  # Back closes the menu, so the next step finds the tabs.
+  [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; adb shell input keyevent 4; break; }
+  [ "$attempt" = 1 ] && metric soulseek_folders_listed_s "$listed"
+  tried="$tried$other"$'\n'
+  echo "Folder $attempt: $other"
+  switch_source "$other" && { playing=yes; break; }
+done
+echo "METRIC soulseek_menu_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-soulseek-menu.png
+if [ -n "$playing" ]; then
+  metric soulseek_menu_folder_to_sound_s "$switched"
+else
+  echo "::warning::No Soulseek folder of the source menu sent its track; the automatic choice played on"
+fi
 echo "::endgroup::"
 
 # The releases tab with the trackers still failing: it must list Soulseek folders, and a tapped folder must play.

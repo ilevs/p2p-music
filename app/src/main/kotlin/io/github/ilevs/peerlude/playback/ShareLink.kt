@@ -12,21 +12,13 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-/**
- * The page a shared link opens. What it shares is in the part after "#", which browsers never send to the server:
- * a magnet or a `slsk://` link, as they are. The page opens Peerlude, or shows the link and where to get the app.
- */
-const val SHARE_PAGE = "https://ilevs.github.io/p2p-music/open/"
-
 private const val SLSK = "slsk://"
+private val LinkPattern = Regex("(magnet:\\?|slsk://)\\S+")
 private val FileParam = Regex("&so=(\\d+)")
 private val NotWord = Regex("[^\\p{L}\\p{N}]+")
 
 // The folder and the one above it name the album well enough for a search: "Artist\Album (2001)".
 private const val QUERY_FOLDERS = 2
-
-/** The link to send for [target], a magnet or a `slsk://` link. */
-fun shareLink(target: String): String = "$SHARE_PAGE#$target"
 
 /** What to share of the track playing: its release's magnet pointing at it, or its `slsk://` link. */
 fun StreamController.shareTarget(): String? {
@@ -41,13 +33,11 @@ fun StreamController.shareTarget(): String? {
 }
 
 /**
- * The magnet or `slsk://` link in a link the app was opened with: a shared page link (any host, so links of a
- * renamed repository still open), a magnet, or a `slsk://` link. Null for anything else.
+ * The first magnet or `slsk://` link in [text]: a link the app was opened with, a page link of older versions
+ * (any host), or a shared message pasted whole into the search. Null when there is none. Some messengers copy
+ * "&" as "&amp;", which is undone.
  */
-fun linkTarget(link: String): String? {
-    val target = if (link.startsWith("https://")) link.substringAfter('#', "") else link
-    return target.takeIf { it.startsWith("magnet:?") || it.startsWith(SLSK) }
-}
+fun linkTarget(text: String): String? = LinkPattern.find(text.replace("&amp;", "&"))?.value
 
 /** [magnet] pointing at its file [index]: BEP 53 "select only", which torrent clients read too. */
 fun magnetOfFile(
