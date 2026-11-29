@@ -433,6 +433,8 @@ title="$(adb shell dumpsys media_session | grep -o 'description=[^,]*' | sed 's/
 echo "Media card title: $title"
 adb shell cmd statusbar expand-notifications
 sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -o "<node [^>]*text=\"$title[^>]*" | grep -oE '(package|bounds)="[^"]*"' | tr '\n' ' ' || true; echo
 python3 "$here/tap.py" "$title" || {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
@@ -442,6 +444,8 @@ python3 "$here/tap.py" "$title" || {
 carded=$(date +%s)
 await_desc "Свернуть плеер" 10 || {
   adb exec-out screencap -p > screen-media-card.png
+  adb shell dumpsys activity activities | grep -E 'mResumedActivity|mFocusedActivity' | head -3
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "A tap on the media card did not open the full player"
 }
 metric media_card_to_player_s "$carded"
