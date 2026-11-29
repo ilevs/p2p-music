@@ -291,19 +291,6 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Библиотека" > /dev/null && break
   sleep 1
 done || fail "No library tab"
-# A 320 dp wide screen, the narrowest phones and head units: the chips stay on one line each.
-width="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
-adb shell wm density $((width / 2))
-sleep 3
-python3 "$here/tap.py" "Библиотека" > /dev/null
-sleep 1
-narrow_ok=yes
-python3 "$here/one-line.py" "Альбомы" "Исполнители" "На устройстве" || narrow_ok=
-adb exec-out screencap -p > screen-narrow.png
-adb shell wm density reset
-sleep 3
-[ -n "$narrow_ok" ] || fail "On a 320 dp screen the library chips wrap their labels"
-python3 "$here/tap.py" "Библиотека" > /dev/null
 python3 "$here/tap.py" "На устройстве" || fail "No chip for the tracks on the device"
 for _ in $(seq 10); do
   sleep 1
@@ -322,6 +309,18 @@ cached_tapped=$(date +%s)
 python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
 await_length "1:30" "A track on the device does not play offline"
 echo "METRIC cached_track_tap_to_sound_s=$(($(date +%s) - cached_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# A 320 dp wide screen, the narrowest phones and head units: the chips stay on one line each.
+width="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
+adb shell wm density $((width / 2))
+sleep 3
+python3 "$here/tap.py" "Библиотека" > /dev/null
+sleep 1
+narrow_ok=yes
+python3 "$here/one-line.py" "Альбомы" "Исполнители" "На устройстве" || narrow_ok=
+adb exec-out screencap -p > screen-narrow.png
+adb shell wm density reset
+sleep 3
+[ -n "$narrow_ok" ] || fail "On a 320 dp screen the library chips wrap their labels"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
