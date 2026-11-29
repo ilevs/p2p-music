@@ -173,13 +173,17 @@ metric() {
 }
 metric launch_to_poll_s "$launched"
 python3 "$here/tap.py" "Найти исполнителя" || fail "No artist search in the poll"
+# Typed at once, the first letter was lost to the keyboard still opening on API 37.0.
+sleep 1
 adb shell input text "Pink%sFloyd"
 typed=$(date +%s)
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-# The search field holds the same text, so the artist is the second element with it.
+# The search field may hold the same text, so the artist is the last element with it.
 for _ in $(seq 30); do
   sleep 1
-  python3 "$here/tap.py" "=Pink Floyd" 1 > /dev/null && break
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  found=$(adb shell cat /sdcard/ui.xml | grep -o 'text="Pink Floyd"' | wc -l)
+  [ "$found" -gt 0 ] && python3 "$here/tap.py" "=Pink Floyd" $((found - 1)) > /dev/null && break
 done || fail "The poll's search does not find Pink Floyd"
 metric poll_search_to_artist_s "$typed"
 python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
