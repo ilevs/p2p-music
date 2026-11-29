@@ -1,5 +1,6 @@
 """Moves the D-pad focus until the focused element shows <target>, pressing <key> (UP, DOWN, LEFT, RIGHT) up to <max>
-times. <target> is a text or content description the focused element or its children contain, or "class:<name>".
+times. <target> is a text or content description the focused element or its children contain ("a|b" for either), or
+"class:<name>".
 Prints what is focused at each step. Usage: dpad.py <target> <key> [max], or dpad.py press <key>...: presses keys."""
 import subprocess
 import sys
@@ -29,7 +30,7 @@ def matches(node, target):
         return False
     if target.startswith("class:"):
         return node.get("class") == target[6:]
-    return any(target in label for label in labels(node))
+    return any(t in label for t in target.split("|") for label in labels(node))
 
 
 def main():
@@ -58,5 +59,5 @@ def main():
 
 # Self-check of the matcher, so a typo here does not read as an app that cannot be reached by remote.
 _row = ET.fromstring('<node class="android.view.View" focused="true"><node text="Pink Floyd · 1973" /></node>')
-assert matches(_row, "Pink Floyd · 1973") and not matches(_row, "Найти") and matches(_row, "class:android.view.View")
+assert matches(_row, "Pink Floyd · 1973") and matches(_row, "Найти|1973") and not matches(_row, "Найти") and matches(_row, "class:android.view.View")
 sys.exit(main())

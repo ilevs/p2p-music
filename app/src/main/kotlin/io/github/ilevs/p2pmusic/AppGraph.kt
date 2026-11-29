@@ -17,6 +17,7 @@ import io.github.ilevs.p2pmusic.cast.MediaServer
 import io.github.ilevs.p2pmusic.cast.openMedia
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.Deezer
+import io.github.ilevs.p2pmusic.catalog.Discogs
 import io.github.ilevs.p2pmusic.catalog.ITunes
 import io.github.ilevs.p2pmusic.catalog.MusicBrainz
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
@@ -31,6 +32,7 @@ import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import io.github.ilevs.p2pmusic.search.Rutor
 import io.github.ilevs.p2pmusic.search.SearchController
+import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +99,8 @@ class AppGraph(
 
     private val sources =
         AllSources(
-            listOf(Rutor(client = ::trackerClient)),
+            listOf(Rutor(client = ::trackerClient), TorrentsCsv(client = ::trackerClient)),
+            // Knaben stays a fallback: as a main source it outranked Rutor with a one-file image+cue live release.
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
@@ -119,6 +122,7 @@ class AppGraph(
                 MusicBrainz(catalogClient)::searchAlbums,
                 ITunes(catalogClient)::searchAlbums,
                 Deezer(catalogClient)::searchAlbums,
+                Discogs(catalogClient)::searchAlbums,
             ),
             sources,
             stream,
