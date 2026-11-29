@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,21 +24,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.playback.StreamController
+
+/** What the library shows: albums, their artists, or the tracks on the device. */
+private enum class Shelf(
+    @StringRes val label: Int,
+) {
+    Albums(R.string.albums),
+    Artists(R.string.artists),
+    Cached(R.string.cached_tracks),
+}
 
 /**
  * "Мои альбомы", the liked albums, and under them the other albums opened before; or the artists of both, where a
- * tap shows only that artist's albums.
+ * tap shows only that artist's albums; or the tracks on the device. The search above filters each of them.
  */
 @Composable
 fun LibraryScreen(
     catalog: CatalogController,
+    stream: StreamController,
+    settings: SettingsStore,
     onAlbum: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
-    var showArtists by rememberSaveable { mutableStateOf(false) }
+    var shelf by rememberSaveable { mutableStateOf(Shelf.Albums) }
     var artist by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val liked = state.liked.map { it.id }.toSet()
@@ -62,52 +76,53 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
         LibraryChips(
-            showArtists = showArtists,
+            shelf = shelf,
             artist = artist,
-            onArtists = {
-                showArtists = it
-                artist = null
+            onShelf = {
+                shelf = it
+                if (it != Shelf.Albums) artist = null
             },
             onAllArtists = { artist = null },
         )
-        LazyColumn {
-            if (showArtists) {
-                artistItems(ofArtist(state.liked + state.library)) {
-                    artist = it
-                    showArtists = false
+        if (shelf == Shelf.Cached) {
+            CachedTracks(stream, settings, query)
+        } else {
+            LazyColumn {
+                if (shelf == Shelf.Artists) {
+                    artistItems(ofArtist(state.liked + state.library)) {
+                        artist = it
+                        shelf = Shelf.Albums
+                    }
+                } else {
+                    if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
+                    albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
+                    if (history.isNotEmpty()) item { Header(R.string.history) }
+                    albumItems(history, liked, onAlbum, catalog::toggleLike)
                 }
-            } else {
-                if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
-                albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
-                if (history.isNotEmpty()) item { Header(R.string.history) }
-                albumItems(history, liked, onAlbum, catalog::toggleLike)
-            }
-            if (state.liked.isEmpty() && state.library.isEmpty()) {
-                item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
+                if (state.liked.isEmpty() && state.library.isEmpty()) {
+                    item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
+                }
             }
         }
     }
 }
 
-/** Albums or artists; the artist picked from the artists, whose tap shows all albums again. */
+/** The shelves; the artist picked from the artists, whose tap shows all albums again. */
 @Composable
 private fun LibraryChips(
-    showArtists: Boolean,
+    shelf: Shelf,
     artist: String?,
-    onArtists: (Boolean) -> Unit,
+    onShelf: (Shelf) -> Unit,
     onAllArtists: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = !showArtists,
-            onClick = { onArtists(false) },
-            label = { Text(stringResource(R.string.albums)) },
-        )
-        FilterChip(
-            selected = showArtists,
-            onClick = { onArtists(true) },
-            label = { Text(stringResource(R.string.artists)) },
-        )
+        Shelf.entries.forEach {
+            FilterChip(
+                selected = shelf == it,
+                onClick = { onShelf(it) },
+                label = { Text(stringResource(it.label)) },
+            )
+        }
         artist?.let {
             InputChip(
                 selected = true,

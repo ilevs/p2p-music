@@ -146,6 +146,7 @@ private fun ScreenContent(
                 graph.stream,
                 graph.catalog,
                 graph.cast,
+                graph.lyrics,
                 graph.waveforms,
                 onBack,
                 toAlbum,
@@ -176,7 +177,7 @@ private fun TabContent(
     }
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, onAlbum = openAlbum, modifier = modifier)
+            LibraryScreen(graph.catalog, graph.stream, graph.settings, onAlbum = openAlbum, modifier = modifier)
         }
 
         Tab.Search -> {
