@@ -174,7 +174,6 @@ private fun TabContent(
                     graph.stream.open(link)
                     onScreen(Screen.Album)
                 },
-                cast = graph.cast,
                 modifier = modifier,
             )
         }
