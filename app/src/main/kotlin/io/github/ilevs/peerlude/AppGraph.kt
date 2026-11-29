@@ -20,6 +20,7 @@ import io.github.ilevs.peerlude.catalog.Deezer
 import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
+import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.engine.SoulseekEngine
@@ -29,6 +30,7 @@ import io.github.ilevs.peerlude.engine.cachedHashes
 import io.github.ilevs.peerlude.engine.downloadedBytes
 import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
+import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.library.CachedAlbum
 import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
@@ -72,7 +74,11 @@ class AppGraph(
 
     private val storage = context.getExternalFilesDir(null) ?: context.filesDir
 
-    val engine = TorrentEngine(File(storage, "torrent"), keep = settings.load().keepFile(settings.played))
+    val engine =
+        TorrentEngine(File(storage, "torrent"), keep = settings.load().keepFile(settings.played)) { ref ->
+            // On the main thread, so two files finishing at once do not overwrite each other.
+            scope.launch { settings.done += ref.toUri() }
+        }
 
     private val soulseek = SoulseekEngine(File(storage, "soulseek"))
 
@@ -155,6 +161,7 @@ class AppGraph(
             scope,
             io,
         )
+    val lyrics = LrcLib(catalogClient)
 
     val recs =
         RecommendController(
@@ -196,7 +203,7 @@ class AppGraph(
     suspend fun clearCache() {
         val playing = player.currentMediaItem?.mediaId
         withContext(io) {
-            engine.remove(engine.cachedHashes - setOfNotNull(playing?.let(::parseTorrentUri)?.hash))
+            remove(engine.cachedHashes - setOfNotNull(playing?.let(::parseTorrentUri)?.hash))
             soulseek.clear(playing?.let(::parseSoulseekUri)?.let(soulseek::target))
         }
     }
@@ -222,7 +229,13 @@ class AppGraph(
             engine.cachedHashes.map { hash ->
                 CachedAlbum(hash, engine.downloadedBytes(hash), uses[hash]?.at(now) ?: 0.0, hash in pinned)
             }
-        engine.remove(evict(albums, limit))
+        remove(evict(albums, limit))
+    }
+
+    // Deletes [hashes] and forgets that their tracks were downloaded. Blocking.
+    private fun remove(hashes: Collection<String>) {
+        engine.remove(hashes)
+        scope.launch { settings.done = settings.done.filterNot { parseTorrentUri(it)?.hash in hashes }.toSet() }
     }
 
     // One client per proxy setting, so a changed proxy applies to the next request.
