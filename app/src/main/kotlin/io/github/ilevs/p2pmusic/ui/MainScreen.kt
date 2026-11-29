@@ -42,7 +42,6 @@ private enum class Tab(
     Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
     Settings(R.string.tab_settings, Icons.Filled.Settings),
-    Debug(R.string.tab_debug, Icons.Filled.Build),
 }
 
 /** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
@@ -171,10 +170,6 @@ private fun TabContent(
                 onDebug = { onScreen(Screen.Debug) },
                 modifier = modifier,
             )
-        }
-
-        Tab.Debug -> {
-            DebugScreen(graph.stream, modifier)
         }
     }
 }
