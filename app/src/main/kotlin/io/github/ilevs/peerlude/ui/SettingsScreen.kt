@@ -139,7 +139,7 @@ private fun ProxySection(
                 },
             )
         })
-        if ("://" in settings.proxyHost || "t.me/" in settings.proxyHost) {
+        if ("://" in settings.proxyHost) {
             Text(
                 stringResource(R.string.proxy_link_unknown),
                 color = MaterialTheme.colorScheme.error,
