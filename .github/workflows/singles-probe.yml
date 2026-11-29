@@ -3,7 +3,7 @@ name: singles-probe
 on:
   push:
     branches: [claude/project-thread-vrkla3]
-    paths: [probe/**, .github/workflows/singles-probe.yml]
+    paths: [probe/**]
 concurrency:
   group: singles-probe
   cancel-in-progress: true

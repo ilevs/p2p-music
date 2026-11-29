@@ -1,0 +1,23 @@
+name: soulseek-probe
+# Temporary probe for the track-matching design; not to be merged.
+on:
+  push:
+    branches: [claude/project-thread-vrkla3]
+    paths: [app/src/test/kotlin/io/github/ilevs/p2pmusic/catalog/SoulseekSinglesLiveTest.kt, .github/workflows/soulseek-probe.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/rust
+      - env:
+          SOULSEEK_LOGIN: ${{ secrets.SOULSEEK_LOGIN || 'p2pmusic-ci-jvm' }}
+          SOULSEEK_PASSWORD: ${{ secrets.SOULSEEK_PASSWORD || 'p2pmusic-ci-not-secret' }}
+          LIVE_TESTS: 'true'
+        run: ./gradlew testDebugUnitTest --tests '*SoulseekSinglesLiveTest*' -i | grep -E "SLSK|METRIC|FAILED|Exception" | tee out.txt; grep '^METRIC' out.txt >> "$GITHUB_STEP_SUMMARY" || true
