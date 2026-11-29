@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
@@ -31,12 +33,16 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.normalize
+import io.github.ilevs.peerlude.playback.linkTarget
 import io.github.ilevs.peerlude.search.SearchController
 import kotlinx.coroutines.delay
 
 private const val MESSAGE_LINES = 3
 private const val CATALOG_PAUSE_MS = 500L
+private const val POPULAR_SHOWN = 10
+private val ARTIST_TILE_WIDTH = 104.dp
 
 /** What the results show: the artists named in the query and then albums, the albums alone, or their artists. The
  * trackers' raw releases are on the debug screen. */
@@ -48,19 +54,20 @@ private enum class Kind(
     Artists(R.string.artists),
 }
 
-/** Albums from the catalog; the app picks the release. */
+/** Albums from the catalog, the app picks the release; a pasted link opens. */
 @Composable
 fun SearchScreen(
     catalog: CatalogController,
     controller: SearchController,
+    recs: RecommendController,
     onAlbum: (Album) -> Unit,
+    onLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.Top) }
-    val isLoading = catalogState.isLoading
     val message = catalogState.message
     val keyboard = LocalSoftwareKeyboardController.current
     // What the results are for.
@@ -72,12 +79,13 @@ fun SearchScreen(
     // ilia, 2026-11-29: the search runs as he types, once the typing pauses.
     LaunchedEffect(query) {
         delay(CATALOG_PAUSE_MS)
-        // After the pause: the search key or a tap may have searched it meanwhile.
-        if (query.isNotBlank() && searched != query.trim()) find()
+        // After the pause, unless the search key or a tap searched it meanwhile; a pasted link waits for the key.
+        if (query.isNotBlank() && searched != query.trim() && linkTarget(query) == null) find()
     }
-    val search = {
+    val search = search@{
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
+        linkTarget(query)?.let { return@search onLink(it) }
         if (query.isNotBlank()) {
             controller.rememberQuery(query.trim())
             // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
@@ -90,13 +98,13 @@ fun SearchScreen(
     ) {
         PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
         KindChips(kind, onKind = { kind = it })
-        Status(isLoading, message)
-        // An empty field shows what was searched for before; a tap searches it again.
+        Status(catalogState.isLoading, message)
+        // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
-            RecentQueries(state.queries, onQuery = {
+            Suggestions(recs, catalog, state.queries, onQuery = {
                 query = it
                 search()
-            }, modifier = Modifier.weight(1f))
+            }, onAlbum = onAlbum, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
                 albums = catalogState.albums.takeIf { kind != Kind.Artists }.orEmpty(),
@@ -163,13 +171,39 @@ private fun artists(
     }
 }
 
+/** Artists for the user (a tap searches their albums), the recent [queries], then the chart's albums. */
 @Composable
-private fun RecentQueries(
+private fun Suggestions(
+    recs: RecommendController,
+    catalog: CatalogController,
     queries: List<String>,
     onQuery: (String) -> Unit,
+    onAlbum: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by recs.state.collectAsState()
+    val liked =
+        catalog.state
+            .collectAsState()
+            .value.liked
+            .map { it.id }
+            .toSet()
     LazyColumn(modifier = modifier) {
+        if (state.forYou.isNotEmpty()) {
+            item { Header(if (state.isPersonal) R.string.for_you else R.string.popular_artists) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.forYou, key = { it.id }) { artist ->
+                        ArtistTile(
+                            artist,
+                            isPicked = false,
+                            onClick = { onQuery(artist.name) },
+                            modifier = Modifier.width(ARTIST_TILE_WIDTH),
+                        )
+                    }
+                }
+            }
+        }
         if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
         items(queries) { query ->
             Text(
@@ -179,6 +213,9 @@ private fun RecentQueries(
                 modifier = Modifier.fillMaxWidth().clickable { onQuery(query) }.padding(vertical = 12.dp),
             )
         }
+        // Under the queries, so the user's own searches stay in sight.
+        if (state.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
+        albumItems(state.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, catalog::toggleLike)
     }
 }
 

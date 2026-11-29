@@ -62,6 +62,8 @@ pub struct SearchResult {
     pub files: Vec<File>,
     pub slots: u8,
     pub speed: u32,
+    /// Uploads waiting at this user before ours would start.
+    pub queue: u32,
     pub username: String,
 }
 
@@ -151,12 +153,14 @@ impl SearchResult {
         }
         let slots = message.read_int8();
         let speed = message.read_int32();
+        let queue = message.read_int32();
 
         Ok(Self {
             token,
             files,
             slots,
             speed,
+            queue,
             username,
         })
     }
