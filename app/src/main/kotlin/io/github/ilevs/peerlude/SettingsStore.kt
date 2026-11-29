@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.toUri
+import io.github.ilevs.peerlude.library.Use
 import io.github.ilevs.peerlude.search.ProxySettings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +20,8 @@ data class UserSettings(
     // On by default: an album played or prefetched before starts at once, offline too.
     val cacheDownloaded: Boolean = true,
     val cachePlayed: Boolean = true,
+    // Gigabytes of downloaded torrents to keep; blank keeps all.
+    val cacheLimitGb: String = DEFAULT_CACHE_LIMIT_GB,
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
 )
@@ -46,6 +49,8 @@ fun UserSettings.keepFile(played: Set<String>): ((String, Int) -> Boolean)? =
         { hash, index -> if (TorrentRef(hash, index).toUri() in played) cachePlayed else cacheDownloaded }
     }
 
+// Fits next to the system on a 32 GB head unit, and holds about 300 MP3 albums or 30 hi-res ones.
+private const val DEFAULT_CACHE_LIMIT_GB = "10"
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
 private const val QUERIES_SIZE = 10
@@ -116,6 +121,7 @@ class SettingsStore(
             seeding = prefs.getBoolean(SEEDING, true),
             cacheDownloaded = prefs.getBoolean(CACHE_DOWNLOADED, true),
             cachePlayed = prefs.getBoolean(CACHE_PLAYED, true),
+            cacheLimitGb = prefs.getString(CACHE_LIMIT_GB, DEFAULT_CACHE_LIMIT_GB).orEmpty(),
             soulseekLogin = prefs.getString(SOULSEEK_LOGIN, "").orEmpty(),
             soulseekPassword = prefs.getString(SOULSEEK_PASSWORD, "").orEmpty(),
         )
@@ -132,6 +138,7 @@ class SettingsStore(
             putBoolean(SEEDING, settings.seeding)
             putBoolean(CACHE_DOWNLOADED, settings.cacheDownloaded)
             putBoolean(CACHE_PLAYED, settings.cachePlayed)
+            putString(CACHE_LIMIT_GB, settings.cacheLimitGb)
             putString(SOULSEEK_LOGIN, settings.soulseekLogin)
             putString(SOULSEEK_PASSWORD, settings.soulseekPassword)
         }
@@ -149,6 +156,19 @@ class SettingsStore(
             putLong(LAST_POSITION, last.positionMs)
         }
     }
+
+    /** How much each torrent was used, by infohash: what the cache limit deletes last. */
+    var uses: Map<String, Use>
+        get() {
+            val json = JSONObject(prefs.getString(USES, "{}").orEmpty())
+            return json.keys().asSequence().associateWith {
+                json.getJSONArray(it).let { use -> Use(use.getDouble(0), use.getLong(1)) }
+            }
+        }
+        set(value) {
+            val json = JSONObject(value.mapValues { (_, use) -> JSONArray().put(use.score).put(use.atMs) })
+            prefs.edit { putString(USES, json.toString()) }
+        }
 
     // shortcut: one entry per distinct track ever played, never trimmed (about 60 bytes each); trim it to the
     // .torrent cache if it reaches tens of thousands.
@@ -204,6 +224,8 @@ class SettingsStore(
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"
         const val PLAYED = "played"
+        const val CACHE_LIMIT_GB = "cache_limit_gb"
+        const val USES = "uses"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
     }

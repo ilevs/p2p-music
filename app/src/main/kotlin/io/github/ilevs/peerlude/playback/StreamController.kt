@@ -25,6 +25,7 @@ import io.github.ilevs.peerlude.engine.prefetchStart
 import io.github.ilevs.peerlude.engine.restart
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.engine.trackerCounts
+import io.github.ilevs.peerlude.library.use
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -105,6 +106,8 @@ class StreamController(
     val player: Player,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** Called on the main thread with the infohash of each album shown. */
+    private val onShown: (String) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(StreamState())
     val state: StateFlow<StreamState> = mutableState.asStateFlow()
@@ -136,9 +139,13 @@ class StreamController(
         )
         // The car can lose power at any moment, so the spot to resume from is saved while playing.
         scope.launch {
+            var counted: String? = null
             while (isActive) {
                 val ref = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                 if (player.isPlaying && ref != null) {
+                    // Each track played counts once as a use of its album.
+                    if (ref.toUri() != counted) settings.use(ref.hash, System.currentTimeMillis())
+                    counted = ref.toUri()
                     settings.saveLastPlayed(LastPlayed(ref.hash, ref.fileIndex, player.currentPosition))
                     ref.toUri().takeIf { it !in settings.played }?.let { settings.played += it }
                 }
@@ -193,6 +200,10 @@ class StreamController(
                 .onSuccess { album ->
                     log.info { "shows «${album.name}»" }
                     hash = album.hash
+                    album.hash?.let {
+                        settings.use(it, System.currentTimeMillis())
+                        onShown(it)
+                    }
                     restarts = 0
                     mutableState.update {
                         it.copy(torrentName = album.name, files = album.files, isLoading = false, coverUrl = coverUrl)

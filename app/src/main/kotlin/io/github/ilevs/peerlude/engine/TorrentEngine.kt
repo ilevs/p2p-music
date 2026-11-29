@@ -198,24 +198,13 @@ class TorrentEngine(
         return awaitMetadata(hash)
     }
 
-    /**
-     * Removes every torrent but those of [keep] from the session and deletes the downloaded files of all the others.
-     * The .torrent cache stays, so an album from the history still opens without its tracker.
-     */
-    fun clear(keep: Set<String>) {
-        val prefetches = synchronized(prefetched) { prefetched.toList().also { prefetched.clear() } }
-        val hashes = torrentsDir.listFiles().orEmpty().map { it.nameWithoutExtension } + prefetches
-        hashes.filterNot { it in keep }.forEach { hash -> find(hash)?.let { session.remove(it) } }
-        val kept =
-            keep.flatMap { hash ->
-                val name = runCatching { TorrentInfo(File(torrentsDir, "$hash.torrent")).name() }.getOrNull()
-                listOfNotNull(".$hash.parts", name)
-            }
-        downloadsDir
-            .listFiles()
-            .orEmpty()
-            .filterNot { it.name in kept }
-            .forEach { it.deleteRecursively() }
+    /** Removes [hashes] from the session and deletes their downloaded files. The .torrent cache stays. */
+    fun remove(hashes: Collection<String>) {
+        synchronized(prefetched) { prefetched.removeAll(hashes.toSet()) }
+        hashes.forEach { hash ->
+            find(hash)?.let { session.remove(it) }
+            downloadPaths(hash).forEach { it.deleteRecursively() }
+        }
     }
 
     val dhtNodes: Long get() = if (sessionLazy.isInitialized()) session.dhtNodes() else 0
@@ -300,6 +289,21 @@ internal fun trimDownloads(
         if (kept.isEmpty()) File(downloadsDir, ".$hash.parts").delete()
     }
     downloadsDir.walkBottomUp().filter { it != downloadsDir && it.isDirectory }.forEach { it.delete() }
+}
+
+/** The infohashes of every torrent opened before: their .torrent files are cached. */
+val TorrentEngine.cachedHashes: List<String> get() = torrentsDir.listFiles().orEmpty().map { it.nameWithoutExtension }
+
+/** Bytes of [hash]'s downloaded files on disk. */
+fun TorrentEngine.downloadedBytes(hash: String): Long =
+    downloadPaths(hash).sumOf { path -> path.walk().filter { it.isFile }.sumOf { it.length() } }
+
+// The torrent's top folder (or single file) and its part file. shortcut: two torrents with the same top folder
+// name share it, and deleting one deletes both; save each torrent under its hash if that shows up.
+// Not private: called from the class, and lint forbids synthetic accessors.
+internal fun TorrentEngine.downloadPaths(hash: String): List<File> {
+    val name = runCatching { TorrentInfo(File(torrentsDir, "$hash.torrent")).name() }.getOrNull()
+    return listOfNotNull(name?.let { File(downloadsDir, it) }, File(downloadsDir, ".$hash.parts"))
 }
 
 // Not private: called from the class, and lint forbids synthetic accessors.
