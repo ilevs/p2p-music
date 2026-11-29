@@ -54,7 +54,6 @@ import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.UNKNOWN_BAR
 import io.github.ilevs.peerlude.playback.WAVEFORM_BARS
-import io.github.ilevs.peerlude.playback.Waveforms
 
 // The cover's share of its square; the glow shows in the rest.
 private const val COVER_PART = 0.82f
@@ -72,7 +71,6 @@ fun PlayerScreen(
     catalog: CatalogController,
     cast: CastController,
     lrclib: LrcLib,
-    waveforms: Waveforms,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,7 +96,7 @@ fun PlayerScreen(
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
-                PlayerControls(controller, catalog, waveforms, playback, showLyrics, onLyrics, Modifier.weight(1f))
+                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -113,7 +111,7 @@ fun PlayerScreen(
                         PlayerCover(controller, playback)
                     }
                 }
-                PlayerControls(controller, catalog, waveforms, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
             }
         }
     }
@@ -161,7 +159,6 @@ private fun PlayerCover(
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
-    waveforms: Waveforms,
     playback: Playback,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
@@ -187,7 +184,7 @@ private fun PlayerControls(
             }
             ShareButton(controller)
         }
-        Seek(controller, waveforms, playback)
+        Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
         PlayModes(controller.player, showLyrics, onLyrics)
     }
@@ -198,13 +195,12 @@ private fun PlayerControls(
 @Composable
 private fun Seek(
     controller: StreamController,
-    waveforms: Waveforms,
     playback: Playback,
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
     val position = positionText(playback)
     val bars by produceState<FloatArray?>(null, playback.mediaId) {
-        playback.mediaId?.let { id -> waveforms.of(id).collect { value = it } }
+        playback.mediaId?.let { id -> controller.waveforms?.of(id)?.collect { value = it } }
     }
     Column {
         Slider(

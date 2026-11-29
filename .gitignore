@@ -12,4 +12,5 @@ build/
 *.keystore
 !debug.keystore
 /native/soulseek/target/
+/native/soulseek/vendor/soulseek-rs-lib/target/
 *.whl
