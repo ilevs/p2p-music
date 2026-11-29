@@ -186,6 +186,8 @@ done || fail "The player drew no waveform for the playing track"
 decode_ms="$(adb shell logcat -d -s peerlude:I | grep -o "waveform «03 Дождь[^»]*»: [0-9]* ms" | tail -1 | grep -oE "[0-9]+ ms" | cut -d" " -f1)"
 echo "METRIC waveform_decode_ms=$decode_ms" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-waveform.png
+# Artifacts are out of reach for some reviewers; the log carries a small copy.
+echo "SCREEN waveform.jpg base64: $(convert screen-waveform.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 # Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
 # (Messaging on the emulator). Back returns to the player.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
