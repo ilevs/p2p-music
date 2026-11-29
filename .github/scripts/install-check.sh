@@ -362,10 +362,9 @@ metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
 adb exec-out screencap -p > screen-album.png
 # ilia, 2026-11-29: a tap on the system's media card (the notification shade) opens the app on the full player.
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-adb shell cat /sdcard/ui.xml > ui.xml
-title="$(python3 -c 'import sys, xml.etree.ElementTree as ET; bar = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("content-desc") == "Открыть плеер"); print(next(n.get("text") for n in bar.iter("node") if n.get("text")))' ui.xml)" ||
-  fail "No track title on the player bar"
+# The card shows the session's title: "description=<title>, <artist>, <album>" (the bar merges its texts away).
+title="$(adb shell dumpsys media_session | grep -m1 -o 'description=[^,]*' | sed 's/^description=//')"
+[ -n "$title" ] && [ "$title" != null ] || fail "No track title in the media session"
 adb shell cmd statusbar expand-notifications
 sleep 2
 python3 "$here/tap.py" "$title" || {
