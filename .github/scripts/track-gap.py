@@ -57,7 +57,12 @@ def slider(label=None):
             found = [n for n in everything if n.get("content-desc", "") == label]
         if found:
             return max(found, key=lambda n: bounds(n)[2] - bounds(n)[0])
-        adb("shell", "input", "swipe", "160", "500", "160", "150", "300")
+        # Inside the scrolling list: on a small screen a fixed spot can be the player bar under it.
+        lists = [n for n in everything if "ScrollView" in n.get("class", "")] or everything[:1]
+        if lists:
+            x1, y1, x2, y2 = bounds(lists[0])
+            x, top, bottom = (x1 + x2) // 2, y1 + (y2 - y1) // 5, y2 - (y2 - y1) // 5
+            adb("shell", "input", "swipe", str(x), str(bottom), str(x), str(top), "300")
         time.sleep(1)
     for n in everything:
         print(n.get("class"), repr(n.get("content-desc")), repr(n.get("text")), n.get("bounds"))
