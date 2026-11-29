@@ -110,7 +110,12 @@ fun SearchScreen(
         kind = Kind.Albums
         search()
     }
-    ArtistQuery(artistQuery, onArtistQuery, searchArtist)
+    // An artist tapped in the library: their albums, once.
+    val onSearched by rememberUpdatedState(onArtistQuery)
+    LaunchedEffect(artistQuery) {
+        artistQuery?.let(searchArtist)
+        onSearched()
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -145,22 +150,6 @@ fun SearchScreen(
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-}
-
-/** Searches the albums of [artistQuery], an artist tapped in the library, once it is set; then [onDone]. */
-@Composable
-private fun ArtistQuery(
-    artistQuery: String?,
-    onDone: () -> Unit,
-    onSearch: (String) -> Unit,
-) {
-    val done by rememberUpdatedState(onDone)
-    val search by rememberUpdatedState(onSearch)
-    LaunchedEffect(artistQuery) {
-        artistQuery ?: return@LaunchedEffect
-        search(artistQuery)
-        done()
     }
 }
 

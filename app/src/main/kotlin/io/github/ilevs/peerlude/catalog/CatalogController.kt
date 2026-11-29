@@ -310,7 +310,6 @@ class CatalogController(
     }
 }
 
-// An album played before is in the history; one that only Soulseek had is still in the search results.
 /** [albums] with [album] first when [liked], else without it; [key] tells which entry is the same one. */
 internal fun withLike(
     albums: List<Album>,
@@ -322,6 +321,7 @@ internal fun withLike(
     return if (liked) listOf(album) + others else others
 }
 
+// An album played before is in the history; one that only Soulseek had is still in the search results.
 internal fun findAlbum(
     settings: SettingsStore,
     found: List<Album>,
