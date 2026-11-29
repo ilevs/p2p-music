@@ -28,6 +28,12 @@ private const val PREPARE_AHEAD_MS = 5_000L
 private const val NEXT_BUFFERED_MS = 3_000L
 private const val MS_PER_SECOND = 1_000L
 
+// A fade that starts late, once the next track has come in, still needs this much of the old track left.
+private const val MIN_FADE_MS = 1_500L
+
+// A late fade seeks the fader this far ahead of the old track, and starts it when the track gets there.
+private const val SEEK_LEAD_MS = 400L
+
 // How far the old track may run ahead of the fader that takes it over: more would sound as an echo.
 private const val MAX_LAG_MS = 500L
 
@@ -50,6 +56,10 @@ class Crossfader(
 ) {
     private var fade: Job? = null
     private var prepared: MediaItem? = null
+
+    // The track whose fade was tried or reported as not ready, so neither repeats every tick.
+    private var tried: MediaItem? = null
+    private var waited: MediaItem? = null
 
     // When the outgoing track's sound ends, and when the incoming track was switched to; 0 when not waiting.
     private var oldEnd = 0L
@@ -77,6 +87,9 @@ class Crossfader(
 
     // Not private: called from the listener object, and lint forbids synthetic accessors.
     internal fun onTransition(reason: Int) {
+        log.info { "track change to «${main.mediaMetadata.title}», reason $reason" }
+        tried = null
+        waited = null
         if (isSwitching || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             changed = SystemClock.elapsedRealtime()
             if (main.isPlaying) onPlaying(true)
@@ -104,19 +117,26 @@ class Crossfader(
         val fadeMs = seconds() * MS_PER_SECOND
         val current = main.currentMediaItem?.takeIf { fadeMs > 0 && main.hasNextMediaItem() } ?: return
         when {
-            remaining > fadeMs + PREPARE_AHEAD_MS -> Unit
+            remaining > fadeMs + PREPARE_AHEAD_MS || tried == current -> Unit
             prepared != current -> prepare(current, main.duration - fadeMs)
-            isFadeTime(remaining, fadeMs) -> fade = scope.launch { crossfade(fadeMs) }
+            remaining > fadeMs + TICK_MS -> Unit
+            isReady(remaining) -> {
+                tried = current
+                fade = scope.launch { crossfade() }
+            }
+            waited != current -> {
+                waited = current
+                val next = main.totalBufferedDuration - remaining
+                log.info { "crossfade waits: next track buffered $next ms, fader state ${fader.playbackState}" }
+            }
         }
     }
 
-    // Only at the fade's own spot: a fade started later would replay seconds of the old track.
-    private fun isFadeTime(
-        remaining: Long,
-        fadeMs: Long,
-    ) = remaining in fadeMs - TICK_MS..fadeMs + TICK_MS &&
-        main.totalBufferedDuration - remaining >= NEXT_BUFFERED_MS &&
-        fader.playbackState == Player.STATE_READY
+    // A fade starts once the next track has come in and the fader can take the old one over, even late.
+    private fun isReady(remaining: Long) =
+        remaining >= MIN_FADE_MS &&
+            main.totalBufferedDuration - remaining >= NEXT_BUFFERED_MS &&
+            fader.playbackState == Player.STATE_READY
 
     private fun prepare(
         item: MediaItem,
@@ -129,8 +149,13 @@ class Crossfader(
         fader.prepare()
     }
 
-    private suspend fun crossfade(fadeMs: Long) {
-        val start = fader.currentPosition
+    private suspend fun crossfade() {
+        // Late: the fader moves past the old track's spot, or it would replay seconds of it.
+        val start = maxOf(fader.currentPosition, main.currentPosition + SEEK_LEAD_MS)
+        if (start > fader.currentPosition) {
+            fader.seekTo(start)
+            withTimeoutOrNull(START_WAIT_MS) { while (fader.playbackState != Player.STATE_READY) delay(START_POLL_MS) }
+        }
         delay((start - main.currentPosition).coerceAtLeast(0L))
         fader.play()
         // The switch waits for the fader's sound, so the join has no hole; the old track sounds twice for a moment.
@@ -140,6 +165,7 @@ class Crossfader(
             stopFade()
             return
         }
+        val fadeMs = (fader.duration - fader.currentPosition).coerceAtLeast(FADE_STEP_MS)
         log.info { "crossfade from «${main.mediaMetadata.title}» over $fadeMs ms" }
         isSwitching = true
         oldEnd = SystemClock.elapsedRealtime() + (fader.duration - fader.currentPosition)

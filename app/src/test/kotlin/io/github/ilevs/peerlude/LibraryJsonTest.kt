@@ -3,6 +3,9 @@ package io.github.ilevs.peerlude
 import io.github.ilevs.peerlude.catalog.Album
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryJsonTest {
@@ -39,6 +42,19 @@ class LibraryJsonTest {
     fun searchHistoryPutsTheQueryFirstOnce() {
         assertEquals(listOf("Pink Floyd", "кино"), recentQueries(listOf("кино", "pink floyd"), "Pink Floyd"))
         assertEquals(QUERIES_LIMIT, recentQueries((1..QUERIES_LIMIT).map { "$it" }, "new").size)
+    }
+
+    @Test
+    fun cacheSettingsTellPlayedTracksFromTheRest() {
+        val hash = "d".repeat(HASH_LENGTH)
+        val played = setOf("torrent://$hash/1")
+        assertNull(UserSettings().keepFile(played))
+        val playedOnly = requireNotNull(UserSettings(cacheDownloaded = false).keepFile(played))
+        assertTrue(playedOnly(hash, 1))
+        assertFalse(playedOnly(hash, 2))
+        val downloadedOnly = requireNotNull(UserSettings(cachePlayed = false).keepFile(played))
+        assertFalse(downloadedOnly(hash, 1))
+        assertTrue(downloadedOnly(hash, 2))
     }
 
     private companion object {

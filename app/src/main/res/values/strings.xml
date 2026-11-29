@@ -57,6 +57,12 @@
   <string name="crossfade">Кроссфейд между треками</string>
   <string name="crossfade_off">Выключен</string>
   <string name="crossfade_seconds">%1$d с</string>
+  <string name="cache_downloaded">Кешировать скачанное</string>
+  <string name="cache_downloaded_hint">Хранить то, что подкачано заранее: остаток альбома и начала треков, которые вы не слушали. Выключено: удаляется при следующем запуске.</string>
+  <string name="cache_played">Кешировать воспроизводимое</string>
+  <string name="cache_played_hint">Хранить прослушанные треки, чтобы они снова играли сразу и без сети. Выключено: удаляются при следующем запуске.</string>
+  <string name="cache_size">Музыка на устройстве: %1$s</string>
+  <string name="cache_clear">Очистить</string>
   <string name="save">Сохранить</string>
   <string name="cast">Транслировать на ТВ</string>
   <string name="cast_title">Где играть</string>
