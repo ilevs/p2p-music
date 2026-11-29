@@ -422,8 +422,10 @@ adb exec-out screencap -p > screen-album.png
 # ilia, 2026-11-29: a tap on the system's media card (the notification shade) opens the app on the full player.
 # The card shows the session's title: "description=<title>, <artist>, <album>" (the bar merges its texts away).
 title="$(adb shell dumpsys media_session | grep -o 'description=[^,]*' | sed 's/^description=//' | grep -vx null | head -1)"
-# API 27 prints no description there: the media notification's title then.
-[ -n "$title" ] || title="$(adb shell dumpsys notification --noredact | grep -o 'android.title=String ([^)]*' | sed 's/^.*(//' | head -1)"
+# API 27 prints no description there: our media notification's title then, not the system's ones above it.
+[ -n "$title" ] || title="$(adb shell dumpsys notification --noredact |
+  awk -v pkg="pkg=$package" 'index($0, "NotificationRecord") { ours = index($0, pkg) > 0 } ours && /android.title=/' |
+  grep -o 'android.title=String ([^)]*' | sed 's/^.*(//' | head -1)"
 [ -n "$title" ] || {
   adb shell dumpsys media_session | grep -iE 'metadata|description' | head -10
   fail "No track title in the media session"
