@@ -662,7 +662,16 @@ echo "::endgroup::"
 echo "::group::Play a Soulseek folder from the releases tab"
 python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
+# The chips scroll sideways on a narrow screen: the last one can be past the edge.
+if ! python3 "$here/tap.py" "Раздачи"; then
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  y="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text") == "Альбомы"][0]; print((b[1] + b[3]) // 2)' ui.xml)" ||
+    fail "No albums chip"
+  width="$(adb shell wm size | grep -o '[0-9]*x' | tail -1 | tr -d x)"
+  adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
+  python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
+fi
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
