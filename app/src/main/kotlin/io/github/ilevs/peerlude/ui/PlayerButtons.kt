@@ -1,19 +1,12 @@
 package io.github.ilevs.peerlude.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
-import io.github.ilevs.peerlude.playback.shareLink
 import io.github.ilevs.peerlude.playback.shareTarget
 import java.util.logging.Logger
 
@@ -43,13 +35,12 @@ private val MODE_HEIGHT = 48.dp
 private val log = Logger.getLogger("peerlude")
 
 /**
- * Shares the track playing: its title, the link that opens it in Peerlude (see playback/ShareLink.kt), and the
- * magnet or `slsk://` link itself for other clients. [name] is "track — artist".
+ * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link, nothing else.
+ * Peerlude opens either from a tap or pasted into the search.
  */
 @Composable
 internal fun ShareButton(
     controller: StreamController,
-    name: String,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -59,49 +50,12 @@ internal fun ShareButton(
             val target = controller.shareTarget()
             log.info { "share: $target" }
             if (target == null) return@IconButton
-            val text = "$name\n${shareLink(target)}\n\n$target"
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, target)
             context.startActivity(Intent.createChooser(send, title))
         },
         modifier = modifier,
     ) {
         Icon(Icons.Filled.Share, title)
-    }
-}
-
-/** The "⋮" menu of the player: the album's track list, and copying the magnet or `slsk://` link. */
-@Composable
-internal fun PlayerMenu(
-    controller: StreamController,
-    onAlbum: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var isOpen by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val copyLabel = stringResource(R.string.copy_link)
-    Box(modifier = modifier) {
-        IconButton(onClick = { isOpen = true }) {
-            Icon(Icons.Filled.MoreVert, stringResource(R.string.more))
-        }
-        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.to_album)) },
-                onClick = {
-                    isOpen = false
-                    onAlbum()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(copyLabel) },
-                onClick = {
-                    isOpen = false
-                    controller.shareTarget()?.let {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, it))
-                    }
-                },
-            )
-        }
     }
 }
 

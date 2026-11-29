@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
@@ -20,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,12 +47,36 @@ private enum class Tab(
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug screen. */
-private enum class Screen { Album, Player, Artist, Debug }
+/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug and taste poll. */
+private enum class Screen { Album, Player, ArtistPage, Debug, Artists }
 
 /** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
 @Composable
 fun MainScreen(
+    graph: AppGraph,
+    links: Int,
+    modifier: Modifier = Modifier,
+) {
+    val recs by graph.recs.state.collectAsState()
+    val catalogState by graph.catalog.state.collectAsState()
+    // Liked artists first, by an album of theirs: the recommendations seed from the albums' artists.
+    val liked = catalogState.likedArtists + catalogState.liked
+    // On launch and on each like: the recommendations follow the likes.
+    LaunchedEffect(liked) { graph.recs.refresh(liked) }
+    // The first launch asks for the user's taste before anything else.
+    if (recs.needsPoll) {
+        ArtistPollScreen(
+            graph.recs,
+            onFinish = { graph.recs.finishPoll(liked) },
+            modifier = modifier.safeDrawingPadding(),
+        )
+    } else {
+        Tabs(graph, links, modifier)
+    }
+}
+
+@Composable
+private fun Tabs(
     graph: AppGraph,
     links: Int,
     modifier: Modifier = Modifier,
@@ -61,7 +87,8 @@ fun MainScreen(
     // The artist whose page is open.
     var artist by rememberSaveable { mutableStateOf("") }
     val top = screens.lastOrNull()
-    val open = { screen: Screen -> screens = screens.filterNot { it == screen } + screen }
+    // Opening a screen from the full player (the album, a shared link) closes the player too.
+    val open = { screen: Screen -> screens = screens.filterNot { it == screen || it == Screen.Player } + screen }
     val select = { item: Tab ->
         tab = item
         screens = emptyList()
@@ -107,7 +134,7 @@ fun MainScreen(
                 artist = artist,
                 onArtist = {
                     artist = it
-                    open(Screen.Artist)
+                    open(Screen.ArtistPage)
                 },
                 modifier = content,
             )
@@ -155,8 +182,9 @@ private fun ScreenContent(
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)
         Screen.Player -> player()
-        Screen.Artist -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
+        Screen.ArtistPage -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
     }
 }
@@ -179,10 +207,15 @@ private fun TabContent(
             SearchScreen(
                 catalog = graph.catalog,
                 controller = graph.search,
+                recs = graph.recs,
                 onAlbum = openAlbum,
                 onArtist = onArtist,
                 onOpen = { result ->
                     graph.stream.openAlbum(null) { graph.search.open(result) }
+                    onScreen(Screen.Album)
+                },
+                onLink = { link ->
+                    graph.stream.open(link)
                     onScreen(Screen.Album)
                 },
                 modifier = modifier,
@@ -197,6 +230,7 @@ private fun TabContent(
                 cacheBytes = graph::cacheBytes,
                 clearCache = graph::clearCache,
                 onDebug = { onScreen(Screen.Debug) },
+                onArtists = { onScreen(Screen.Artists) },
                 modifier = modifier,
             )
         }

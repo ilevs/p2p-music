@@ -116,7 +116,7 @@ pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_disco
     });
 }
 
-/// One line per file: user, free slots, speed, size, path, tab-separated.
+/// One line per file: user, free slots, speed, queue, size, path, tab-separated.
 fn lines(results: Vec<soulseek_rs::SearchResult>) -> String {
     let mut out = String::new();
     for result in results {
@@ -127,8 +127,8 @@ fn lines(results: Vec<soulseek_rs::SearchResult>) -> String {
             }
             let _ = writeln!(
                 out,
-                "{}\t{}\t{}\t{}\t{}",
-                result.username, result.slots, result.speed, file.size, file.name
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                result.username, result.slots, result.speed, result.queue, file.size, file.name
             );
         }
     }

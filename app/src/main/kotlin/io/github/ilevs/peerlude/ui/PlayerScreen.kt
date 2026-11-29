@@ -67,9 +67,6 @@ fun PlayerScreen(
     // Fetched as the player opens, so the lyrics button shows them at once.
     val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
     val onLyrics = { show: Boolean -> showLyrics = show }
-    val controls = @Composable { controlsModifier: Modifier ->
-        PlayerControls(controller, catalog, playback, onAlbum, onArtist, showLyrics, onLyrics, controlsModifier)
-    }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
@@ -81,7 +78,8 @@ fun PlayerScreen(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                // A tap opens the album's track list.
+                modifier = Modifier.weight(1f).clickable(onClick = onAlbum).padding(vertical = 12.dp),
             )
             // Where it plays: this device or a TV.
             CastButton(cast)
@@ -98,7 +96,7 @@ fun PlayerScreen(
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
-                controls(Modifier.weight(1f))
+                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -113,7 +111,7 @@ fun PlayerScreen(
                         PlayerCover(controller, playback)
                     }
                 }
-                controls(Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.fillMaxWidth())
             }
         }
     }
@@ -131,13 +129,12 @@ private fun PlayerCover(
     }
 }
 
-/** The track and its artist with sharing and a menu, seeking, the buttons with the album's heart, play modes. */
+/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes. */
 @Composable
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
     playback: Playback,
-    onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
@@ -163,8 +160,7 @@ private fun PlayerControls(
                     modifier = Modifier.clickable(enabled = album != null) { album?.let { onArtist(it.artist) } },
                 )
             }
-            ShareButton(controller, listOfNotNull(playback.title, album?.artist).joinToString(" — "))
-            PlayerMenu(controller, onAlbum)
+            ShareButton(controller)
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
