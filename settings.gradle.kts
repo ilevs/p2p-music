@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "p2p-music"
+rootProject.name = "peerlude"
 include(":app")

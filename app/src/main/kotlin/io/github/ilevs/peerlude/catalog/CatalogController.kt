@@ -1,0 +1,347 @@
+package io.github.ilevs.peerlude.catalog
+
+import io.github.ilevs.peerlude.SavedAlbum
+import io.github.ilevs.peerlude.SettingsStore
+import io.github.ilevs.peerlude.UserSettings
+import io.github.ilevs.peerlude.engine.SoulseekEngine
+import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.raceFolders
+import io.github.ilevs.peerlude.engine.toUri
+import io.github.ilevs.peerlude.parseAlbums
+import io.github.ilevs.peerlude.playback.AudioFile
+import io.github.ilevs.peerlude.playback.OpenedAlbum
+import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.playback.listAudio
+import io.github.ilevs.peerlude.playback.torrentAlbum
+import io.github.ilevs.peerlude.search.SOULSEEK
+import io.github.ilevs.peerlude.search.SearchResult
+import io.github.ilevs.peerlude.search.TorrentSource
+import io.github.ilevs.peerlude.search.open
+import io.github.ilevs.peerlude.search.prefetch
+import io.github.ilevs.peerlude.toJson
+import io.github.ilevs.peerlude.toSavedAlbum
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.libtorrent4j.TorrentHandle
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.Base64
+import java.util.logging.Logger
+
+// The first track of this many Soulseek users is requested at once; the first to send wins.
+private const val RACE_SIZE = 5
+private const val RACE_ROUNDS = 2
+
+// The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
+private const val RACE_MS = 60_000L
+private const val MAX_RELEASES_TRIED = 6
+private const val NANOS_IN_MS = 1_000_000
+
+// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
+private const val ALBUMS_PREFETCHED = 6
+
+// Shows in logcat under the tag "peerlude": which release was opened and how long each try took.
+private val log = Logger.getLogger("peerlude")
+
+data class CatalogState(
+    val albums: List<Album> = emptyList(),
+    val library: List<Album> = emptyList(),
+    val liked: List<Album> = emptyList(),
+    val isLoading: Boolean = false,
+    val message: String? = null,
+    /** The album whose [sources] were found, or null while they are searched for. */
+    val sourcesOf: String? = null,
+    /** Where [sourcesOf] can play from, the expected fastest first; Soulseek, the slowest, last. */
+    val sources: List<SearchResult> = emptyList(),
+    /** The source the album plays from, when it was picked in this run of the app. */
+    val picked: SearchResult? = null,
+)
+
+/** The Soulseek choice among an album's [CatalogState.sources]. */
+val SoulseekSource =
+    SearchResult(
+        id = SOULSEEK,
+        title = SOULSEEK,
+        category = "",
+        sizeBytes = 0,
+        seeds = 0,
+        leeches = 0,
+        source = SOULSEEK,
+    )
+
+/** Album search in the catalog, and playing an album from a release the app picks on the tracker. */
+class CatalogController(
+    private val catalogs: List<(String) -> List<Album>>,
+    private val source: TorrentSource,
+    private val stream: StreamController,
+    private val settings: SettingsStore,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+) {
+    private val mutableState =
+        MutableStateFlow(CatalogState(library = settings.library().map { it.album }, liked = settings.liked()))
+    val state: StateFlow<CatalogState> = mutableState.asStateFlow()
+
+    private val searches = SearchCache(source)
+
+    /** Puts [album] in "Мои альбомы", or takes it out when it is there. */
+    fun toggleLike(album: Album) {
+        settings.setLiked(album, state.value.liked.none { it.id == album.id })
+        mutableState.update { it.copy(liked = settings.liked()) }
+    }
+
+    /**
+     * Asks all catalogs at once and shows their albums together; fails only when every catalog fails. Then, while
+     * the user looks at them, makes the search a tap would and fetches the metadata.
+     */
+    fun search(query: String) {
+        run {
+            val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
+            val failures = answers.mapNotNull { it.exceptionOrNull() }
+            if (failures.size == answers.size) throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
+            val albums = mergeAlbums(answers.mapNotNull { a -> a.getOrNull() })
+            mutableState.update { it.copy(albums = albums) }
+            // Each on its own, so a slow tracker or a silent magnet holds up no other album.
+            for (album in albums.take(ALBUMS_PREFETCHED)) {
+                scope.launch(io) {
+                    val started = System.nanoTime()
+                    // The release a tap opens first, when it opens it by its magnet; see lookInto.
+                    val pick = runCatching { rankTorrents(album, searches.search("${album.artist} ${album.title}")) }
+                    val first = pick.getOrNull()?.firstOrNull()?.takeIf { namesAlbum(album, it) }
+                    val magnet = runCatching { first?.let { source.prefetch(it, stream.engine) } }
+                    val ms = (System.nanoTime() - started) / NANOS_IN_MS
+                    log.info { "prefetch «${album.title}»: ${first?.source} «${first?.title}» $magnet in $ms ms" }
+                }
+            }
+            null
+        }
+    }
+
+    /**
+     * Opens from the library when the album was played before (works offline), else from a new release.
+     * The search runs as part of the player's open, so the player shows this album loading, then its tracks
+     * or the reason it was not found; the track before plays on until one of the new tracks is tapped.
+     * Soulseek only when the trackers have no release that holds the album, or fail.
+     */
+    fun open(album: Album) {
+        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null) }
+        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
+            val torrent = runCatching { openTorrent(album) }
+            val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
+            val opened =
+                torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+            if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
+            log.info { "album «${album.title}»: «${opened.name}»" }
+            opened
+        }
+    }
+
+    /**
+     * Opens the album [albumId] from [pick], one of its [CatalogState.sources], and keeps that release for it.
+     * A track of the album playing now goes on until the new source has the same track ready, then plays from it.
+     */
+    fun playFrom(
+        albumId: String,
+        pick: SearchResult,
+    ) {
+        val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        val track = if (stream.state.value.albumId == albumId) stream.playingIndex() else null
+        // Kept for the album only once it sent the track, so a dead release does not replace a live one.
+        val kept = { opened: OpenedAlbum ->
+            opened.hash?.let { hash ->
+                settings.addToLibrary(SavedAlbum(album, hash))
+                mutableState.update { it.copy(library = settings.library().map { saved -> saved.album }) }
+            }
+            mutableState.update { it.copy(picked = pick) }
+        }
+        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
+            if (pick.source == SOULSEEK) {
+                soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
+            } else {
+                torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
+            }
+        }
+    }
+
+    /** Searches the trackers for where the album [albumId] can play from, unless that is known already. */
+    fun findSources(albumId: String) {
+        if (state.value.sourcesOf == albumId) return
+        val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        scope.launch {
+            val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
+            mutableState.showSources(album, found.getOrDefault(emptyList()))
+        }
+    }
+
+    // The saved release, else a new one; saved only once the torrent proved to hold the album.
+    private fun openTorrent(album: Album): OpenedAlbum {
+        val saved = settings.library().firstOrNull { it.album.id == album.id }
+        // Older versions saved releases that do not hold the album; such a one is searched for again.
+        val kept = runCatching { saved?.let { torrentAlbum(stream.engine.handle(it.hash), album.title) } }
+        val opened = kept.getOrNull() ?: torrentAlbum(openRelease(album), album.title)
+        settings.addToLibrary(SavedAlbum(album, checkNotNull(opened.hash)))
+        mutableState.update { it.copy(library = settings.library().map { saved -> saved.album }) }
+        return opened
+    }
+
+    // Tries the releases found for the album, then those found by the artist alone, until one holds the album:
+    // the artist's most seeded release is often another album. The second search runs only if the first gave none.
+    private fun openRelease(album: Album): TorrentHandle {
+        val searched = System.nanoTime()
+        val exact = runCatching { searches.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
+        val searchMs = (System.nanoTime() - searched) / NANOS_IN_MS
+        log.info { "search «${album.artist} ${album.title}»: ${exact.size} found in $searchMs ms" }
+        mutableState.showSources(album, exact)
+        val wide by lazy { runCatching { searches.search(album.artist) } }
+        val picks =
+            sequence {
+                yieldAll(rankTorrents(album, exact))
+                yieldAll(rankTorrents(album, wide.getOrDefault(emptyList()) - exact.toSet()))
+            }
+        val opened =
+            picks.take(MAX_RELEASES_TRIED).firstNotNullOfOrNull { pick ->
+                lookInto(source, stream.engine, album, pick).getOrNull()?.also {
+                    mutableState.update { state -> state.copy(picked = pick) }
+                }
+            }
+        val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
+        return opened ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
+    }
+
+    /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */
+    fun exportLibrary(output: OutputStream) {
+        run {
+            val albums =
+                settings.library().map { saved ->
+                    val torrent = File(stream.engine.torrentsDir, "${saved.hash}.torrent").takeIf { it.exists() }
+                    saved.toJson().put("torrent", torrent?.readBytes()?.let(Base64.getEncoder()::encodeToString))
+                }
+            val liked = JSONArray(settings.liked().map { it.toJson() })
+            val file = JSONObject().put("albums", JSONArray(albums)).put("liked", liked)
+            output.use { it.write(file.toString().toByteArray()) }
+            "Сохранено альбомов: ${albums.size}"
+        }
+    }
+
+    /** Adds albums from an export file; their .torrent files are checked and cached. */
+    fun importLibrary(input: InputStream) {
+        run {
+            val file = JSONObject(input.use { String(it.readBytes()) })
+            // Files from before likes have no "liked".
+            val liked = parseAlbums(file.optJSONArray("liked")?.toString() ?: "[]")
+            liked.reversed().forEach { settings.setLiked(it, true) }
+            val albums = file.getJSONArray("albums")
+            // Oldest first, so the file's order survives addToLibrary putting each one on top.
+            for (i in albums.length() - 1 downTo 0) {
+                val item = albums.getJSONObject(i)
+                val torrent = item.optString("torrent").takeIf(String::isNotEmpty)
+                val hash =
+                    torrent?.let {
+                        stream.engine
+                            .openTorrent(Base64.getDecoder().decode(it))
+                            .infoHash()
+                            .toHex()
+                    }
+                settings.addToLibrary(item.toSavedAlbum().let { if (hash != null) it.copy(hash = hash) else it })
+            }
+            val library = settings.library().map { it.album }
+            mutableState.update { it.copy(library = library, liked = settings.liked()) }
+            "Добавлено альбомов: ${albums.length()}"
+        }
+    }
+
+    // The block returns a message for the user, or null.
+    private fun run(block: suspend () -> String?) {
+        mutableState.update { it.copy(isLoading = true, message = null) }
+        scope.launch {
+            val result = runCatching { withContext(io) { block() } }
+            val message = result.getOrElse { it.message ?: it.toString() }
+            mutableState.update { it.copy(isLoading = false, message = message) }
+        }
+    }
+}
+
+// An album played before is in the history; one that only Soulseek had is still in the search results.
+internal fun findAlbum(
+    settings: SettingsStore,
+    found: List<Album>,
+    id: String,
+): Album? = settings.library().firstOrNull { it.album.id == id }?.album ?: found.firstOrNull { it.id == id }
+
+// The tracker releases found for [album], the expected fastest first, then Soulseek, which takes the longest.
+// Not private: called from lambdas, and lint forbids synthetic accessors; not in the class: detekt caps its functions.
+internal fun MutableStateFlow<CatalogState>.showSources(
+    album: Album,
+    found: List<SearchResult>,
+) = update { it.copy(sourcesOf = album.id, sources = rankTorrents(album, found) + SoulseekSource) }
+
+// The handle of [pick] if it holds the album, else why not: a release that fails to open is one more miss.
+internal fun lookInto(
+    source: TorrentSource,
+    engine: TorrentEngine,
+    album: Album,
+    pick: SearchResult,
+): Result<TorrentHandle> {
+    val started = System.nanoTime()
+    val opened =
+        runCatching {
+            // A release named after the album opens the usual way; the rest are only looked into,
+            // and their .torrent answers at once where a magnet can take its whole wait.
+            val handle =
+                if (namesAlbum(album, pick)) source.open(pick, engine) else engine.openTorrent(source.torrentFile(pick))
+            handle.also { listAudio(it, album.title) }
+        }
+    val ms = (System.nanoTime() - started) / NANOS_IN_MS
+    log.info { "open ${pick.source} «${pick.title}» (seeds ${pick.seeds}): $opened in $ms ms" }
+    return opened
+}
+
+/**
+ * Races the first track of the best few Soulseek users that have [album] in a folder of its own; the winner
+ * sends the rest of the album right after it, so the next track is on disk before it is needed.
+ * [why] says what the trackers said, or why Soulseek was picked.
+ */
+internal fun soulseekAlbum(
+    soulseek: SoulseekEngine,
+    user: UserSettings,
+    album: Album,
+    why: String,
+): OpenedAlbum {
+    connectSoulseek(soulseek, user, why)
+    val folders =
+        soulseekFolders(
+            album,
+            soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) },
+        )
+    if (folders.isEmpty()) throw IOException("$why; в Soulseek «${album.title}» тоже нет")
+    val tracks =
+        folders
+            .take(RACE_SIZE * RACE_ROUNDS)
+            .chunked(RACE_SIZE)
+            .firstNotNullOfOrNull { round -> soulseek.raceFolders(round, RACE_MS) }
+            ?: throw IOException("$why; в Soulseek все, у кого есть «${album.title}», сейчас заняты")
+    tracks.drop(1).forEach { runCatching { soulseek.download(it) } }
+    return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+}
+
+private fun connectSoulseek(
+    soulseek: SoulseekEngine,
+    user: UserSettings,
+    why: String,
+) {
+    if (user.soulseekLogin.isBlank()) throw IOException("$why. Впишите логин Soulseek в настройках, чтобы искать и там")
+    soulseek.connect(user.soulseekLogin.trim(), user.soulseekPassword, user.seeding)
+}
