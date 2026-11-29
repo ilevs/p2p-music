@@ -120,16 +120,23 @@ class Crossfader(
             remaining > fadeMs + PREPARE_AHEAD_MS || tried == current -> Unit
             prepared != current -> prepare(current, main.duration - fadeMs)
             remaining > fadeMs + TICK_MS -> Unit
-            isReady(remaining) -> {
-                tried = current
-                fade = scope.launch { crossfade() }
-            }
-            waited != current -> {
-                waited = current
-                val next = main.totalBufferedDuration - remaining
-                log.info { "crossfade waits: next track buffered $next ms, fader state ${fader.playbackState}" }
-            }
+            isReady(remaining) -> startFade(current)
+            waited != current -> reportWait(current, remaining)
         }
+    }
+
+    private fun startFade(current: MediaItem) {
+        tried = current
+        fade = scope.launch { crossfade() }
+    }
+
+    private fun reportWait(
+        current: MediaItem,
+        remaining: Long,
+    ) {
+        waited = current
+        val next = main.totalBufferedDuration - remaining
+        log.info { "crossfade waits: next track buffered $next ms, fader state ${fader.playbackState}" }
     }
 
     // A fade starts once the next track has come in and the fader can take the old one over, even late.
