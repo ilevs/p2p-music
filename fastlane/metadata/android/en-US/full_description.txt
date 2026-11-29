@@ -2,13 +2,13 @@ Peerlude is a music player for albums shared over peer-to-peer networks. Search 
 
 <b>Features</b>
 <ul>
-<li>Album search through MusicBrainz, iTunes and Deezer catalogs</li>
+<li>Album search through MusicBrainz, iTunes, Deezer and Discogs catalogs</li>
 <li>Streams from BitTorrent (libtorrent) and the Soulseek network</li>
 <li>Playback starts on the first pieces of a track; the next tracks load ahead</li>
 <li>Works on phones and car head units, with media buttons and Android Auto</li>
 <li>No account, no server of its own, no ads, no analytics</li>
 </ul>
 
-<b>Peerlude hosts no content.</b> It searches public torrent indexes and, when you add your own accounts in the settings, RuTracker and Soulseek. You are responsible for what you download.
+<b>Peerlude hosts no content.</b> It searches only public sources that need no account: torrent indexes and the Soulseek network, where it creates its own account. You are responsible for what you download.
 
-<b>Anti-features: non-free network services.</b> Album covers and lists come from MusicBrainz and Cover Art Archive (free), and also from the iTunes and Deezer search APIs. Torrents are found through RuTracker, Rutor, NNM-Club and Knaben. Soulseek uses its central server.
+<b>Anti-features: non-free network services.</b> Album covers and lists come from MusicBrainz and Cover Art Archive (free), and also from the iTunes, Deezer and Discogs search APIs. Torrents are found through Rutor, torrents-csv, NNM-Club and Knaben. Soulseek uses its central server.
