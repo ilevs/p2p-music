@@ -423,8 +423,8 @@ for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
   [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
-  # Escape, not back: hides the keyboard, which would take the tap, and pops nothing when there is none.
-  adb shell input keyevent 111
+  # Back hides the keyboard, which would take the tap on a row; with no keyboard it would leave the search.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"

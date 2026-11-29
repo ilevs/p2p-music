@@ -26,7 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +72,7 @@ fun SearchScreen(
     val showAlbums = kind != Kind.Releases
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
-    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     // What the results are for, and where they come from: the catalog or the trackers.
     var searched by rememberSaveable { mutableStateOf("") }
     val find = {
@@ -87,8 +87,9 @@ fun SearchScreen(
         if (query.isNotBlank() && searched != "$showAlbums ${query.trim()}") find()
     }
     val search = {
-        // The keyboard stays up otherwise and covers the results, which the app draws under it.
-        keyboard?.hide()
+        // The keyboard stays up otherwise and covers the results, which the app draws under it. Hidden alone, it came
+        // back on the focused field as the results came and took the test's tap on a row (API 27, 37.1).
+        focus.clearFocus()
         if (query.isNotBlank()) find().also { controller.rememberQuery(query.trim()) }
     }
     Column(
