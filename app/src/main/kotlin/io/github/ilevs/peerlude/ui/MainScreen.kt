@@ -168,6 +168,8 @@ private fun TabContent(
                 store = graph.settings,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
+                cacheBytes = graph::cacheBytes,
+                clearCache = graph::clearCache,
                 onDebug = { onScreen(Screen.Debug) },
                 modifier = modifier,
             )

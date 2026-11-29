@@ -5,6 +5,7 @@ import io.github.ilevs.peerlude.catalog.audioFolders
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.OpenedAlbum
