@@ -60,11 +60,11 @@ class ShareLinkTest {
         val api =
             FakeApi(
                 listOf(
-                    "anna\t1\t1\t30\t$folder\\02 Zakroj za mnoj dver.mp3",
-                    "anna\t1\t1\t10\t$folder\\01 Gruppa krovi.mp3",
-                    "anna\t1\t1\t5\t$folder\\cover.jpg",
-                    "anna\t1\t1\t20\t$folder\\CD2\\01 Other.mp3",
-                    "boris\t1\t1\t10\t$folder\\01 Gruppa krovi.mp3",
+                    "anna\t1\t1\t0\t30\t$folder\\02 Zakroj za mnoj dver.mp3",
+                    "anna\t1\t1\t0\t10\t$folder\\01 Gruppa krovi.mp3",
+                    "anna\t1\t1\t0\t5\t$folder\\cover.jpg",
+                    "anna\t1\t1\t0\t20\t$folder\\CD2\\01 Other.mp3",
+                    "boris\t1\t1\t0\t10\t$folder\\01 Gruppa krovi.mp3",
                 ).joinToString("\n"),
             )
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
