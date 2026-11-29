@@ -27,6 +27,12 @@ class AllSourcesTest {
     }
 
     @Test
+    fun listsAResultOnce() {
+        val twice = FakeSource("Knaben") { listOf(found, found) }
+        assertEquals(listOf(found.copy(source = "Knaben")), AllSources(listOf(twice)).search("Кино"))
+    }
+
+    @Test
     fun reportsTheErrorWhenNothingIsFound() {
         val empty = FakeSource("Rutor") { emptyList() }
         val error = assertThrows(IOException::class.java) { AllSources(listOf(blocked, empty)).search("Кино") }
