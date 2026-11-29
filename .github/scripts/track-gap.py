@@ -84,12 +84,22 @@ def set_crossfade(seconds):
 def measure(name):
     if not tap("Открыть плеер"):
         sys.exit("No player bar")
-    time.sleep(1)
-    node = slider()
-    if node is None:
-        sys.exit("No position slider in the player")
     adb("logcat", "-c")
-    tap_at(node, SEEK_TO)
+    # The player slides in: bounds read mid-animation miss the slider, so the seek is checked and tried again.
+    for _ in range(4):
+        time.sleep(2)
+        node = slider()
+        if node is None:
+            sys.exit("No position slider in the player")
+        tap_at(node, SEEK_TO)
+        time.sleep(1)
+        node = slider()
+        spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
+        print("Seek:", node.get("class") if node is not None else None, node.get("bounds") if node is not None else None, spot)
+        if len(spot) == 2:
+            position, duration = (int(m) * 60 + int(s) for m, s in spot)
+            if duration and position >= duration * (SEEK_TO - 0.05):
+                break
     deadline = time.time() + WAIT_S
     while time.time() < deadline:
         time.sleep(2)
