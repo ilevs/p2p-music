@@ -2,49 +2,56 @@ package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
-import io.github.ilevs.peerlude.catalog.coverUrl
+import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.SearchResult
+import kotlinx.coroutines.delay
 
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
+private const val CATALOG_PAUSE_MS = 500L
+private const val TRACKERS_PAUSE_MS = 1_500L
+
+/** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
+ * trackers' releases. */
+private enum class Kind(
+    @param:StringRes val title: Int,
+) {
+    Top(R.string.top),
+    Albums(R.string.albums),
+    Artists(R.string.artists),
+    Releases(R.string.releases),
+}
 
 /** Albums from the catalog (the app picks the release), or raw releases from the tracker. */
 @Composable
@@ -58,45 +65,40 @@ fun SearchScreen(
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var showAlbums by rememberSaveable { mutableStateOf(true) }
+    var kind by rememberSaveable { mutableStateOf(Kind.Top) }
+    val showAlbums = kind != Kind.Releases
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
     val keyboard = LocalSoftwareKeyboardController.current
+    // What the results are for, and where they come from: the catalog or the trackers.
+    var searched by rememberSaveable { mutableStateOf("") }
+    val find = {
+        searched = "$showAlbums ${query.trim()}"
+        if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
+    }
+    // ilia, 2026-11-29: the search runs as he types, once the typing pauses; the trackers answer 429 to one search
+    // per key, so they wait longer.
+    LaunchedEffect(query, showAlbums) {
+        delay(if (showAlbums) CATALOG_PAUSE_MS else TRACKERS_PAUSE_MS)
+        // After the pause: the search key or a tap may have searched it meanwhile.
+        if (query.isNotBlank() && searched != "$showAlbums ${query.trim()}") find()
+    }
     val search = {
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
         if (query.isNotBlank()) {
-            if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
             controller.rememberQuery(query.trim())
+            // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
+            if (searched != "$showAlbums ${query.trim()}" || message != null) find()
         }
     }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = showAlbums,
-                onClick = { showAlbums = true },
-                label = { Text(stringResource(R.string.albums)) },
-            )
-            FilterChip(
-                selected = !showAlbums,
-                onClick = { showAlbums = false },
-                label = { Text(stringResource(R.string.releases)) },
-            )
-        }
-        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
-        message?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = MESSAGE_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
+        KindChips(kind, onKind = { kind = it })
+        Status(isLoading, message)
         // An empty field shows what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             RecentQueries(state.queries, onQuery = {
@@ -105,14 +107,68 @@ fun SearchScreen(
             }, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
-                albums = catalogState.albums.takeIf { showAlbums },
+                albums = catalogState.albums.takeIf { showAlbums && kind != Kind.Artists },
+                artists = artists(kind, catalogState.albums, query),
+                onArtist = {
+                    // The artist's own albums: search for the name alone.
+                    query = it
+                    kind = Kind.Albums
+                    search()
+                },
                 liked = catalogState.liked.map { it.id }.toSet(),
                 results = state.results,
-                onAlbum = onAlbum,
+                onAlbum = {
+                    // Typed on without the search key, the query goes to the history once it led somewhere.
+                    controller.rememberQuery(query.trim())
+                    onAlbum(it)
+                },
                 onLike = catalog::toggleLike,
                 onOpen = onOpen,
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun KindChips(
+    kind: Kind,
+    onKind: (Kind) -> Unit,
+) {
+    // Four chips are wider than a phone: they scroll.
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        Kind.entries.forEach {
+            FilterChip(selected = kind == it, onClick = { onKind(it) }, label = { Text(stringResource(it.title)) })
+        }
+    }
+}
+
+/** Each artist of [albums] once, by their likeliest album; on top the one the [query] names. */
+private fun artists(
+    kind: Kind,
+    albums: List<Album>,
+    query: String,
+): List<Album> {
+    val artists = albums.distinctBy { it.artist }
+    return when (kind) {
+        Kind.Artists -> {
+            artists
+        }
+
+        // The artist the query is (or begins), not one it merely holds: "Pink Floyd The Dark Side of the Moon" asks
+        // for the album, and an artist named like the album would push the album down (CI, API 27).
+        Kind.Top -> {
+            artists
+                .filter { normalize(query) in normalize(it.artist) }
+                .sortedByDescending { artist -> albums.count { it.artist == artist.artist } }
+                .take(1)
+        }
+
+        else -> {
+            emptyList()
         }
     }
 }
@@ -136,37 +192,22 @@ private fun RecentQueries(
     }
 }
 
-/** Albums when [albums] is not null, otherwise tracker [results]. */
+// A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
 @Composable
-private fun SearchBar(
-    query: String,
-    onQuery: (String) -> Unit,
-    enabled: Boolean,
-    onSearch: () -> Unit,
+private fun Status(
+    isLoading: Boolean,
+    message: String?,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            label = { Text(stringResource(R.string.search_label)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier =
-                Modifier
-                    .weight(
-                        1f,
-                    ).remoteKeys(
-                        LocalFocusManager.current,
-                        LocalSoftwareKeyboardController.current,
-                        LocalInputModeManager.current,
-                    ),
-        )
-        Button(
-            onClick = onSearch,
-            enabled = query.isNotBlank() && enabled,
-            modifier = Modifier.padding(start = 8.dp),
-        ) { Text(stringResource(R.string.search)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        message?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = MESSAGE_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -174,6 +215,8 @@ private fun SearchBar(
 @Composable
 private fun SearchResults(
     albums: List<Album>?,
+    artists: List<Album>,
+    onArtist: (String) -> Unit,
     liked: Set<String>,
     results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
@@ -182,6 +225,7 @@ private fun SearchResults(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
+        artistItems(artists, onArtist)
         if (albums != null) {
             albumItems(albums, liked, onAlbum, onLike)
         } else {
@@ -200,63 +244,5 @@ private fun SearchResults(
                 HorizontalDivider()
             }
         }
-    }
-}
-
-internal fun LazyListScope.albumItems(
-    albums: List<Album>,
-    liked: Set<String>,
-    onAlbum: (Album) -> Unit,
-    onLike: (Album) -> Unit,
-) {
-    items(albums, key = { it.id }) { album ->
-        TwoLineRow(
-            title = album.title,
-            details = listOf(album.artist, album.year).filter(String::isNotEmpty).joinToString(" · "),
-            onClick = { onAlbum(album) },
-            coverUrl = album.coverUrl,
-        ) {
-            LikeButton(album, album.id in liked, onLike)
-        }
-        HorizontalDivider()
-    }
-}
-
-@Composable
-internal fun Header(
-    @StringRes text: Int,
-) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun TwoLineRow(
-    title: String,
-    details: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    coverUrl: String? = null,
-    content: @Composable () -> Unit = {},
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp)) }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = details,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        content()
     }
 }

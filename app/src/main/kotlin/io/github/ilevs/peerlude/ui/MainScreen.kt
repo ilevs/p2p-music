@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,9 +48,11 @@ private enum class Tab(
 /** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
 private enum class Screen { Album, Player, Debug }
 
+/** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
 @Composable
 fun MainScreen(
     graph: AppGraph,
+    links: Int,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
@@ -61,6 +64,7 @@ fun MainScreen(
         tab = item
         screens = emptyList()
     }
+    LaunchedEffect(links) { if (links > 0) open(Screen.Album) }
     BackHandler(enabled = top != null) { screens = screens.dropLast(1) }
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -71,18 +75,7 @@ fun MainScreen(
             // Without the tab bar the mini-player is the lowest thing on screen and keeps off the system bar.
             Column(modifier = if (isWide) Modifier.navigationBarsPadding() else Modifier) {
                 if (showTabs) MiniPlayer(graph.stream, graph.catalog, onOpen = { open(Screen.Player) })
-                if (showTabs && !isWide) {
-                    NavigationBar {
-                        Tab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = item == tab,
-                                onClick = { select(item) },
-                                icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(stringResource(item.title)) },
-                            )
-                        }
-                    }
-                }
+                if (showTabs && !isWide) TabBar(tab, select)
             }
         },
     ) { padding ->
@@ -115,6 +108,23 @@ fun MainScreen(
     }
 }
 
+@Composable
+private fun TabBar(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+) {
+    NavigationBar {
+        Tab.entries.forEach { item ->
+            NavigationBarItem(
+                selected = item == tab,
+                onClick = { onSelect(item) },
+                icon = { Icon(item.icon, contentDescription = null) },
+                label = { Text(stringResource(item.title)) },
+            )
+        }
+    }
+}
+
 /** The [top] screen over the tabs, or the [tab] itself when nothing is open over it. */
 @Composable
 private fun ScreenContent(
@@ -125,9 +135,10 @@ private fun ScreenContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val toAlbum = { onScreen(Screen.Album) }
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, toAlbum, modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
         null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
@@ -167,6 +178,8 @@ private fun TabContent(
                 store = graph.settings,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
+                cacheBytes = graph::cacheBytes,
+                clearCache = graph::clearCache,
                 onDebug = { onScreen(Screen.Debug) },
                 modifier = modifier,
             )
