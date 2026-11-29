@@ -4,8 +4,7 @@ set -u
 apk="$1"
 published="${2:-}"
 package=io.github.ilevs.peerlude
-# The code package kept its old name after the rename, so the activity is not under $package.
-activity="$package/io.github.ilevs.p2pmusic.MainActivity"
+activity="$package/.MainActivity"
 
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
@@ -18,9 +17,7 @@ if [ -n "$published" ] && [ -f "$published" ]; then
     adb logcat -d | grep -iE "PackageManager|PackageInstaller|NativeLibrary|NativeHelper" | tail -40
     echo "::warning::The published APK does not install on API $(adb shell getprop ro.build.version.sdk)"
   fi
-  # The published APK may still carry the id from before the rename.
   adb uninstall "$package" > /dev/null 2>&1 || true
-  adb uninstall io.github.ilevs.p2pmusic > /dev/null 2>&1 || true
   echo "::endgroup::"
 fi
 
@@ -72,7 +69,7 @@ fail() {
   # The head of a playback error, which the tail above cuts off.
   adb logcat -d -s ExoPlayerImplInternal:E | grep -E -A3 "Playback error|Caused by" | grep -v "^--" | head -40
   # What the app opened and prefetched, and how long each step took.
-  adb logcat -d -s p2pmusic:I | tail -30
+  adb logcat -d -s peerlude:I | tail -30
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40
   # The stats line (peers, trackers, DHT) is on the debug screen of the settings.
   python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
@@ -463,7 +460,7 @@ for _ in $(seq 60); do
   adb shell cat /sdcard/ui.xml > ui.xml
   # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
   # the band and no longer the artists list.
-  adb logcat -d -s p2pmusic:I peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
+  adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
     ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
 done || {
   grep -oE 'text="[^"]+"' ui.xml | head -30
@@ -499,7 +496,7 @@ for attempt in 1 2; do
     play_first_track 90 && playing=yes
   fi
   # The app starts a stopped torrent again by itself, so the screen no longer shows it; its log does.
-  restarts=$(adb logcat -d -s p2pmusic:I | grep -c 'restart «')
+  restarts=$(adb logcat -d -s peerlude:I | grep -c 'restart «')
   [ "$restarts" -eq 0 ] || fail "A torrent stopped on an error and the app had to restart it ($restarts times)"
   [ -n "$playing" ] && break
 done
@@ -596,7 +593,7 @@ grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.x
   fail "A tap on an artist in the library does not show that artist's albums alone"
 }
 # Which releases the three albums opened and how long each search and each try took.
-adb logcat -d -s p2pmusic:I | grep -E "search|open" | tail -30
+adb logcat -d -s peerlude:I | grep -E "search|open" | tail -30
 echo "::endgroup::"
 if ! adb shell pidof "$package" > /dev/null; then
   adb logcat -d -b crash
@@ -641,7 +638,7 @@ adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
 type_into "Логин" "$user"
-type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}"
+type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"

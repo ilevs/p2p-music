@@ -88,7 +88,7 @@ def search(artist):
 
 def opened_name(title):
     """The release the app opened for the album [title], from the log, or None."""
-    log = adb("logcat", "-d", "-s", "p2pmusic:I")
+    log = adb("logcat", "-d", "-s", "peerlude:I")
     found = re.findall("album «" + re.escape(title) + "»: «(.*)»", log)
     return found[-1] if found else None
 
@@ -96,7 +96,7 @@ def opened_name(title):
 def shows(title):
     """Whether the player lists the release opened for the album [title] now."""
     name = opened_name(title)
-    shown = re.findall("shows «(.*)»", adb("logcat", "-d", "-s", "p2pmusic:I"))
+    shown = re.findall("shows «(.*)»", adb("logcat", "-d", "-s", "peerlude:I"))
     return name is not None and bool(shown) and shown[-1] == name
 
 
@@ -194,7 +194,7 @@ def hop_quickly(played):
     right = shows(last)
     # From the last tap, as the user feels it.
     seconds = time.time() - last_tap if right and wait_sound(last) is not None else None
-    print(adb("logcat", "-d", "-s", "p2pmusic:I")[-3000:])
+    print(adb("logcat", "-d", "-s", "peerlude:I")[-3000:])
     print(f"METRIC hop_last_album_to_sound_s={seconds:.0f}" if seconds is not None else "METRIC hop_last_album_to_sound_s=none")
     if not right:
         print(f"::error::After quick hops the player plays another album than the last tapped «{last}»")
