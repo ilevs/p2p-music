@@ -90,13 +90,22 @@ internal fun TwoLineRow(
     modifier: Modifier = Modifier,
     coverUrl: String? = null,
     coverShape: Shape = RectangleShape,
+    playing: Boolean = false,
     content: @Composable () -> Unit = {},
 ) {
+    val playingNow = stringResource(R.string.playing_now)
     Row(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(if (playing) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+                .semantics { if (playing) stateDescription = playingNow }
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (playing) PlayingDot()
         coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp).clip(coverShape)) }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -143,7 +152,7 @@ internal fun TrackRow(
         // Out of the row's text: the install check counts the title's text to tell the track that plays.
         Box(modifier = Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             if (playing) {
-                Box(modifier = Modifier.size(8.dp).background(colors.primary, CircleShape))
+                PlayingDot()
             } else {
                 Text(
                     text = number.toString(),
@@ -154,4 +163,10 @@ internal fun TrackRow(
         }
         Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
+}
+
+/** The accent dot that marks the track playing now. */
+@Composable
+private fun PlayingDot() {
+    Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
 }
