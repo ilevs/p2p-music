@@ -18,7 +18,7 @@ fail() {
   adb shell pidof "$package" || echo "The app is not running"
   adb logcat -d -b crash
   adb logcat -d | grep -E "AndroidRuntime|$package|ExoPlayer" | tail -40
-  adb logcat -d -s p2pmusic:I | tail -20
+  adb logcat -d -s peerlude:I | tail -20
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
   echo "::error::$1"
   exit 1
