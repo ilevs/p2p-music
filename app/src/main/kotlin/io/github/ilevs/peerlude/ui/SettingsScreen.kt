@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +32,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -40,6 +43,10 @@ import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.catalog.CatalogController
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+// As in Spotify.
+private const val MAX_CROSSFADE_S = 12
 
 @Composable
 fun SettingsScreen(
@@ -84,6 +91,12 @@ fun SettingsScreen(
         Toggle(R.string.cache_played, R.string.cache_played_hint, settings.cachePlayed, onChange = {
             settings = settings.copy(cachePlayed = it)
         })
+        CrossfadeSlider(
+            seconds = settings.crossfadeSeconds,
+            onChange = { settings = settings.copy(crossfadeSeconds = it) },
+            // Applies at once, without the other fields' unsaved edits.
+            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
+        )
         CacheSize(cacheBytes, clearCache)
         Field(R.string.cache_limit, settings.cacheLimitGb, keyboardType = KeyboardType.Decimal, onValueChange = {
             settings = settings.copy(cacheLimitGb = it)
@@ -93,6 +106,36 @@ fun SettingsScreen(
         LibrarySync(catalog)
         // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.
         OutlinedButton(onClick = onDebug) { Text(stringResource(R.string.tab_debug)) }
+    }
+}
+
+@Composable
+private fun CrossfadeSlider(
+    seconds: Int,
+    onChange: (Int) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.crossfade)
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text =
+                if (seconds == 0) {
+                    stringResource(R.string.crossfade_off)
+                } else {
+                    stringResource(R.string.crossfade_seconds, seconds)
+                },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Slider(
+            value = seconds.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            onValueChangeFinished = onFinish,
+            valueRange = 0f..MAX_CROSSFADE_S.toFloat(),
+            steps = MAX_CROSSFADE_S - 1,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }
 

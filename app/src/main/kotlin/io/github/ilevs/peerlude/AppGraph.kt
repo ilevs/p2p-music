@@ -31,6 +31,7 @@ import io.github.ilevs.peerlude.library.CachedAlbum
 import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
+import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
@@ -75,26 +76,13 @@ class AppGraph(
     private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
 
     val player: ExoPlayer =
-        ExoPlayer
-            .Builder(context)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(mediaSources)
-                    .setLoadErrorHandlingPolicy(NoRetryOnStall),
-            ).setLoadControl(
-                DefaultLoadControl
-                    .Builder()
-                    .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
-                    .build(),
-            ).setAudioAttributes(
-                AudioAttributes
-                    .Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                true,
-            ).setHandleAudioBecomingNoisy(true)
+        playerBuilder(context)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+
+    // Plays the tail of the track that fades out; the audio focus and the session stay with [player].
+    private val fader = playerBuilder(context, handleAudioFocus = false).build()
 
     val scope = MainScope()
 
@@ -119,6 +107,10 @@ class AppGraph(
             val keep = setOfNotNull(shown, playingHash())
             scope.launch(io) { evictCache(keep) }
         })
+
+    init {
+        Crossfader(player, fader, seconds = { settings.load().crossfadeSeconds }, scope)
+    }
 
     private var trackerClient: Pair<ProxySettings?, OkHttpClient>? = null
 
@@ -154,6 +146,26 @@ class AppGraph(
             settings,
             scope,
             io,
+        )
+
+    private fun playerBuilder(
+        context: Context,
+        handleAudioFocus: Boolean = true,
+    ) = ExoPlayer
+        .Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(mediaSources).setLoadErrorHandlingPolicy(NoRetryOnStall))
+        .setLoadControl(
+            DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
+                .build(),
+        ).setAudioAttributes(
+            AudioAttributes
+                .Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            handleAudioFocus,
         )
 
     /** Bytes of downloaded audio on the device, torrents and Soulseek. */
