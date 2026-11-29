@@ -60,6 +60,8 @@ private const val ALBUMS_PREFETCHED = 6
 private val log = Logger.getLogger("peerlude")
 
 data class CatalogState(
+    /** What [albums] were searched for. */
+    val query: String = "",
     val albums: List<Album> = emptyList(),
     val library: List<Album> = emptyList(),
     val liked: List<Album> = emptyList(),
@@ -137,6 +139,7 @@ class CatalogController(
      */
     fun search(query: String) {
         searching?.cancel()
+        mutableState.update { it.copy(query = query) }
         run {
             val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
             val failures = answers.mapNotNull { it.exceptionOrNull() }

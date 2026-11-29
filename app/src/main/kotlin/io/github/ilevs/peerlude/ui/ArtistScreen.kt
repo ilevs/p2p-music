@@ -20,9 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +42,8 @@ fun ArtistScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
-    // Once per artist: back from one of their albums, the page shows the same albums.
-    var searched by rememberSaveable(artist) { mutableStateOf(false) }
-    LaunchedEffect(artist) {
-        if (!searched) catalog.search(artist)
-        searched = true
-    }
+    // Back from one of their albums the albums are there; searched again only after another search.
+    LaunchedEffect(artist) { if (catalog.state.value.query != artist) catalog.search(artist) }
     // Albums of several artists name them all ("madk1d, GRILLYAZH"); this artist must be one of them.
     val albums = state.albums.filter { normalize(artist) in normalize(it.artist) }
     // The heart likes the artist by this name, with the cover of their first album.
