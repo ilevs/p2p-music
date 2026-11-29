@@ -95,7 +95,15 @@ class SearchController(
         if (result.id !in folders) return torrentAlbum(source.open(result, engine), null)
         // One user often keeps us queued for minutes; the same release under the same folder name sits with others.
         val twins = folders.values.filter { folderResult(it).title.equals(result.title, ignoreCase = true) }
-        return openFolder(soulseek, twins, result.title)
+        val opened = runCatching { openFolder(soulseek, twins, result.title) }
+        // Users who sent nothing go below the rest, so the next tap tries someone else.
+        if (opened.isFailure) {
+            mutableState.update { state ->
+                val sorted = state.results.sortedBy { folders[it.id]?.get(0)?.user in soulseek.failedUsers }
+                state.copy(results = sorted)
+            }
+        }
+        return opened.getOrThrow()
     }
 
     // Folders that match [query] as results, and what Soulseek answered, for the message.
