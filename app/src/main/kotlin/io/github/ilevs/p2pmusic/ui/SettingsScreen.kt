@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -20,7 +19,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,17 +39,16 @@ import io.github.ilevs.p2pmusic.R
 import io.github.ilevs.p2pmusic.SettingsStore
 import io.github.ilevs.p2pmusic.UserSettings
 import io.github.ilevs.p2pmusic.catalog.CatalogController
-import io.github.ilevs.p2pmusic.search.SearchController
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     store: SettingsStore,
-    search: SearchController,
     catalog: CatalogController,
     onSave: (UserSettings) -> Unit,
     cacheBytes: suspend () -> Long,
     clearCache: suspend () -> Unit,
+    onDebug: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var settings by remember { mutableStateOf(store.load()) }
@@ -59,15 +56,10 @@ fun SettingsScreen(
         store.save(settings)
         onSave(settings)
     }
-    val state by search.state.collectAsState()
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.rutracker_section), style = MaterialTheme.typography.titleMedium)
-        Credentials(settings.rutrackerLogin, settings.rutrackerPassword, onChange = { login, password ->
-            settings = settings.copy(rutrackerLogin = login, rutrackerPassword = password)
-        })
         Text(stringResource(R.string.soulseek_section), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.soulseek_hint), style = MaterialTheme.typography.bodySmall)
         Credentials(settings.soulseekLogin, settings.soulseekPassword, onChange = { login, password ->
@@ -93,18 +85,10 @@ fun SettingsScreen(
             settings = settings.copy(cachePlayed = it)
         })
         CacheSize(cacheBytes, clearCache)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = save) { Text(stringResource(R.string.save)) }
-            FilledTonalButton(
-                onClick = {
-                    save()
-                    search.checkLogin()
-                },
-                enabled = !state.isLoading,
-            ) { Text(stringResource(R.string.check_login)) }
-        }
-        state.message?.let { Text(it) }
+        Button(onClick = save) { Text(stringResource(R.string.save)) }
         LibrarySync(catalog)
+        // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.
+        OutlinedButton(onClick = onDebug) { Text(stringResource(R.string.tab_debug)) }
     }
 }
 

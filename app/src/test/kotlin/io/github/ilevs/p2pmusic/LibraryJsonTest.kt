@@ -39,6 +39,12 @@ class LibraryJsonTest {
     }
 
     @Test
+    fun searchHistoryPutsTheQueryFirstOnce() {
+        assertEquals(listOf("Pink Floyd", "кино"), recentQueries(listOf("кино", "pink floyd"), "Pink Floyd"))
+        assertEquals(QUERIES_LIMIT, recentQueries((1..QUERIES_LIMIT).map { "$it" }, "new").size)
+    }
+
+    @Test
     fun cacheSettingsTellPlayedTracksFromTheRest() {
         val hash = "d".repeat(HASH_LENGTH)
         val played = setOf("torrent://$hash/1")
@@ -52,6 +58,7 @@ class LibraryJsonTest {
     }
 
     private companion object {
+        const val QUERIES_LIMIT = 10
         const val LIBRARY_LIMIT = 100
         const val HASH_LENGTH = 40
     }

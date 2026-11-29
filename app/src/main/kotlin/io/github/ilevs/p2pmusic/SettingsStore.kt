@@ -5,15 +5,12 @@ import androidx.core.content.edit
 import io.github.ilevs.p2pmusic.catalog.Album
 import io.github.ilevs.p2pmusic.engine.TorrentRef
 import io.github.ilevs.p2pmusic.engine.toUri
-import io.github.ilevs.p2pmusic.search.Credentials
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** What the user typed on the settings screen. Kept only on this device (backups are off). */
 data class UserSettings(
-    val rutrackerLogin: String = "",
-    val rutrackerPassword: String = "",
     val proxyHost: String = "",
     val proxyPort: String = "",
     val proxyUser: String = "",
@@ -25,9 +22,6 @@ data class UserSettings(
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
 )
-
-fun UserSettings.credentials(): Credentials? =
-    Credentials(rutrackerLogin.trim(), rutrackerPassword).takeIf { it.login.isNotEmpty() && it.password.isNotEmpty() }
 
 /** Null when the proxy is not filled in, so requests go direct. */
 fun UserSettings.proxy(): ProxySettings? {
@@ -54,6 +48,7 @@ fun UserSettings.keepFile(played: Set<String>): ((String, Int) -> Boolean)? =
 
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
+private const val QUERIES_SIZE = 10
 
 /** An album played before, with the torrent that holds it, so it plays again without the tracker. */
 data class SavedAlbum(
@@ -101,6 +96,12 @@ internal fun trimHistory(
     liked: Set<String>,
 ): List<SavedAlbum> = history.filterIndexed { i, saved -> i < LIBRARY_SIZE || saved.album.id in liked }
 
+/** [queries] with [query] first and no other spelling of it, at most [QUERIES_SIZE]. */
+internal fun recentQueries(
+    queries: List<String>,
+    query: String,
+): List<String> = (listOf(query) + queries.filterNot { it.equals(query, ignoreCase = true) }).take(QUERIES_SIZE)
+
 class SettingsStore(
     context: Context,
 ) {
@@ -108,8 +109,6 @@ class SettingsStore(
 
     fun load(): UserSettings =
         UserSettings(
-            rutrackerLogin = prefs.getString(RUTRACKER_LOGIN, "").orEmpty(),
-            rutrackerPassword = prefs.getString(RUTRACKER_PASSWORD, "").orEmpty(),
             proxyHost = prefs.getString(PROXY_HOST, "").orEmpty(),
             proxyPort = prefs.getString(PROXY_PORT, "").orEmpty(),
             proxyUser = prefs.getString(PROXY_USER, "").orEmpty(),
@@ -123,8 +122,9 @@ class SettingsStore(
 
     fun save(settings: UserSettings) {
         prefs.edit {
-            putString(RUTRACKER_LOGIN, settings.rutrackerLogin)
-            putString(RUTRACKER_PASSWORD, settings.rutrackerPassword)
+            // RuTracker is no longer a source: do not keep its password on the device.
+            remove("rutracker_login")
+            remove("rutracker_password")
             putString(PROXY_HOST, settings.proxyHost)
             putString(PROXY_PORT, settings.proxyPort)
             putString(PROXY_USER, settings.proxyUser)
@@ -150,15 +150,13 @@ class SettingsStore(
         }
     }
 
-    /** Torrent tracks the user listened to, as media URIs: [keepFile] tells them from the rest. */
-    fun played(): Set<String> = prefs.getStringSet(PLAYED, null).orEmpty()
-
-    // shortcut: one entry per distinct track ever played, never trimmed (about 45 bytes each); trim it to the
+    // shortcut: one entry per distinct track ever played, never trimmed (about 60 bytes each); trim it to the
     // .torrent cache if it reaches tens of thousands.
-    fun markPlayed(uri: String) {
-        val played = played()
-        if (uri !in played) prefs.edit { putStringSet(PLAYED, played + uri) }
-    }
+
+    /** Torrent tracks the user listened to, as media URIs: [keepFile] tells them from the rest. */
+    var played: Set<String>
+        get() = prefs.getStringSet(PLAYED, null).orEmpty()
+        set(value) = prefs.edit { putStringSet(PLAYED, value) }
 
     /** The listening history: played albums with their releases, newest first. */
     fun library(): List<SavedAlbum> = parseLibrary(prefs.getString(LIBRARY, "[]").orEmpty())
@@ -181,9 +179,17 @@ class SettingsStore(
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
     }
 
+    /** The search history: what the user searched for, newest first. */
+    fun queries(): List<String> {
+        val array = JSONArray(prefs.getString(QUERIES, "[]").orEmpty())
+        return (0 until array.length()).map(array::getString)
+    }
+
+    fun addQuery(query: String) {
+        prefs.edit { putString(QUERIES, JSONArray(recentQueries(queries(), query)).toString()) }
+    }
+
     private companion object {
-        const val RUTRACKER_LOGIN = "rutracker_login"
-        const val RUTRACKER_PASSWORD = "rutracker_password"
         const val PROXY_HOST = "proxy_host"
         const val PROXY_PORT = "proxy_port"
         const val PROXY_USER = "proxy_user"
@@ -193,6 +199,7 @@ class SettingsStore(
         const val LAST_POSITION = "last_position"
         const val LIBRARY = "library"
         const val LIKED = "liked"
+        const val QUERIES = "queries"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"
