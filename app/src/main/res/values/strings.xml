@@ -32,17 +32,15 @@
   <string name="export_library">Сохранить в файл</string>
   <string name="import_library">Загрузить из файла</string>
   <string name="result_details">%1$s · %2$.0f МБ · Сиды: %3$d</string>
-  <string name="rutracker_section">RuTracker</string>
   <string name="soulseek_section">Soulseek</string>
   <string name="soulseek_hint">Запасной источник: ищет там альбом, если на трекерах его нет. Аккаунт создаётся при первом входе, пароль не восстановить.</string>
   <string name="login">Логин</string>
   <string name="password">Пароль</string>
   <string name="proxy_section">SOCKS5-прокси</string>
-  <string name="proxy_hint">Только для запросов к трекеру. Музыка качается напрямую, чтобы не терять скорость.</string>
+  <string name="proxy_hint">Только для запросов к трекерам. Музыка качается напрямую, чтобы не терять скорость.</string>
   <string name="proxy_host">Адрес</string>
   <string name="proxy_port">Порт</string>
   <string name="seeding">Раздавать скачанное</string>
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
   <string name="save">Сохранить</string>
-  <string name="check_login">Проверить вход</string>
 </resources>
