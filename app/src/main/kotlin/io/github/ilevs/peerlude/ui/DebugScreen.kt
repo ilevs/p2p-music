@@ -56,10 +56,10 @@ fun DebugScreen(
     // One list, so the results scroll under the controls: on a small screen an error left them no room (API 27).
     LazyColumn(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            FieldRow(magnet, { magnet = it }, R.string.magnet_label, R.string.open, !state.isLoading) {
+            FieldRow(magnet, { magnet = it }, R.string.magnet_label, R.string.open, !state.isLoading, onClick = {
                 controller.open(magnet.trim())
                 onOpen()
-            }
+            })
         }
         item {
             StatusText(state)
@@ -68,9 +68,9 @@ fun DebugScreen(
             Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
         }
         item {
-            FieldRow(query, { query = it }, R.string.releases, R.string.search, !found.isLoading) {
+            FieldRow(query, { query = it }, R.string.releases, R.string.search, !found.isLoading, onClick = {
                 search.search(query.trim())
-            }
+            })
         }
         item {
             if (found.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -93,8 +93,8 @@ private fun FieldRow(
     @StringRes label: Int,
     @StringRes action: Int,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         OutlinedTextField(
