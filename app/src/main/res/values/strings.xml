@@ -56,7 +56,6 @@
   <string name="unlike">Убрать из моих альбомов: %1$s</string>
   <string name="like_artist">В любимые исполнители: %1$s</string>
   <string name="unlike_artist">Убрать из любимых исполнителей: %1$s</string>
-  <string name="liked_artists">Любимые исполнители</string>
   <string name="export_library">Сохранить в файл</string>
   <string name="import_library">Загрузить из файла</string>
   <string name="result_details">%1$s · %2$.0f МБ · Сиды: %3$d</string>

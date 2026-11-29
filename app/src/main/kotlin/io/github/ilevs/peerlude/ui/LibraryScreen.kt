@@ -115,7 +115,7 @@ private fun LibraryList(
             artistItems(all, likedArtists, onArtist, onArtistLike)
         } else {
             if (artist == null && state.likedArtists.isNotEmpty()) {
-                item { Header(R.string.liked_artists) }
+                item { Header(R.string.favorite_artists) }
                 artistItems(ofArtist(state.likedArtists), likedArtists, onArtist, onArtistLike)
             }
             val likedAlbums = ofArtist(state.liked)
