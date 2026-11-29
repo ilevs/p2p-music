@@ -35,14 +35,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.playback.StreamController
 
-/** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next. */
+/** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
 @Composable
 fun PlayerScreen(
     controller: StreamController,
     catalog: CatalogController,
+    cast: CastController,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -60,9 +62,10 @@ fun PlayerScreen(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                // Centred on the screen: as wide again as the button on the left.
-                modifier = Modifier.weight(1f).padding(end = 48.dp),
+                modifier = Modifier.weight(1f),
             )
+            // Where it plays: this device or a TV.
+            CastButton(cast)
         }
         // Landscape head units are short: the cover goes beside the controls instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {

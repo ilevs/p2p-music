@@ -13,6 +13,7 @@ import androidx.media3.session.MediaSession
 import io.github.ilevs.p2pmusic.LastPlayed
 import io.github.ilevs.p2pmusic.SavedAlbum
 import io.github.ilevs.p2pmusic.SettingsStore
+import io.github.ilevs.p2pmusic.cast.FILE_NAME_EXTRA
 import io.github.ilevs.p2pmusic.catalog.albumFiles
 import io.github.ilevs.p2pmusic.catalog.coverUrl
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
@@ -229,6 +230,7 @@ class StreamController(
                         .setExtras(current.albumId?.let { id -> bundleOf(ALBUM_ID to id) })
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
+                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name))
                         .build(),
                 ).build()
         }

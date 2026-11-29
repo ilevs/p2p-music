@@ -55,4 +55,12 @@
   <string name="seeding">Раздавать скачанное</string>
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
   <string name="save">Сохранить</string>
+  <string name="cast">Транслировать на ТВ</string>
+  <string name="cast_title">Где играть</string>
+  <string name="cast_none">Телевизоры не найдены. Телефон и ТВ должны быть в одной сети Wi-Fi</string>
+  <string name="cast_phone">Этот телефон</string>
+  <string name="cast_playing">Играет здесь</string>
+  <string name="cast_mirror">Повтор экрана</string>
+  <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
+  <string name="cast_close">Закрыть</string>
 </resources>

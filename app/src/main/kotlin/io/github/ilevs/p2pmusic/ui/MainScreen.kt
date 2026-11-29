@@ -103,14 +103,33 @@ fun MainScreen(
         // Each screen keeps its state while away: back from an album, the search shows the same query and tab.
         val saved = rememberSaveableStateHolder()
         saved.SaveableStateProvider(top?.name ?: tab.name) {
-            val back = { screens = screens.dropLast(1) }
-            when (top) {
-                Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = back, modifier = content)
-                Screen.Player -> PlayerScreen(graph.stream, graph.catalog, onClose = back, modifier = content)
-                Screen.Debug -> DebugScreen(graph.stream, onOpen = { open(Screen.Album) }, modifier = content)
-                null -> TabContent(tab, graph, onScreen = open, modifier = content)
-            }
+            ScreenContent(
+                top,
+                tab,
+                graph,
+                onScreen = open,
+                onBack = { screens = screens.dropLast(1) },
+                modifier = content,
+            )
         }
+    }
+}
+
+/** The [top] screen over the tabs, or the [tab] itself when nothing is open over it. */
+@Composable
+private fun ScreenContent(
+    top: Screen?,
+    tab: Tab,
+    graph: AppGraph,
+    onScreen: (Screen) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (top) {
+        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onClose = onBack, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
 }
 
