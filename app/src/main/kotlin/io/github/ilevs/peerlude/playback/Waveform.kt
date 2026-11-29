@@ -95,9 +95,13 @@ class Waveforms(
             val done = soulseek.target(remote)
             // The .part file is renamed when complete.
             val part = File(done.path + ".part")
-            DownloadingFile(remote.size, stop, done.name, { if (done.exists()) done else part }) {
-                done.length() == remote.size || part.length() > it
-            }
+            DownloadingFile(
+                remote.size,
+                stop,
+                done.name,
+                file = { if (done.exists()) done else part },
+                has = { done.length() == remote.size || part.length() > it },
+            )
         } ?: parseTorrentUri(mediaId)?.let { torrentSource(it, stop) }
 
     private fun torrentSource(
