@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.catalog.audioFolders
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.awaitBytes
 import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -33,6 +34,10 @@ private const val ENOUGH_FOLDERS = 10
 private const val MAX_FOLDERS = 30
 private const val ALBUM_TRACKS = 3
 private const val RACE_MS = 60_000L
+
+// What the winner of a folder race must send before its album replaces the one playing: a second or more of sound.
+private const val OPENING_BYTES = 1L shl 20
+private const val OPENING_MS = 30_000L
 
 // The releases a user is likely to tap: the top of the list, by seeds.
 private const val RELEASES_PREFETCHED = 6
@@ -97,13 +102,15 @@ class SearchController(
         if (result.id !in folders) return torrentAlbum(source.open(result, engine), null)
         // One user often keeps us queued for minutes; the same release under the same folder name sits with others.
         val twins = folders.values.filter { folderResult(it).title.equals(result.title, ignoreCase = true) }
-        // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
-        val files =
-            soulseek.raceFolders(twins, RACE_MS)
-                ?: throw IOException(text(R.string.soulseek_folder_stalled, twins.size, result.title))
-        // In order: the user sends them one after another, so each next track is on disk before it is needed.
-        files.drop(1).forEach { runCatching { soulseek.download(it) } }
-        return OpenedAlbum(null, result.title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+        val opened = runCatching { openFolder(soulseek, twins, result.title) }
+        // Users who sent nothing go below the rest, so the next tap tries someone else.
+        if (opened.isFailure) {
+            mutableState.update { state ->
+                val sorted = state.results.sortedBy { folders[it.id]?.get(0)?.user in soulseek.failedUsers }
+                state.copy(results = sorted)
+            }
+        }
+        return opened.getOrThrow()
     }
 
     // Folders that match [query] as results, and what Soulseek answered, for the message.
@@ -116,6 +123,7 @@ class SearchController(
                 // Albums before stray tracks; stable, so a free slot and speed still lead within each.
                 audioFolders(soulseek.search(query) { audioFolders(it).size >= ENOUGH_FOLDERS })
                     .sortedByDescending { it.size >= ALBUM_TRACKS }
+                    .sortedBy { it[0].user in soulseek.failedUsers }
                     .take(MAX_FOLDERS)
             }
         val list = found.getOrDefault(emptyList())
@@ -147,13 +155,35 @@ class SearchController(
     }
 }
 
+/** The first of [twins] (one folder [title] at several users) to send, its tracks downloading in order. Blocking. */
+internal fun openFolder(
+    soulseek: SoulseekEngine,
+    twins: List<List<SoulseekFile>>,
+    title: String,
+): OpenedAlbum {
+    // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
+    val files =
+        soulseek.raceFolders(twins, RACE_MS)
+            ?: throw IOException(text(R.string.soulseek_folder_stalled, twins.size, title))
+    // The race proves only that some bytes came: the track before plays on until this one has its opening.
+    val first = files[0]
+    runCatching { soulseek.awaitBytes(first, minOf(first.size, OPENING_BYTES) - 1, OPENING_MS) }
+        .onFailure {
+            soulseek.failedUsers += first.user
+            soulseek.cancel(first)
+        }.getOrThrow()
+    // In order: the user sends them one after another, so each next track is on disk before it is needed.
+    files.drop(1).forEach { runCatching { soulseek.download(it) } }
+    return OpenedAlbum(null, title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+}
+
 internal fun folderId(folder: List<SoulseekFile>): String = "$SOULSEEK:${folder[0].user}:${folder[0].folder}"
 
 internal fun folderResult(folder: List<SoulseekFile>): SearchResult =
     SearchResult(
         id = folderId(folder),
         title = folder[0].folder.substringAfterLast('\\').substringAfterLast('/'),
-        category = text(R.string.soulseek_folder_details, folder[0].user, folder.size),
+        category = text(R.string.soulseek_folder_category, folder[0].user, folder.size),
         sizeBytes = folder.sumOf(SoulseekFile::size),
         seeds = folder[0].freeSlots,
         leeches = 0,

@@ -5,6 +5,7 @@ import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.engine.SoulseekEngine
+import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
@@ -17,7 +18,9 @@ import io.github.ilevs.peerlude.playback.torrentAlbum
 import io.github.ilevs.peerlude.search.SOULSEEK
 import io.github.ilevs.peerlude.search.SearchResult
 import io.github.ilevs.peerlude.search.TorrentSource
+import io.github.ilevs.peerlude.search.folderResult
 import io.github.ilevs.peerlude.search.open
+import io.github.ilevs.peerlude.search.openFolder
 import io.github.ilevs.peerlude.search.prefetch
 import io.github.ilevs.peerlude.text
 import io.github.ilevs.peerlude.toJson
@@ -50,6 +53,9 @@ import java.util.logging.Logger
 private const val RACE_SIZE = 5
 private const val RACE_ROUNDS = 2
 
+// Soulseek folders listed among an album's sources, besides the automatic choice.
+private const val FOLDERS_LISTED = 8
+
 // The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
 private const val RACE_MS = 60_000L
 private const val MAX_RELEASES_TRIED = 6
@@ -73,6 +79,10 @@ data class CatalogState(
     val sources: List<SearchResult> = emptyList(),
     /** The source the album plays from, when it was picked in this run of the app. */
     val picked: SearchResult? = null,
+    /** The files of each Soulseek folder among [sources], by its result id. */
+    val folders: Map<String, List<SoulseekFile>> = emptyMap(),
+    /** The album whose Soulseek folders were searched for, or are being searched for. */
+    val foldersOf: String? = null,
 )
 
 /** The Soulseek choice among an album's [CatalogState.sources]. */
@@ -149,7 +159,7 @@ class CatalogController(
      * Soulseek only when the trackers have no release that holds the album, or fail.
      */
     fun open(album: Album) {
-        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null) }
+        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null) }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
@@ -182,7 +192,10 @@ class CatalogController(
             mutableState.update { it.copy(picked = pick) }
         }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
-            if (pick.source == SOULSEEK) {
+            val folder = state.value.folders[pick.id]
+            if (folder != null) {
+                soulseekAlbums.getOrPut(pick.id) { openFolder(stream.soulseek, listOf(folder), pick.title) }
+            } else if (pick.source == SOULSEEK) {
                 soulseekAlbums.getOrPut(album.id) {
                     soulseekAlbum(stream.soulseek, settings.load(), album, text(R.string.source_picked, SOULSEEK))
                 }
@@ -192,13 +205,28 @@ class CatalogController(
         }
     }
 
-    /** Searches the trackers for where the album [albumId] can play from, unless that is known already. */
+    /**
+     * Searches the trackers for where the album [albumId] can play from, unless that is known already, then
+     * Soulseek for the users' folders with it, which come after the automatic Soulseek choice.
+     */
     fun findSources(albumId: String) {
-        if (state.value.sourcesOf == albumId) return
+        // Opening the album already listed its releases; its Soulseek folders are searched for at the first look.
+        if (state.value.sourcesOf == albumId && state.value.foldersOf == albumId) return
         val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        mutableState.update { it.copy(foldersOf = album.id) }
         scope.launch {
-            val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
-            mutableState.showSources(album, found.getOrDefault(emptyList()))
+            if (state.value.sourcesOf != album.id) {
+                val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
+                mutableState.showSources(album, found.getOrDefault(emptyList()))
+            }
+            val shared = withContext(io) { runCatching { findFolders(stream.soulseek, settings.load(), album) } }
+            val folders = shared.getOrDefault(emptyList())
+            mutableState.update { state ->
+                if (state.sourcesOf != album.id) return@update state
+                val listed = folders.map(::folderResult)
+                val byId = listed.map(SearchResult::id).zip(folders)
+                state.copy(sources = state.sources + listed, folders = state.folders + byId)
+            }
         }
     }
 
@@ -343,7 +371,7 @@ internal fun soulseekAlbum(
         soulseekFolders(
             album,
             soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) },
-        )
+        ).sortedBy { it[0].user in soulseek.failedUsers }
     if (folders.isEmpty()) throw IOException(text(R.string.album_not_on_soulseek, why, album.title))
     val tracks =
         folders
@@ -353,6 +381,18 @@ internal fun soulseekAlbum(
             ?: throw IOException(text(R.string.album_soulseek_busy, why, album.title))
     tracks.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+}
+
+// The users' Soulseek folders with [album], the best first, as [soulseekFolders] ranks them. Blocking. Not private:
+// called from a lambda, and lint forbids synthetic accessors.
+internal fun findFolders(
+    soulseek: SoulseekEngine,
+    user: UserSettings,
+    album: Album,
+): List<List<SoulseekFile>> {
+    connectSoulseek(soulseek, user, SOULSEEK)
+    val files = soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, FOLDERS_LISTED) }
+    return soulseekFolders(album, files).sortedBy { it[0].user in soulseek.failedUsers }.take(FOLDERS_LISTED)
 }
 
 internal fun connectSoulseek(

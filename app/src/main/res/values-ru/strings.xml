@@ -16,6 +16,7 @@
   <string name="player_album">Альбом «%1$s»</string>
   <string name="back">Назад</string>
   <string name="track">Трек %1$d. %2$s</string>
+  <string name="playing_now">Играет</string>
   <string name="buffering">Загружаю трек… Пиры: %1$d · %2$s</string>
   <string name="stats">Старт: %1$s · Перемотка: %2$s · Пиры: %3$d · Скорость: %4$s · Трекеры: %5$d из %6$d · DHT: %7$d</string>
   <string name="seconds">%1$.1f с</string>
@@ -27,7 +28,10 @@
   <string name="source">Источник: %1$s</string>
   <string name="sources_searching">Ищу раздачи…</string>
   <string name="source_current">Сейчас · %1$s</string>
-  <string name="soulseek_details">Папки пользователей, звук через 40–120 с</string>
+  <string name="soulseek_details">Авто: играет тот, кто первым начнёт отдавать; звук через 40–120 с</string>
+  <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f МБ · %4$.1f МБ/с · %5$s</string>
+  <string name="soulseek_slot_free">слот свободен</string>
+  <string name="soulseek_queue">очередь: %1$d</string>
   <string name="search_field">Строка поиска</string>
   <string name="search_hint">Что послушать?</string>
   <string name="search">Найти</string>
@@ -81,9 +85,6 @@
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
   <string name="cast_close">Закрыть</string>
   <string name="share">Поделиться</string>
-  <string name="more">Ещё</string>
-  <string name="to_album">К альбому</string>
-  <string name="copy_link">Скопировать magnet-ссылку</string>
   <string name="dislike">Не нравится: убрать из очереди</string>
   <string name="repeat_off">Повтор выключен</string>
   <string name="repeat_all">Повтор очереди</string>
@@ -116,7 +117,6 @@
   <string name="release_stopped">раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу</string>
   <string name="soulseek_no_login">впишите логин в Настройках, раздел Soulseek</string>
   <string name="soulseek_folders">папок: %1$d, ниже</string>
-  <string name="soulseek_folder_details">Soulseek · %1$s · треков: %2$d</string>
   <string name="soulseek_folder_stalled">Soulseek: никто из %1$d с папкой «%2$s» не начал отдавать, выберите другую</string>
   <string name="soulseek_download_refused">Soulseek не принял загрузку %1$s</string>
   <string name="soulseek_download_broke">Soulseek: загрузка %1$s прервалась</string>
@@ -129,5 +129,5 @@
   <string name="source_no_start">«%1$s» не отдаёт начало трека, играет прежний источник</string>
   <string name="link_to_soulseek">Ссылка ведёт в Soulseek</string>
   <string name="link_soulseek_gone">%1$s сейчас не в сети Soulseek или больше не делится «%2$s»</string>
-  <string name="playing_now">Играет</string>
+  <string name="soulseek_folder_category">Soulseek · %1$s · треков: %2$d</string>
 </resources>
