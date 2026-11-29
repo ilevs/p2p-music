@@ -569,6 +569,29 @@ echo "METRIC karaoke_mdx_test_rtf=$(adb logcat -d -s peerlude | grep -oE 'test c
   grep -oE '[0-9.]+$' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 await_desc "Пауза" 5 || fail "Karaoke stopped the playback"
 adb exec-out screencap -p > screen-karaoke.png
+# The karaoke for a TV: live video (lyrics + the mix) the phone encodes, as a DLNA TV and Chromecast would fetch it.
+video_url=$(adb logcat -d -s peerlude | grep -oE 'karaoke video: http://127.0.0.1:[0-9]+/karaoke-[^ ]+\.ts' | tail -1 |
+  sed 's/^karaoke video: //')
+[ -n "$video_url" ] || fail "No karaoke video address in the log"
+video_port=$(echo "$video_url" | sed -E 's|http://127.0.0.1:([0-9]+)/.*|\1|')
+adb forward tcp:18080 "tcp:$video_port"
+local_url=$(echo "$video_url" | sed "s|127.0.0.1:$video_port|127.0.0.1:18080|")
+command -v ffprobe > /dev/null || sudo apt-get install -y -qq ffmpeg > /dev/null
+curl -s --max-time 30 -o karaoke.ts -w '%{time_starttransfer}\n' "$local_url" > video-ttfb.txt || true
+echo "METRIC karaoke_video_first_byte_s=$(cat video-ttfb.txt)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+curl -s --max-time 5 "${local_url%.ts}.m3u8" | tee karaoke.m3u8 | head -8
+grep -q '#EXTINF' karaoke.m3u8 || fail "The karaoke HLS playlist lists no segments"
+ffprobe -v error -show_entries stream=codec_name,width,height,nb_read_frames -count_frames karaoke.ts | tee video-probe.txt
+grep -q 'codec_name=h264' video-probe.txt && grep -q 'codec_name=aac' video-probe.txt ||
+  fail "The karaoke video has no H.264 and AAC streams"
+frames=$(grep -A3 'codec_name=h264' video-probe.txt | grep -oE 'nb_read_frames=[0-9]+' | grep -oE '[0-9]+')
+seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 karaoke.ts)
+echo "METRIC karaoke_video_fps=$(awk -v f="$frames" -v s="$seconds" 'BEGIN { if (s > 0) printf "%.1f", f / s }')" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+ffmpeg -v error -ss 10 -i karaoke.ts -frames:v 1 screen-karaoke-video.png -y || true
+adb logcat -d -s peerlude | grep "karaoke video" | tail -4
+echo "METRIC karaoke_video_cpu_pct=$(adb logcat -d -s peerlude | grep -oE 'encoder thread cpu [0-9]+' | tail -1 |
+  grep -oE '[0-9]+$' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 python3 "$here/tap.py" "=Оригинал" || fail "No button to turn karaoke off"
 await_desc "Пауза" 10 || fail "Turning karaoke off stopped the playback"
 # The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.

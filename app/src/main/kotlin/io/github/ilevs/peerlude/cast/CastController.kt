@@ -19,6 +19,7 @@ import java.util.logging.Logger
 import kotlin.math.abs
 
 private const val SYNC_INTERVAL_MS = 2_000L
+private const val SCENE_INTERVAL_MS = 200L
 private const val MAX_DRIFT_MS = 3_000L
 
 // A TV reports the previous track's position for a moment after a new one is loaded.
@@ -45,13 +46,18 @@ private val MIME_TYPES =
  * Plays the queue on a TV. The phone's player keeps running muted: it still downloads the torrent, moves through
  * the queue and drives the notification, the car and the UI. Each of its tracks, pauses and seeks goes to the TV,
  * and the TV's position pulls the phone's back when they drift apart.
+ *
+ * With karaoke on the TV plays [karaoke]'s video instead, live: the phone renders the lyrics and the karaoke mix, so
+ * the TV follows the phone and gets no seeks or pauses.
  */
 class CastController(
     private val player: Player,
     private val server: MediaServer,
     private val discovery: Discovery,
     private val scope: CoroutineScope,
+    private val karaoke: KaraokeCast,
 ) {
+    private val video = karaoke.video
     private val mutableDevices = MutableStateFlow<List<Renderer>>(emptyList())
     val devices: StateFlow<List<Renderer>> = mutableDevices.asStateFlow()
     private val mutableSearching = MutableStateFlow(false)
@@ -68,6 +74,7 @@ class CastController(
     private var loadedFrom = 0L
     private var isSounding = false
     private var isSyncing = false
+    private var isLive = false
 
     init {
         player.addListener(
@@ -80,7 +87,9 @@ class CastController(
                 override fun onPlayWhenReadyChanged(
                     playWhenReady: Boolean,
                     reason: Int,
-                ) = command { if (playWhenReady) play() else pause() }
+                ) {
+                    if (!isLive) command { if (playWhenReady) play() else pause() }
+                }
 
                 override fun onPositionDiscontinuity(
                     oldPosition: Player.PositionInfo,
@@ -88,12 +97,22 @@ class CastController(
                     reason: Int,
                 ) {
                     val isSeekInTrack = oldPosition.mediaItemIndex == newPosition.mediaItemIndex
-                    if (reason == Player.DISCONTINUITY_REASON_SEEK && isSeekInTrack && !isSyncing) {
+                    val isOurs = !isSyncing && !isLive
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK && isSeekInTrack && isOurs) {
                         command { seek(newPosition.positionMs) }
                     }
                 }
             },
         )
+        scope.launch {
+            karaoke.isOn.collect { on ->
+                // The address the emulator check fetches the karaoke video from.
+                if (on) log.info("karaoke video: ${server.url(video.tsPath, "127.0.0.1")}")
+                isLive = false
+                load()
+            }
+        }
+        scope.launch { showScenes() }
     }
 
     fun search() {
@@ -109,6 +128,7 @@ class CastController(
         disconnect()
         mutableActive.value = renderer
         player.volume = 0f
+        isLive = false
         load()
         syncJob = scope.launch { sync(renderer) }
     }
@@ -116,6 +136,7 @@ class CastController(
     fun disconnect() {
         val renderer = mutableActive.value ?: return
         mutableActive.value = null
+        isLive = false
         syncJob?.cancel()
         player.volume = 1f
         scope.launch { withContext(remote) { renderer.close() } }
@@ -123,7 +144,17 @@ class CastController(
 
     internal fun load() {
         val renderer = mutableActive.value ?: return
-        val item = player.currentMediaItem ?: return
+        when {
+            // The live karaoke video goes on across tracks.
+            isLive -> Unit
+
+            karaoke.isOn.value -> loadVideo(renderer)
+
+            else -> player.currentMediaItem?.let(::loadTrack)
+        }
+    }
+
+    private fun loadTrack(item: MediaItem) {
         val metadata = item.mediaMetadata
         val extension =
             metadata.extras
@@ -150,6 +181,46 @@ class CastController(
         }
     }
 
+    // DLNA TVs take the transport stream itself; Chromecast and Roku play it as HLS.
+    private fun loadVideo(renderer: Renderer) {
+        isLive = true
+        loadedAt = SystemClock.elapsedRealtime()
+        loadedFrom = 0
+        isSounding = false
+        val isDlna = renderer.kind == "DLNA"
+        command {
+            val url = server.url(if (isDlna) video.tsPath else video.hlsPath, localAddressFacing(host))
+            val mime = if (isDlna) "video/mp2t" else "application/x-mpegURL"
+            load(CastMedia(url, mime, if (isDlna) "ts" else "m3u8", "Karaoke", null, null, isLive = true), 0)
+        }
+    }
+
+    // While the TV shows the karaoke, keeps the video's track, lyrics and position up to date.
+    private suspend fun showScenes() {
+        var shown: String? = null
+        while (currentCoroutineContext().isActive) {
+            delay(SCENE_INTERVAL_MS)
+            val item = player.currentMediaItem
+            if (!isLive || item == null) continue
+            val title =
+                item.mediaMetadata.title
+                    ?.toString()
+                    .orEmpty()
+            if (item.mediaId != shown) {
+                shown = item.mediaId
+                video.scene = Scene(title = title)
+                val (artist, lines) = karaoke.lyrics(item)
+                if (player.currentMediaItem?.mediaId == shown) video.scene = Scene(title, artist, lines)
+            }
+            video.scene =
+                video.scene.copy(
+                    positionMs = player.currentPosition,
+                    atMs = SystemClock.elapsedRealtime(),
+                    isPlaying = player.isPlaying,
+                )
+        }
+    }
+
     private suspend fun sync(renderer: Renderer) {
         while (currentCoroutineContext().isActive) {
             delay(SYNC_INTERVAL_MS)
@@ -162,7 +233,8 @@ class CastController(
             // shortcut: a pause from the TV's own remote is not mirrored, the phone just keeps snapping back;
             // read the TV's play state too if that bothers anyone.
             val isDrifting = abs(player.currentPosition - position) > MAX_DRIFT_MS
-            if (sinceLoad > SETTLE_MS && player.playWhenReady && isDrifting) {
+            val mayPull = sinceLoad > SETTLE_MS && !isLive
+            if (mayPull && player.playWhenReady && isDrifting) {
                 isSyncing = true
                 player.seekTo(position)
                 isSyncing = false

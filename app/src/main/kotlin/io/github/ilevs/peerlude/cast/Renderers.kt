@@ -26,6 +26,8 @@ data class CastMedia(
     val title: String,
     val album: String?,
     val coverUrl: String?,
+    /** Live video (the karaoke): no length, no seeking. */
+    val isLive: Boolean = false,
 )
 
 /**
@@ -143,13 +145,19 @@ class RokuRenderer(
             "$base/input/$ROKU_MEDIA_PLAYER"
                 .toHttpUrl()
                 .newBuilder()
-                .addQueryParameter("t", "a")
+                .addQueryParameter("t", if (media.isLive) "v" else "a")
                 .addQueryParameter("u", media.url)
-                .addQueryParameter("songname", media.title)
-                .addQueryParameter("artistname", media.album.orEmpty())
-                .addQueryParameter("songformat", media.extension)
-                .addQueryParameter("albumarturl", media.coverUrl.orEmpty())
-                .build()
+                .apply {
+                    if (media.isLive) {
+                        addQueryParameter("videoname", media.title)
+                        addQueryParameter("videoformat", "hls")
+                    } else {
+                        addQueryParameter("songname", media.title)
+                        addQueryParameter("artistname", media.album.orEmpty())
+                        addQueryParameter("songformat", media.extension)
+                        addQueryParameter("albumarturl", media.coverUrl.orEmpty())
+                    }
+                }.build()
         post(url.toString())
     }
 
@@ -202,7 +210,10 @@ class RokuRenderer(
 internal fun didl(media: CastMedia): String =
     "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"" +
         " xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
-        "<dc:title>${xml(media.title)}</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class>" +
+        "<dc:title>${xml(
+            media.title,
+        )}</dc:title><upnp:class>${if (media.isLive) "object.item.videoItem" else "object.item.audioItem.musicTrack"}" +
+        "</upnp:class>" +
         media.album?.let { "<upnp:album>${xml(it)}</upnp:album>" }.orEmpty() +
         media.coverUrl?.let { "<upnp:albumArtURI>${xml(it)}</upnp:albumArtURI>" }.orEmpty() +
         "<res protocolInfo=\"http-get:*:${media.mime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0\">${xml(media.url)}</res>" +

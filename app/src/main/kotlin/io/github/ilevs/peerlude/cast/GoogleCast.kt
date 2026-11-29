@@ -98,7 +98,7 @@ class GoogleCastRenderer(
             JSONObject()
                 .put("contentId", media.url)
                 .put("contentType", media.mime)
-                .put("streamType", "BUFFERED")
+                .put("streamType", if (media.isLive) "LIVE" else "BUFFERED")
                 .put("metadata", metadata)
         send(
             transport,

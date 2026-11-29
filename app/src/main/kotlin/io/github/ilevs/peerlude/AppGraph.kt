@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -13,6 +14,8 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.cast.Discovery
+import io.github.ilevs.peerlude.cast.KaraokeCast
+import io.github.ilevs.peerlude.cast.KaraokeVideo
 import io.github.ilevs.peerlude.cast.MediaServer
 import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
@@ -21,10 +24,12 @@ import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
 import io.github.ilevs.peerlude.catalog.LrcLib
+import io.github.ilevs.peerlude.catalog.LyricLine
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.Tracklists
 import io.github.ilevs.peerlude.catalog.VibeController
+import io.github.ilevs.peerlude.catalog.trackTitle
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -41,8 +46,10 @@ import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.library.pinnedKeys
 import io.github.ilevs.peerlude.library.unlessOpening
+import io.github.ilevs.peerlude.playback.ALBUM_ID
 import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.Karaoke
+import io.github.ilevs.peerlude.playback.KaraokeState
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
@@ -57,9 +64,13 @@ import io.github.ilevs.peerlude.search.Rutor
 import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.TorrentsCsv
 import io.github.ilevs.peerlude.search.trackerHttpClient
+import io.github.ilevs.peerlude.ui.album
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -99,6 +110,9 @@ class AppGraph(
 
     val scope = MainScope()
 
+    // The karaoke for a TV: video the phone renders from the lyrics and the mix it plays.
+    private val karaokeVideo = KaraokeVideo()
+
     // A seek flushes the player's audio, so the karaoke switch applies at once. 1 ms on: a seek to the very
     // position the player holds (paused, or waiting for audio) does nothing, so nothing would flush.
     val karaoke =
@@ -111,7 +125,7 @@ class AppGraph(
 
     val player: ExoPlayer =
         playerBuilder(context)
-            .setRenderersFactory(MeteredRenderers(context, meter, karaoke.processor))
+            .setRenderersFactory(MeteredRenderers(context, meter, karaoke.processor, karaokeVideo))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
@@ -160,9 +174,16 @@ class AppGraph(
     val cast =
         CastController(
             player,
-            MediaServer { uri, position -> openMedia(mediaSources, uri, position) },
+            MediaServer(karaokeVideo::serve) { uri, position -> openMedia(mediaSources, uri, position) },
             Discovery(context.getSystemService(NsdManager::class.java), OkHttpClient(), io),
             scope,
+            KaraokeCast(
+                karaokeVideo,
+                karaoke.state
+                    .map { it != KaraokeState.Off && it !is KaraokeState.Failed }
+                    .stateIn(scope, SharingStarted.Eagerly, false),
+                ::karaokeLyrics,
+            ),
         )
 
     val search = SearchController(sources, soulseek, engine, settings, scope, io)
@@ -215,6 +236,24 @@ class AppGraph(
                 .build(),
             handleAudioFocus,
         )
+
+    // The artist of [item]'s catalog album and the track's synced lyrics, for the karaoke on a TV.
+    private suspend fun karaokeLyrics(item: MediaItem): Pair<String, List<LyricLine>?> {
+        val artist =
+            catalog.state.value
+                .album(item.mediaMetadata.extras?.getString(ALBUM_ID))
+                ?.artist
+                .orEmpty()
+        val title =
+            trackTitle(
+                item.mediaMetadata.title
+                    ?.toString()
+                    .orEmpty(),
+                artist,
+            )
+        val found = withContext(io) { runCatching { lyrics.find(artist, title, player.duration) }.getOrNull() }
+        return artist to found?.takeIf { it.synced }?.lines
+    }
 
     /** Bytes of downloaded audio on the device, torrents and Soulseek. */
     suspend fun cacheBytes(): Long =
