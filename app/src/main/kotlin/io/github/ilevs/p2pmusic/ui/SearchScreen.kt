@@ -62,7 +62,6 @@ import io.github.ilevs.p2pmusic.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
-private const val TOP_ARTISTS = 3
 
 /** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
  * trackers' releases. */
@@ -160,7 +159,7 @@ private fun KindChips(
     }
 }
 
-/** Each artist of [albums] once, by their likeliest album; on top only those the [query] names, a few. */
+/** Each artist of [albums] once, by their likeliest album; on top the one the [query] names. */
 private fun artists(
     kind: Kind,
     albums: List<Album>,
@@ -168,9 +167,22 @@ private fun artists(
 ): List<Album> {
     val artists = albums.distinctBy { it.artist }
     return when (kind) {
-        Kind.Artists -> artists
-        Kind.Top -> artists.filter { normalize(it.artist) in normalize(query) }.take(TOP_ARTISTS)
-        else -> emptyList()
+        Kind.Artists -> {
+            artists
+        }
+
+        // The artist the query is (or begins), not one it merely holds: "Pink Floyd The Dark Side of the Moon" asks
+        // for the album, and an artist named like the album would push the album down (CI, API 27).
+        Kind.Top -> {
+            artists
+                .filter { normalize(query) in normalize(it.artist) }
+                .sortedByDescending { artist -> albums.count { it.artist == artist.artist } }
+                .take(1)
+        }
+
+        else -> {
+            emptyList()
+        }
     }
 }
 
