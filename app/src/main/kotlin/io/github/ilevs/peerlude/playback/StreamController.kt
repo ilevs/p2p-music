@@ -20,11 +20,13 @@ import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.isAudioFile
+import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
 import io.github.ilevs.peerlude.engine.prefetchStart
 import io.github.ilevs.peerlude.engine.restart
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.engine.trackerCounts
+import io.github.ilevs.peerlude.library.use
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -111,6 +113,10 @@ class StreamController(
     val player: Player,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** The loudness of what [player] plays; the app's player feeds it, see [MeteredRenderers]. */
+    val meter: LoudnessMeter = LoudnessMeter(),
+    /** Called on the main thread with the infohash of each album shown. */
+    private val onShown: (String) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(StreamState())
     val state: StateFlow<StreamState> = mutableState.asStateFlow()
@@ -127,6 +133,9 @@ class StreamController(
     private var retriedTrack: String? = null
     private var restarts = 0
 
+    // The file a shared link points at, played as soon as its album opens.
+    private var linkedFile: ((AudioFile) -> Boolean)? = null
+
     // Torrent tracks that played in this run: their opening bytes are on disk, so switching back needs no wait.
     private val sounded = ConcurrentHashMap.newKeySet<TorrentRef>()
 
@@ -142,9 +151,13 @@ class StreamController(
         )
         // The car can lose power at any moment, so the spot to resume from is saved while playing.
         scope.launch {
+            var counted: String? = null
             while (isActive) {
                 val ref = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                 if (player.isPlaying && ref != null) {
+                    // Each track played counts once as a use of its album.
+                    if (ref.toUri() != counted) settings.use(ref.hash, System.currentTimeMillis())
+                    counted = ref.toUri()
                     settings.saveLastPlayed(LastPlayed(ref.hash, ref.fileIndex, player.currentPosition))
                     ref.toUri().takeIf { it !in settings.played }?.let { settings.played += it }
                 }
@@ -153,7 +166,19 @@ class StreamController(
         }
     }
 
-    fun open(magnet: String) {
+    /**
+     * Opens a magnet or a `slsk://` link (see [linkTarget]); one that points at a file (a shared track) plays it,
+     * one of a whole release only lists its tracks.
+     */
+    fun open(link: String) {
+        val slsk = parseSlskLink(link)
+        val (magnet, file) = splitMagnetFile(link)
+        if (slsk != null) {
+            val (owner, path) = slsk
+            linkedFile = { it.uri?.let(::parseSoulseekUri)?.path == path }
+            openAlbum(null) { soulseekFolder(soulseek, settings.load(), owner, path) }
+            return
+        }
         // Count peers while the metadata is still on its way, so a stuck magnet shows why.
         hash =
             runCatching {
@@ -163,6 +188,7 @@ class StreamController(
                     .toHex()
             }.getOrNull()
         watchStats()
+        linkedFile = file?.let { index -> { it.index == index } }
         openAlbum(null) { torrentAlbum(engine.openMagnet(magnet), null) }
     }
 
@@ -183,6 +209,7 @@ class StreamController(
         open: () -> OpenedAlbum,
     ) {
         val before = state.value
+        val linked = linkedFile.also { linkedFile = null }
         mutableState.update { StreamState(isLoading = true, albumId = albumId, opening = opening) }
         watchStats()
         val mine = ++opens
@@ -199,13 +226,20 @@ class StreamController(
                 .onSuccess { album ->
                     log.info { "shows «${album.name}»" }
                     hash = album.hash
+                    album.hash?.let {
+                        settings.use(it, System.currentTimeMillis())
+                        onShown(it)
+                    }
                     restarts = 0
                     mutableState.update {
                         it.copy(torrentName = album.name, files = album.files, isLoading = false, coverUrl = coverUrl)
                     }
                     watchStats()
+                    val shared = linked?.let { album.files.firstOrNull(it) }
                     if (playAt != null) {
                         (album.files.getOrNull(playAt) ?: album.files.firstOrNull())?.let(::play)
+                    } else if (shared != null) {
+                        play(shared)
                     } else {
                         launch(io) { prefetchTrack(engine, album, 0) { mine != opens } }
                     }

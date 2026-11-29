@@ -24,9 +24,17 @@ import io.github.ilevs.peerlude.catalog.Tracklists
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.cachedHashes
+import io.github.ilevs.peerlude.engine.downloadedBytes
 import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
+import io.github.ilevs.peerlude.library.CachedAlbum
+import io.github.ilevs.peerlude.library.at
+import io.github.ilevs.peerlude.library.cacheLimitBytes
+import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.playback.Crossfader
+import io.github.ilevs.peerlude.playback.LoudnessMeter
+import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
@@ -70,8 +78,12 @@ class AppGraph(
     // The phone's player and the TV's HTTP server read tracks through the same sources.
     private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
 
+    // The loudness of what the main player plays, for the full player's glow.
+    private val meter = LoudnessMeter()
+
     val player: ExoPlayer =
         playerBuilder(context)
+            .setRenderersFactory(MeteredRenderers(context, meter))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
@@ -93,10 +105,15 @@ class AppGraph(
                     .forEach { it.deleteRecursively() }
             }
             engine.setSeeding(start.seeding)
+            evictCache(emptySet())
         }
     }
 
-    val stream = StreamController(engine, soulseek, settings, player, scope, io)
+    val stream =
+        StreamController(engine, soulseek, settings, player, scope, io, meter, onShown = { shown ->
+            val keep = setOfNotNull(shown, playingHash())
+            scope.launch(io) { evictCache(keep) }
+        })
 
     init {
         Crossfader(player, fader, seconds = { settings.load().crossfadeSeconds }, scope)
@@ -170,9 +187,33 @@ class AppGraph(
     suspend fun clearCache() {
         val playing = player.currentMediaItem?.mediaId
         withContext(io) {
-            engine.clear(setOfNotNull(playing?.let(::parseTorrentUri)?.hash))
+            engine.remove(engine.cachedHashes - setOfNotNull(playing?.let(::parseTorrentUri)?.hash))
             soulseek.clear(playing?.let(::parseSoulseekUri)?.let(soulseek::target))
         }
+    }
+
+    // Main thread only: the player lives there.
+    private fun playingHash(): String? =
+        player.currentMediaItem
+            ?.mediaId
+            ?.let(::parseTorrentUri)
+            ?.hash
+
+    /**
+     * Deletes the least used torrents over the cache limit; [keep] and the liked albums stay. Blocking.
+     * shortcut: Soulseek files are not counted; add them if Soulseek becomes the main source.
+     */
+    private fun evictCache(keep: Set<String>) {
+        val limit = settings.load().cacheLimitBytes() ?: return
+        val liked = settings.liked().mapTo(HashSet()) { it.id }
+        val pinned = keep + settings.library().filter { it.album.id in liked }.map { it.hash }
+        val uses = settings.uses
+        val now = System.currentTimeMillis()
+        val albums =
+            engine.cachedHashes.map { hash ->
+                CachedAlbum(hash, engine.downloadedBytes(hash), uses[hash]?.at(now) ?: 0.0, hash in pinned)
+            }
+        engine.remove(evict(albums, limit))
     }
 
     // One client per proxy setting, so a changed proxy applies to the next request.
