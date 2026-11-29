@@ -183,7 +183,8 @@ for _ in $(seq 30); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   found=$(adb shell cat /sdcard/ui.xml | grep -o 'text="Pink Floyd"' | wc -l)
-  [ "$found" -gt 0 ] && python3 "$here/tap.py" "=Pink Floyd" $((found - 1)) > /dev/null && break
+  typed=$(adb shell cat /sdcard/ui.xml | grep -o 'text="Pink Floyd"[^>]*class="android.widget.EditText"' | wc -l)
+  [ "$found" -gt "$typed" ] && python3 "$here/tap.py" "=Pink Floyd" $((found - 1)) > /dev/null && break
 done || fail "The poll's search does not find Pink Floyd"
 metric poll_search_to_artist_s "$typed"
 python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
