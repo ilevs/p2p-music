@@ -191,18 +191,8 @@ class Karaoke(
         client.newCall(Request.Builder().url(model.url).build()).execute().use { response ->
             val body = response.body?.takeIf { response.isSuccessful }
             ensure(body != null) { "модель не скачалась: HTTP ${response.code}" }
-            part.outputStream().use { out ->
-                body?.byteStream()?.use {
-                    copy(it, out, digest) { n ->
-                        overall(
-                            (
-                                n * PERCENT /
-                                    model.bytes
-                            ).toInt(),
-                        )
-                    }
-                }
-            }
+            val percent = { total: Long -> overall((total * PERCENT / model.bytes).toInt()) }
+            part.outputStream().use { out -> body?.byteStream()?.use { copy(it, out, digest, percent) } }
         }
         ensure(isOn) { "караоке выключено" }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
@@ -240,9 +230,9 @@ class Karaoke(
 
     // Called by the processor at each flush, on the playback thread.
     private fun split(sampleRate: Int): Split? {
-        val session = session
+        val separator = separator
         return when {
-            !isOn || session == null -> {
+            !isOn || separator == null -> {
                 null
             }
 
