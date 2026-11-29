@@ -19,8 +19,8 @@ import io.github.ilevs.peerlude.search.TorrentSource
 import io.github.ilevs.peerlude.search.folderResult
 import io.github.ilevs.peerlude.search.open
 import io.github.ilevs.peerlude.search.openFolder
-import io.github.ilevs.peerlude.search.raceOpening
 import io.github.ilevs.peerlude.search.prefetch
+import io.github.ilevs.peerlude.search.raceOpening
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
 import kotlinx.coroutines.CancellationException
@@ -259,7 +259,8 @@ class CatalogController(
                 }
         opened?.let { (pick) -> mutableState.update { it.copy(picked = pick) } }
         val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
-        return opened?.second ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
+        return opened?.second
+            ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
     }
 
     /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */

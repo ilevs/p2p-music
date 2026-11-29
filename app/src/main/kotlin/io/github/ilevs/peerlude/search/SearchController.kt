@@ -31,6 +31,7 @@ const val SOULSEEK = "Soulseek"
 private const val ENOUGH_FOLDERS = 10
 private const val MAX_FOLDERS = 30
 private const val ALBUM_TRACKS = 3
+
 // The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
 private const val RACE_MS = 60_000L
 
