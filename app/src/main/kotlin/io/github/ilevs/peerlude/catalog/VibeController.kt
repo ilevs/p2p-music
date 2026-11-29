@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONException
+import java.io.IOException
 import java.util.logging.Logger
 
 // Deezer allows 50 requests in 5 s: one search per artist.
@@ -27,6 +29,10 @@ private const val ARTISTS_ASKED = 8
 private const val TRIES = 5
 private const val OPEN_TIMEOUT_MS = 60_000L
 private const val NANOS_IN_MS = 1_000_000
+private const val ACTIVITY = "activity"
+private const val TASTE = "taste"
+private const val MOOD = "mood"
+private const val LANGUAGE = "language"
 
 // Shows in logcat under the tag "peerlude", next to the catalog's lines.
 private val log = Logger.getLogger("peerlude")
@@ -54,7 +60,7 @@ class VibeController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
-    private val mutableState = MutableStateFlow(VibeState(settings = load()))
+    private val mutableState = MutableStateFlow(VibeState(settings = prefs.vibeSettings()))
     val state: StateFlow<VibeState> = mutableState.asStateFlow()
 
     private val deezer = recs.deezer
@@ -146,7 +152,8 @@ class VibeController(
     private suspend fun pick(): VibeTrack? {
         pickFrom(state.value.track?.artist)?.let { return it }
         val settings = state.value.settings
-        candidates = withContext(io) { runCatching { findTracks(settings) }.getOrDefault(emptyList()) }
+        // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
+        candidates = withContext(io) { findTracks(settings) }
         log.info { "vibe: ${candidates.size} tracks for $settings" }
         return pickFrom(state.value.track?.artist)
     }
@@ -159,12 +166,23 @@ class VibeController(
             artists(settings.taste)
                 .shuffled()
                 .take(ARTISTS_ASKED)
-                .map { artist -> async { runCatching { deezer.searchTracks(settings.trackQuery(artist)) } } }
+                .map { artist -> async { tracksOf(settings.trackQuery(artist)) } }
                 .awaitAll()
-                .map { it.getOrDefault(emptyList()) }
                 .flatMap { it.withIndex() }
                 .sortedBy { it.index }
                 .map { it.value }
+        }
+
+    // One artist's search failing leaves the others' tracks.
+    private fun tracksOf(query: String): List<VibeTrack> =
+        try {
+            deezer.searchTracks(query)
+        } catch (e: IOException) {
+            log.warning("vibe «$query»: ${e.message}")
+            emptyList()
+        } catch (e: JSONException) {
+            log.warning("vibe «$query»: ${e.message}")
+            emptyList()
         }
 
     private fun artists(taste: Taste?): List<String> {
@@ -176,7 +194,7 @@ class VibeController(
                 .takeIf { recommended.isPersonal }
                 .orEmpty()
                 .map { it.name }
-        val popular by lazy { deezer.chartArtists().map { it.name } }
+        val popular by lazy { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()).map { it.name } }
         // Without the user's own artists, the country's chart.
         return when (taste) {
             Taste.Favorite -> favorite.ifEmpty { popular }
@@ -185,19 +203,12 @@ class VibeController(
             null -> (favorite + unfamiliar + popular).distinct()
         }
     }
-
-    private fun load() =
-        VibeSettings(
-            activity = prefs.getString(ACTIVITY, null)?.let { runCatching { Activity.valueOf(it) }.getOrNull() },
-            taste = prefs.getString(TASTE, null)?.let { runCatching { Taste.valueOf(it) }.getOrNull() },
-            mood = prefs.getString(MOOD, null)?.let { runCatching { Mood.valueOf(it) }.getOrNull() },
-            language = prefs.getString(LANGUAGE, null)?.let { runCatching { Language.valueOf(it) }.getOrNull() },
-        )
-
-    private companion object {
-        const val ACTIVITY = "activity"
-        const val TASTE = "taste"
-        const val MOOD = "mood"
-        const val LANGUAGE = "language"
-    }
 }
+
+private fun SharedPreferences.vibeSettings() =
+    VibeSettings(
+        activity = getString(ACTIVITY, null)?.let { runCatching { Activity.valueOf(it) }.getOrNull() },
+        taste = getString(TASTE, null)?.let { runCatching { Taste.valueOf(it) }.getOrNull() },
+        mood = getString(MOOD, null)?.let { runCatching { Mood.valueOf(it) }.getOrNull() },
+        language = getString(LANGUAGE, null)?.let { runCatching { Language.valueOf(it) }.getOrNull() },
+    )
