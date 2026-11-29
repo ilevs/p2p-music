@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
@@ -154,7 +155,7 @@ class TorrentReaderTest {
         println("METRIC played_only_cache_track_start_ms=${(System.nanoTime() - started) / NANOS_IN_MS}")
         assertArrayEquals(track, readAll(TorrentReader(engine, ref, 0)))
 
-        engine.clear(setOf(hash))
+        engine.remove(engine.cachedHashes - hash)
         assertTrue(engine.downloadsDir.walk().any { it.isFile })
         engine.close()
         engine = TorrentEngine(File(temp.root, "engine"), localSettings(), keep = { _, _ -> false })
@@ -194,6 +195,33 @@ class TorrentReaderTest {
         inTheWay.delete()
         restart(engine, handle, trackIndex())
         assertArrayEquals(track, read.get(SEED_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+    }
+
+    // «На устройстве» lists a track once it is whole: from libtorrent while the torrent is in the session, from the
+    // finished files kept after a restart, and no more once its file is deleted.
+    @Test
+    fun listsTracksWholeOnDisk() {
+        val done = ConcurrentHashMap.newKeySet<String>()
+        val dir = temp.newFolder()
+        val ref = TorrentRef(hash, trackIndex())
+        TorrentEngine(dir, localSettings()) { done += it.toUri() }.use { other ->
+            other
+                .openTorrent(torrentBytes)
+                .swig()
+                .connect_peer(TcpEndpoint(LOCALHOST, seeder.swig().listen_port()).swig())
+            readAll(TorrentReader(other, ref, 0))
+            assertTrue(other.awaitUntil(CACHE_TIMEOUT_MS) { ref.toUri() in done })
+            assertTrue(ref in other.wholeAudio(emptySet()).map { it.ref })
+        }
+        TorrentEngine(dir, localSettings()).use { restarted ->
+            val started = System.nanoTime()
+            val whole = restarted.wholeAudio(done)
+            println("METRIC cached_tracks_list_ms=${(System.nanoTime() - started) / NANOS_IN_MS}")
+            assertEquals(TRACK_NAME, whole.single { it.ref == ref }.name.substringAfterLast('/'))
+            assertFalse(ref in restarted.wholeAudio(emptySet()).map { it.ref })
+            File(restarted.downloadsDir, info.files().filePath(ref.fileIndex)).delete()
+            assertFalse(ref in restarted.wholeAudio(done).map { it.ref })
+        }
     }
 
     @Test

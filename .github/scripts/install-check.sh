@@ -156,6 +156,7 @@ echo "::group::Play a track from a local seeder"
 work="$(mktemp -d)"
 hash="$(python3 "$here/make-test-torrent.py" "$work")"
 python3 "$here/seed.py" "$work/$hash.torrent" "$work/data" > seeder.log 2>&1 &
+seeder=$!
 # adb carries the peer connection; the emulator's NAT left dead connections open on the host side.
 adb reverse tcp:6882 tcp:6882
 trap 'kill %1 2>/dev/null; tail -5 seeder.log' EXIT
@@ -168,6 +169,10 @@ sleep 30
 switch_track "Ветер" "1:30"
 switch_track "Дождь" "2:00"
 adb exec-out screencap -p > screen-third.png
+# The album with its third track highlighted as playing, in the log too.
+if command -v convert > /dev/null; then
+  echo "SCREEN third.jpg base64: $(convert screen-third.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
 # Pause and play from the bar under the album, then the full player from the bar: previous and next track,
 # and back to the album. The torrent is on disk by now, so the next track's time is the app's own.
 python3 "$here/tap.py" "Пауза" || fail "No pause button on the player bar"
@@ -178,6 +183,23 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
+# Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
+# (Messaging on the emulator). Back returns to the player.
+python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
+for _ in $(seq 20); do
+  sleep 1
+  adb shell dumpsys window | grep "mCurrentFocus" | grep -v "$package" | grep -q "Window{" && break
+done || {
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
+  fail "The share button did not open the share sheet"
+}
+adb exec-out screencap -p > screen-share.png
+adb shell logcat -d -s peerlude:I | grep -q "share: magnet:?xt=urn:btih:$hash" || fail "Share did not send the release's magnet"
+adb shell input keyevent 4
+await_desc "Свернуть плеер" 10 || {
+  adb shell input keyevent 4
+  await_desc "Свернуть плеер" 10
+} || fail "Back from the share sheet did not return to the player"
 python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
 await_length "1:30" "The previous track does not play from the player"
 python3 "$here/tap.py" "Следующий трек" || fail "No next button in the player"
@@ -186,6 +208,49 @@ await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+echo "::endgroup::"
+
+echo "::group::Open a shared link"
+# The link the share button sends, for track 2 (file 1) of the local seeder's album. The app is closed first, as
+# on the phone of whoever gets the link; the album is on disk by now, so the time is the app's own.
+adb shell am force-stop "$package"
+link="https://ilevs.github.io/p2p-music/open/#magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882&so=1"
+link_opened=$(date +%s)
+# Quoted for the device's shell; the package is named because Android 12+ hands unverified links to the browser.
+adb shell "am start -a android.intent.action.VIEW -p $package -d '$link'"
+await_length "1:30" "A shared link does not play its track"
+echo "METRIC shared_link_to_sound_s=$(($(date +%s) - link_opened))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Трек 2. ' || fail "A shared link did not show its album's tracks"
+echo "::endgroup::"
+
+echo "::group::Play a track from the tracks on the device"
+# The seeder stops, so no byte can come from a peer: the tracks downloaded whole above must show in the library
+# after a restart, filter as the user types, and play from the disk.
+kill "$seeder" 2>/dev/null
+adb shell am force-stop "$package"
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+for _ in $(seq 20); do
+  python3 "$here/tap.py" "Библиотека" > /dev/null && break
+  sleep 1
+done || fail "No library tab"
+python3 "$here/tap.py" "На устройстве" || fail "No chip for the tracks on the device"
+for _ in $(seq 10); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && break
+done || fail "The tracks on the device do not list a track downloaded whole"
+python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
+adb shell input text "02"
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+# Not track 1: the player bar names the track last played.
+adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && fail "Typing in the search did not filter the tracks"
+adb exec-out screencap -p > screen-cached.png
+cached_tapped=$(date +%s)
+python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
+await_length "1:30" "A track on the device does not play offline"
+echo "METRIC cached_track_tap_to_sound_s=$(($(date +%s) - cached_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
@@ -311,6 +376,22 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
   fail "The full player does not show the album liked from the bar"
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
+# Lyrics: the toggle under the buttons swaps the cover for the playing track's lyrics, fetched from lrclib.net as
+# the player opened.
+python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+lyrics_tapped=$(date +%s)
+for _ in $(seq 20); do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
+  sleep 1
+done
+metric lyrics_tap_to_text_s "$lyrics_tapped"
+adb logcat -d -s peerlude | grep "lyrics «" | tail -3
+echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-lyrics.png
+python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml

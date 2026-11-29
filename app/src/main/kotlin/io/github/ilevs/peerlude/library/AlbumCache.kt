@@ -1,0 +1,70 @@
+package io.github.ilevs.peerlude.library
+
+import io.github.ilevs.peerlude.SettingsStore
+import io.github.ilevs.peerlude.UserSettings
+import kotlin.math.pow
+
+// A week: an album played daily keeps a high score, one played once a month ago is worth little.
+private const val HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000.0
+private const val BYTES_PER_GB = 1_000_000_000.0
+
+// Below this an album is as good as never used, and its entry goes: about 46 days after its last use.
+private const val FORGOTTEN_SCORE = 0.01
+
+/**
+ * How much an album was used, LRFU style (Lee et al., IEEE Trans. Computers 2001): every play or open adds 1 and the
+ * sum halves every [HALF_LIFE_MS], so both a frequent and a recent album score high.
+ */
+data class Use(
+    val score: Double,
+    val atMs: Long,
+)
+
+/** The score at [nowMs]. */
+fun Use.at(nowMs: Long): Double = score * 0.5.pow((nowMs - atMs) / HALF_LIFE_MS)
+
+/** [this] with one more use at [nowMs]; null is an album never used. */
+fun Use?.bump(nowMs: Long): Use = Use((this?.at(nowMs) ?: 0.0) + 1, nowMs)
+
+/** One torrent's downloaded data on the device. [pinned]: liked, playing or on screen, never deleted. */
+data class CachedAlbum(
+    val hash: String,
+    val bytes: Long,
+    val score: Double,
+    val pinned: Boolean,
+)
+
+/** The albums to delete, lowest score first, until the rest fits in [limitBytes]. Pinned ones stay even over it. */
+fun evict(
+    albums: List<CachedAlbum>,
+    limitBytes: Long,
+): List<String> {
+    var total = albums.sumOf { it.bytes }
+    // A sequence, so each album's size is subtracted before the next one is checked.
+    return albums
+        .filterNot { it.pinned }
+        .sortedBy { it.score }
+        .asSequence()
+        .takeWhile { total > limitBytes }
+        .onEach { total -= it.bytes }
+        .map { it.hash }
+        .toList()
+}
+
+/** Counts one use of torrent [hash]. Main thread only, so two uses never overwrite each other. */
+fun SettingsStore.use(
+    hash: String,
+    nowMs: Long,
+) {
+    val all = uses
+    uses = all.filterValues { it.at(nowMs) > FORGOTTEN_SCORE } + (hash to all[hash].bump(nowMs))
+}
+
+/** The cache limit in bytes, or null for none. A comma works as the decimal point too. */
+fun UserSettings.cacheLimitBytes(): Long? =
+    cacheLimitGb
+        .trim()
+        .replace(',', '.')
+        .toDoubleOrNull()
+        ?.takeIf { it >= 0 }
+        ?.let { (it * BYTES_PER_GB).toLong() }
