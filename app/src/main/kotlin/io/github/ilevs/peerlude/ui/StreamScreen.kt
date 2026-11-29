@@ -1,6 +1,5 @@
 package io.github.ilevs.peerlude.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -34,10 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
@@ -60,8 +55,13 @@ fun StreamScreen(
     val state by controller.state.collectAsState()
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(state.albumId)
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // No side padding on the list: the playing track's band runs the full width, as in the reference ilia sent.
+    Column(modifier = modifier.fillMaxSize().padding(vertical = 16.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
             }
@@ -107,59 +107,39 @@ private fun TrackList(
             .takeIf { state.files.isEmpty() || state.files.any { it.track != null } }
             .orEmpty()
     val extra = state.files.filter { it.track == null }
+    val playingId = playingMediaId(controller.player)
+    val ids = remember(state) { controller.queueItems().map { it.mediaId } }
+    val sides = Modifier.padding(horizontal = 16.dp)
+    val playing = { file: AudioFile? ->
+        file != null && playingId != null && ids.getOrNull(state.files.indexOf(file)) == playingId
+    }
+    val focus = { file: AudioFile? ->
+        if (file != null && file == state.files.firstOrNull()) Modifier.focusRequester(firstTrack) else Modifier
+    }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName) } }
+        state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName, sides) } }
         // The release's name is on the source button above: ilia saw it twice, 2026-11-29.
-        item { StatusText(state, showName = false) }
-        val focus = { file: AudioFile? ->
-            if (file != null && file == state.files.firstOrNull()) Modifier.focusRequester(firstTrack) else Modifier
-        }
+        item { StatusText(state, sides, showName = false) }
         itemsIndexed(tracks, key = { i, _ -> "track/$i" }) { i, track ->
             val file = state.files.firstOrNull { it.track == track }
-            TrackRow(i + 1, track, file, state.isLoading, controller::play, focus(file))
+            TrackRow(
+                number = i + 1,
+                title = file?.title ?: track,
+                playing = playing(file),
+                onClick = file?.let { { controller.play(it) } },
+                modifier = focus(file),
+                searching = state.isLoading,
+            )
         }
         itemsIndexed(extra, key = { _, file -> "file/${file.index}" }) { i, file ->
-            TrackRow(tracks.size + i + 1, file.title, file, state.isLoading, controller::play, focus(file))
+            TrackRow(
+                number = tracks.size + i + 1,
+                title = file.title,
+                playing = playing(file),
+                onClick = { controller.play(file) },
+                modifier = focus(file),
+            )
         }
-    }
-}
-
-/** Track [number] of the album: its [file] plays on a tap; without one a spinner while the release is [searching],
- * then greyed out. */
-@Composable
-private fun TrackRow(
-    number: Int,
-    title: String,
-    file: AudioFile?,
-    searching: Boolean,
-    onPlay: (AudioFile) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // The number tells a screen reader, and the install check, which track of the album this is.
-    val description =
-        when {
-            file != null -> stringResource(R.string.track, number, file.title)
-            searching -> stringResource(R.string.track_searching, number, title)
-            else -> stringResource(R.string.track_missing, number, title)
-        }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = description }
-                .then(if (file != null) Modifier.clickable { onPlay(file) } else Modifier)
-                .padding(vertical = 12.dp),
-    ) {
-        Text(
-            text = file?.title ?: title,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = if (file == null && !searching) MaterialTheme.colorScheme.outline else Color.Unspecified,
-            modifier = Modifier.weight(1f),
-        )
-        if (file == null && searching) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
     }
 }
 
@@ -234,6 +214,7 @@ private fun SourcePicker(
 @Composable
 internal fun StatusText(
     state: StreamState,
+    modifier: Modifier = Modifier,
     showName: Boolean = true,
 ) {
     val text =
@@ -246,5 +227,5 @@ internal fun StatusText(
             showName -> state.torrentName.orEmpty()
             else -> ""
         }
-    if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.titleMedium)
+    if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }

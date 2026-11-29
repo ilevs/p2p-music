@@ -19,6 +19,7 @@
   <string name="track">Трек %1$d. %2$s</string>
   <string name="track_searching">Трек %1$d ищется: %2$s</string>
   <string name="track_missing">Трек %1$d не найден в раздаче: %2$s</string>
+  <string name="playing_now">Играет</string>
   <string name="buffering">Загружаю трек… Пиры: %1$d · %2$s</string>
   <string name="position">%1$s / %2$s</string>
   <string name="stats">Старт: %1$s · Перемотка: %2$s · Пиры: %3$d · Скорость: %4$s · Трекеры: %5$d из %6$d · DHT: %7$d</string>
