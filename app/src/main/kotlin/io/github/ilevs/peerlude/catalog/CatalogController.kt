@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.parseAlbums
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -21,8 +22,10 @@ import io.github.ilevs.peerlude.search.prefetch
 import io.github.ilevs.peerlude.text
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -40,6 +43,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 // The first track of this many Soulseek users is requested at once; the first to send wins.
@@ -98,17 +102,24 @@ class CatalogController(
 
     private val searches = SearchCache(source)
 
+    // Soulseek albums raced in this run, by catalog id: their files keep downloading, so going back needs no race.
+    private val soulseekAlbums = ConcurrentHashMap<String, OpenedAlbum>()
+
     /** Puts [album] in "Мои альбомы", or takes it out when it is there. */
     fun toggleLike(album: Album) {
         settings.setLiked(album, state.value.liked.none { it.id == album.id })
         mutableState.update { it.copy(liked = settings.liked()) }
     }
 
+    // The search under way: a newer one, typed on, replaces it, so a slow older answer never covers a newer one.
+    private var searching: Job? = null
+
     /**
      * Asks all catalogs at once and shows their albums together; fails only when every catalog fails. Then, while
      * the user looks at them, makes the search a tap would and fetches the metadata.
      */
     fun search(query: String) {
+        searching?.cancel()
         run {
             val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
@@ -128,7 +139,7 @@ class CatalogController(
                 }
             }
             null
-        }
+        }.let { searching = it }
     }
 
     /**
@@ -143,7 +154,9 @@ class CatalogController(
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
             val opened =
-                torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+                torrent.getOrNull() ?: soulseekAlbums.getOrPut(album.id) {
+                    soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+                }
             if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
             log.info { "album «${album.title}»: «${opened.name}»" }
             opened
@@ -170,7 +183,9 @@ class CatalogController(
         }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
             if (pick.source == SOULSEEK) {
-                soulseekAlbum(stream.soulseek, settings.load(), album, text(R.string.source_picked, SOULSEEK))
+                soulseekAlbums.getOrPut(album.id) {
+                    soulseekAlbum(stream.soulseek, settings.load(), album, text(R.string.source_picked, SOULSEEK))
+                }
             } else {
                 torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
             }
@@ -265,10 +280,12 @@ class CatalogController(
     }
 
     // The block returns a message for the user, or null.
-    private fun run(block: suspend () -> String?) {
+    private fun run(block: suspend () -> String?): Job {
         mutableState.update { it.copy(isLoading = true, message = null) }
-        scope.launch {
+        return scope.launch {
             val result = runCatching { withContext(io) { block() } }
+            // Replaced by a newer search, which shows its own answer.
+            if (result.exceptionOrNull() is CancellationException) return@launch
             val message = result.getOrElse { it.message ?: it.toString() }
             mutableState.update { it.copy(isLoading = false, message = message) }
         }
@@ -338,7 +355,7 @@ internal fun soulseekAlbum(
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
 
-private fun connectSoulseek(
+internal fun connectSoulseek(
     soulseek: SoulseekEngine,
     user: UserSettings,
     why: String,

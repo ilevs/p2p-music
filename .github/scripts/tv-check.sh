@@ -53,7 +53,7 @@ metric tv_launch_to_ui_s "$launched"
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Artist, album" DOWN 6 || dpad "Artist, album" RIGHT 4 || fail "The search field cannot be reached by remote"
+dpad "Search field" DOWN 6 || dpad "Search field" RIGHT 4 || fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"

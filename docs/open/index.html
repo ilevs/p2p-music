@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- The page a link shared from Peerlude opens (app/.../playback/ShareLink.kt). What was shared is the part after
+  "#": a magnet or a slsk:// link. Browsers never send that part to the server, so nothing is logged anywhere. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peerlude</title>
+<style>
+  :root { color-scheme: dark; --bg: #121212; --card: #1e1e1e; --text: #f2f2f2; --muted: #a0a0a0; --accent: #12c9b0; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 32px 16px; }
+  img { width: 72px; height: 72px; }
+  h1 { font-size: 22px; margin: 16px 0 4px; overflow-wrap: anywhere; }
+  p { color: var(--muted); margin: 0 0 16px; }
+  a.button, button { display: block; width: 100%; box-sizing: border-box; margin: 12px 0; padding: 14px; border: 0;
+    border-radius: 24px; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+  .primary { background: var(--accent); color: #000; }
+  .secondary { background: var(--card); color: var(--text); }
+  textarea { width: 100%; box-sizing: border-box; height: 96px; background: var(--card); color: var(--muted);
+    border: 0; border-radius: 12px; padding: 12px; font: 12px/1.4 monospace; resize: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="../logo.svg" alt="">
+  <h1 id="name">Peerlude</h1>
+  <p id="hint"></p>
+  <a class="button primary" id="open"></a>
+  <a class="button secondary" id="get" href="https://github.com/ilevs/p2p-music/releases/latest"></a>
+  <textarea id="link" readonly></textarea>
+  <button class="secondary" id="copy"></button>
+</main>
+<script>
+  const ru = navigator.language.toLowerCase().startsWith("ru");
+  const t = ru
+    ? { hint: "Откройте в Peerlude: альбом загрузится, и трек заиграет.", open: "Открыть в Peerlude",
+        get: "Скачать Peerlude", copy: "Скопировать ссылку", copied: "Скопировано", none: "В ссылке нет раздачи" }
+    : { hint: "Open it in Peerlude: the album loads and the track starts.", open: "Open in Peerlude",
+        get: "Get Peerlude", copy: "Copy the link", copied: "Copied", none: "This link holds no release" };
+  const target = location.hash.slice(1);
+  const scheme = target.startsWith("magnet:?") ? "magnet" : target.startsWith("slsk://") ? "slsk" : null;
+  const install = document.getElementById("get").href;
+  let name = "Peerlude";
+  if (scheme === "magnet") name = new URLSearchParams(target.slice(8)).get("dn") || name;
+  if (scheme === "slsk") name = decodeURIComponent(target.split("/").pop());
+  document.getElementById("name").textContent = name;
+  document.getElementById("hint").textContent = scheme ? t.hint : t.none;
+  document.getElementById("get").textContent = t.get;
+  document.getElementById("link").value = target;
+  const open = document.getElementById("open");
+  open.textContent = t.open;
+  // Android opens Peerlude itself, or the install page when it is missing; elsewhere any app of the scheme.
+  open.href = /Android/.test(navigator.userAgent) && scheme
+    ? "intent:" + target.slice(scheme.length + 1) + "#Intent;scheme=" + scheme
+      + ";package=io.github.ilevs.peerlude;S.browser_fallback_url=" + encodeURIComponent(install) + ";end"
+    : target;
+  if (!scheme) open.style.display = "none";
+  const copy = document.getElementById("copy");
+  copy.textContent = t.copy;
+  copy.onclick = () => navigator.clipboard.writeText(target).then(() => { copy.textContent = t.copied; });
+</script>
+</body>
+</html>

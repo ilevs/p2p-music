@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -116,11 +117,20 @@ fun MiniPlayer(
     val album = catalogState.album(playback.albumId)
     val position = positionText(playback)
     val openLabel = stringResource(R.string.open_player)
-    Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
-        Column {
-            LinearProgressIndicator(
-                progress = { playback.fraction },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = position },
+    val played = MaterialTheme.colorScheme.surfaceVariant
+    Surface(
+        tonalElevation = 3.dp,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Box {
+            // The played part fills the bar from the left, as ilia asked (2026-11-29), instead of a thin line.
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .drawBehind { drawRect(played, size = size.copy(width = size.width * playback.fraction)) }
+                        .semantics { contentDescription = position },
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +145,7 @@ fun MiniPlayer(
                             .weight(1f)
                             .semantics { contentDescription = openLabel }
                             .clickable(onClick = onOpen)
-                            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
                     Column(modifier = Modifier.padding(horizontal = 12.dp)) {

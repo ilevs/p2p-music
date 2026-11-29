@@ -59,7 +59,8 @@ class AllSources(
             } else {
                 outcomes + searchAll(fallback, query)
             }
-        val results = all.flatMap { it.getOrDefault(emptyList()) }
+        // Once each: the results list is keyed by source and id, and a repeated key closed the app (ilia, v0.1.60).
+        val results = all.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.source to it.id }
         if (results.isEmpty() && all.any { it.isFailure }) {
             val answers = (sources + fallback).zip(all).map { (source, outcome) -> answer(source, outcome) }
             throw IOException(answers.joinToString("; "))
