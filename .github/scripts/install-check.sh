@@ -3,7 +3,9 @@
 set -u
 apk="$1"
 published="${2:-}"
-package=io.github.ilevs.p2pmusic
+package=io.github.ilevs.peerlude
+# The code package kept its old name after the rename, so the activity is not under $package.
+activity="$package/io.github.ilevs.p2pmusic.MainActivity"
 
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
@@ -16,7 +18,9 @@ if [ -n "$published" ] && [ -f "$published" ]; then
     adb logcat -d | grep -iE "PackageManager|PackageInstaller|NativeLibrary|NativeHelper" | tail -40
     echo "::warning::The published APK does not install on API $(adb shell getprop ro.build.version.sdk)"
   fi
+  # The published APK may still carry the id from before the rename.
   adb uninstall "$package" > /dev/null 2>&1 || true
+  adb uninstall io.github.ilevs.p2pmusic > /dev/null 2>&1 || true
   echo "::endgroup::"
 fi
 
@@ -26,6 +30,17 @@ if ! adb install -r "$apk"; then
   echo "::error::The APK does not install"
   exit 1
 fi
+
+# The app list as the user sees it, to check the launcher icon by eye.
+read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h / 5)) 300; sleep 3
+adb exec-out screencap -p > screen-launcher.png
+# Artifacts may be out of reach for the reviewer, so the log carries a small copy.
+if command -v convert > /dev/null; then
+  echo "SCREEN launcher.jpg base64: $(convert screen-launcher.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
+adb shell input keyevent KEYCODE_HOME
 
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 15
@@ -55,9 +70,10 @@ fail() {
   adb shell ls -lR "/sdcard/Android/data/$package/files/torrent/downloads" | head -20
   adb shell dumpsys media_session | grep -E "state=|error" | head -10
   # Thread stacks show where playback is stuck; emulator images allow adb root.
-  adb root > /dev/null 2>&1; adb wait-for-device; sleep 2
-  adb shell kill -3 "$(adb shell pidof "$package")"; sleep 3
-  adb shell 'cat $(ls -t /data/anr/* | head -1)' | grep -A20 -E '^"(main|ExoPlayer|Loader|pool|DefaultDispatcher)' | head -300
+  # Each step is time-boxed: with no ANR file "cat" got no argument and read stdin, hanging the job for 38 min.
+  timeout 30 adb root > /dev/null 2>&1; timeout 30 adb wait-for-device; sleep 2
+  timeout 10 adb shell kill -3 "$(timeout 10 adb shell pidof "$package")"; sleep 3
+  timeout 30 adb shell 'f=$(ls -t /data/anr/* 2>/dev/null | head -1); [ -n "$f" ] && cat "$f"' < /dev/null | grep -A20 -E '^"(main|ExoPlayer|Loader|pool|DefaultDispatcher)' | head -300
   echo "::error::$1"
   exit 1
 }
@@ -66,7 +82,7 @@ fail() {
 play_track() {
   adb shell am force-stop "$package"
   adb logcat -c
-  adb shell am start -a android.intent.action.VIEW -d "$1" "$package/.MainActivity"
+  adb shell am start -a android.intent.action.VIEW -d "$1" "$activity"
   sleep 10
   python3 "$here/tap.py" "Плеер" || fail "No player tab"
   for _ in $(seq 10); do
@@ -121,7 +137,7 @@ echo "Torrent $name $live_hash"
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -a android.intent.action.VIEW \
-  -d "magnet:?xt=urn:btih:$live_hash\&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce" "$package/.MainActivity"
+  -d "magnet:?xt=urn:btih:$live_hash\&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce" "$activity"
 sleep 10
 python3 "$here/tap.py" "Плеер" || fail "No player tab"
 for _ in $(seq 30); do
@@ -166,7 +182,8 @@ check_no_autoplay() {
   # The playing title shows in the player above the list, so a title twice on screen is the one that plays.
   [ "$(grep -oF "text=\"$title\"" ui.xml | wc -l)" -lt 2 ] || fail "The album started playing without a track tap"
   if [ "$1" = playing ]; then
-    grep -q 'content-desc="Пауза"' ui.xml || fail "The album tap stopped the track that played"
+    # A slow swarm can stall that track ("Загружаю трек…"); stalled is still playing, stopped is not.
+    grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The album tap stopped the track that played"
   else
     grep -q 'content-desc="Пауза"' ui.xml && fail "Something plays before a track was tapped"
   fi
@@ -285,10 +302,13 @@ for attempt in 1 2; do
   if await_tracks 120; then
     play_first_track 90 && playing=yes
   fi
-  grep -q 'раздача остановлена' ui.xml && fail "The app stopped the torrent of the NNM-Club album"
+  # The app starts a stopped torrent again by itself, so the screen no longer shows it; its log does.
+  restarts=$(adb logcat -d -s p2pmusic:I | grep -c 'restart «')
+  [ "$restarts" -eq 0 ] || fail "A torrent stopped on an error and the app had to restart it ($restarts times)"
   [ -n "$playing" ] && break
 done
 echo "METRIC nnm_album_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "METRIC torrent_restarts=$restarts" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-nnm-album.png
 echo "Texts with the NNM-Club album:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
 [ -n "$playing" ] || fail "The album that only NNM-Club has does not play"
@@ -364,6 +384,17 @@ adb logcat -d -b crash | tail -40
 adb logcat -d | grep -iE "ExoPlayerImpl|PlaybackException|TorrentDataSource" | tail -20
 echo "Played a track."
 
+# ilia's listening scenario: album after album of several artists, quick hops, and going back to one heard before.
+echo "::group::Listening scenario"
+# Unbuffered and into a file: the emulator runner's shell has no /dev/stderr to tee into.
+python3 -u "$here/scenario.py" > scenario.log 2>&1
+scenario=$?
+cat scenario.log
+grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$scenario" -eq 0 ] || fail "The listening scenario failed"
+adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
+echo "::endgroup::"
+
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
 # must come from Soulseek, the way a user hears an album the trackers do not have. A new account per run and
 # emulator: the server drops a session when the same name logs in elsewhere, and a fixed name once stopped
@@ -394,8 +425,8 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
-type_into "Логин" "$user" 1
-type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}" 1
+type_into "Логин" "$user"
+type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"

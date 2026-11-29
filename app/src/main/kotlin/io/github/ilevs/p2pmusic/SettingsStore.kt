@@ -3,15 +3,12 @@ package io.github.ilevs.p2pmusic
 import android.content.Context
 import androidx.core.content.edit
 import io.github.ilevs.p2pmusic.catalog.Album
-import io.github.ilevs.p2pmusic.search.Credentials
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** What the user typed on the settings screen. Kept only on this device (backups are off). */
 data class UserSettings(
-    val rutrackerLogin: String = "",
-    val rutrackerPassword: String = "",
     val proxyHost: String = "",
     val proxyPort: String = "",
     val proxyUser: String = "",
@@ -20,9 +17,6 @@ data class UserSettings(
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
 )
-
-fun UserSettings.credentials(): Credentials? =
-    Credentials(rutrackerLogin.trim(), rutrackerPassword).takeIf { it.login.isNotEmpty() && it.password.isNotEmpty() }
 
 /** Null when the proxy is not filled in, so requests go direct. */
 fun UserSettings.proxy(): ProxySettings? {
@@ -92,8 +86,6 @@ class SettingsStore(
 
     fun load(): UserSettings =
         UserSettings(
-            rutrackerLogin = prefs.getString(RUTRACKER_LOGIN, "").orEmpty(),
-            rutrackerPassword = prefs.getString(RUTRACKER_PASSWORD, "").orEmpty(),
             proxyHost = prefs.getString(PROXY_HOST, "").orEmpty(),
             proxyPort = prefs.getString(PROXY_PORT, "").orEmpty(),
             proxyUser = prefs.getString(PROXY_USER, "").orEmpty(),
@@ -105,8 +97,9 @@ class SettingsStore(
 
     fun save(settings: UserSettings) {
         prefs.edit {
-            putString(RUTRACKER_LOGIN, settings.rutrackerLogin)
-            putString(RUTRACKER_PASSWORD, settings.rutrackerPassword)
+            // RuTracker is no longer a source: do not keep its password on the device.
+            remove("rutracker_login")
+            remove("rutracker_password")
             putString(PROXY_HOST, settings.proxyHost)
             putString(PROXY_PORT, settings.proxyPort)
             putString(PROXY_USER, settings.proxyUser)
@@ -152,8 +145,6 @@ class SettingsStore(
     }
 
     private companion object {
-        const val RUTRACKER_LOGIN = "rutracker_login"
-        const val RUTRACKER_PASSWORD = "rutracker_password"
         const val PROXY_HOST = "proxy_host"
         const val PROXY_PORT = "proxy_port"
         const val PROXY_USER = "proxy_user"

@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,9 +28,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.playback.StreamController
 import io.github.ilevs.p2pmusic.playback.StreamState
 
@@ -48,6 +56,7 @@ private const val SECONDS_PER_MINUTE = 60
 @Composable
 fun StreamScreen(
     controller: StreamController,
+    cast: CastController,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -55,12 +64,12 @@ fun StreamScreen(
         // Landscape head units are short: the controls go beside the tracks instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                PlayerPanel(controller, state, Modifier.weight(1f))
+                PlayerPanel(controller, cast, state, Modifier.weight(1f))
                 TrackList(controller, state, Modifier.weight(1f))
             }
         } else {
             Column {
-                PlayerPanel(controller, state)
+                PlayerPanel(controller, cast, state)
                 TrackList(controller, state, Modifier.weight(1f))
             }
         }
@@ -74,6 +83,15 @@ private fun TrackList(
     modifier: Modifier = Modifier,
 ) {
     var magnet by rememberSaveable { mutableStateOf("") }
+    // A remote lands on the album's first track when it opens, not on the tabs. Touch focuses nothing, so phones
+    // see no change: the request fails there and is ignored.
+    val firstTrack = remember { FocusRequester() }
+    val firstIndex = state.files.firstOrNull()?.index
+    LaunchedEffect(firstIndex) {
+        if (firstIndex == null) return@LaunchedEffect
+        withFrameNanos {} // the list lays its rows out in the next frame
+        runCatching { firstTrack.requestFocus() }
+    }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { StatusText(state) }
         itemsIndexed(state.files, key = { _, file -> file.index }) { i, file ->
@@ -87,6 +105,7 @@ private fun TrackList(
                     Modifier
                         .fillMaxWidth()
                         .semantics { contentDescription = description }
+                        .then(if (i == 0) Modifier.focusRequester(firstTrack) else Modifier)
                         .clickable { controller.play(file) }
                         .padding(vertical = 12.dp),
             )
@@ -98,7 +117,15 @@ private fun TrackList(
                     onValueChange = { magnet = it },
                     label = { Text(stringResource(R.string.magnet_label)) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier =
+                        Modifier
+                            .weight(
+                                1f,
+                            ).remoteKeys(
+                                LocalFocusManager.current,
+                                LocalSoftwareKeyboardController.current,
+                                LocalInputModeManager.current,
+                            ),
                 )
                 Button(
                     onClick = { controller.open(magnet.trim()) },
@@ -116,6 +143,7 @@ private fun StatusText(state: StreamState) {
     val text =
         when {
             state.isLoading -> stringResource(R.string.loading_metadata)
+            state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
             else -> state.torrentName.orEmpty()
@@ -126,6 +154,7 @@ private fun StatusText(state: StreamState) {
 @Composable
 private fun PlayerPanel(
     controller: StreamController,
+    cast: CastController,
     state: StreamState,
     modifier: Modifier = Modifier,
 ) {
@@ -171,6 +200,7 @@ private fun PlayerPanel(
             IconButton(onClick = player::seekToNextMediaItem) {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
             }
+            CastButton(cast)
         }
     }
 }
