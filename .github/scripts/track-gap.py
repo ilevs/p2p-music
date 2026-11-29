@@ -96,6 +96,9 @@ def measure(name):
         node = slider()
         spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
         print("Seek:", node.get("class") if node is not None else None, node.get("bounds") if node is not None else None, spot)
+        # A crossfade can take the track over within a second of the seek: that is the change being measured.
+        if re.search(r"track gap|crossfade from", adb("logcat", "-d", "-s", "peerlude:I")):
+            break
         if len(spot) == 2:
             position, duration = (int(m) * 60 + int(s) for m, s in spot)
             if duration and position >= duration * (SEEK_TO - 0.05):
