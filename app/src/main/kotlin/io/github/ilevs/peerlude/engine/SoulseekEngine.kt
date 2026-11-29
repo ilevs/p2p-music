@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 private const val SCHEME = "soulseek://"
 private const val SEARCH_MS = 15_000L
@@ -82,6 +83,9 @@ class SoulseekEngine(
     private val api: () -> SoulseekApi = { SoulseekNative },
 ) {
     private val downloads = mutableMapOf<SoulseekFile, Long>()
+
+    /** Users who refused or kept us waiting in a race of this run: the next ranking puts them last. */
+    val failedUsers: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Logs in when the session is gone, e.g. after the phone changed networks. */
     @Synchronized
@@ -171,6 +175,10 @@ class SoulseekEngine(
             winner = started.firstOrNull { progress(it) > 0 }
             if (winner == null) Thread.sleep(POLL_MS)
         }
+        // A loser who was still sending nothing when another won is not a failure; one who refused is.
+        started
+            .filter { it != winner && (winner == null || progress(it) == FAILED) }
+            .forEach { failedUsers += it.user }
         started.filter { it != winner }.forEach(::cancel)
         return winner
     }

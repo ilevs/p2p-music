@@ -101,6 +101,7 @@ class SearchController(
                 // Albums before stray tracks; stable, so a free slot and speed still lead within each.
                 audioFolders(soulseek.search(query) { audioFolders(it).size >= ENOUGH_FOLDERS })
                     .sortedByDescending { it.size >= ALBUM_TRACKS }
+                    .sortedBy { it[0].user in soulseek.failedUsers }
                     .take(MAX_FOLDERS)
             }
         val list = found.getOrDefault(emptyList())

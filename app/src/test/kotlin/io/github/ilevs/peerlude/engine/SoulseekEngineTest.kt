@@ -58,6 +58,8 @@ class SoulseekEngineTest {
         assertEquals(fast, engine.race(listOf(slow, fast, broken), 5_000))
         assertEquals(setOf("slow", "broken"), api.cancelled)
         assertEquals(10L, engine.progress(fast))
+        // Only the one who refused goes last next time: the slow one may still have sent.
+        assertEquals(setOf("broken"), engine.failedUsers)
     }
 
     @Test
@@ -66,6 +68,7 @@ class SoulseekEngineTest {
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
         assertNull(engine.race(listOf(SoulseekFile("queued", "a\\01.mp3", 100)), 300))
         assertEquals(setOf("queued"), api.cancelled)
+        assertEquals(setOf("queued"), engine.failedUsers)
     }
 
     @Test

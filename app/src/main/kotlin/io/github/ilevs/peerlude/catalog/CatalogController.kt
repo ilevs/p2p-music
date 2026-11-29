@@ -354,7 +354,7 @@ internal fun soulseekAlbum(
         soulseekFolders(
             album,
             soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) },
-        )
+        ).sortedBy { it[0].user in soulseek.failedUsers }
     if (folders.isEmpty()) throw IOException("$why; в Soulseek «${album.title}» тоже нет")
     val tracks =
         folders
@@ -375,7 +375,7 @@ internal fun findFolders(
 ): List<List<SoulseekFile>> {
     connectSoulseek(soulseek, user, SOULSEEK)
     val files = soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, FOLDERS_LISTED) }
-    return soulseekFolders(album, files).take(FOLDERS_LISTED)
+    return soulseekFolders(album, files).sortedBy { it[0].user in soulseek.failedUsers }.take(FOLDERS_LISTED)
 }
 
 private fun connectSoulseek(
