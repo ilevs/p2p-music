@@ -1,6 +1,5 @@
 package io.github.ilevs.peerlude.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,8 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
@@ -57,8 +54,13 @@ fun StreamScreen(
     val state by controller.state.collectAsState()
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(state.albumId)
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // No side padding on the list: the playing track's band runs the full width, as in the reference ilia sent.
+    Column(modifier = modifier.fillMaxSize().padding(vertical = 16.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
             }
@@ -95,23 +97,19 @@ private fun TrackList(
         withFrameNanos {} // the list lays its rows out in the next frame
         runCatching { firstTrack.requestFocus() }
     }
+    val playingId = playingMediaId(controller.player)
+    val ids = remember(state) { controller.queueItems().map { it.mediaId } }
+    val sides = Modifier.padding(horizontal = 16.dp)
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName) } }
-        item { StatusText(state) }
+        state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName, sides) } }
+        item { StatusText(state, sides) }
         itemsIndexed(state.files, key = { _, file -> file.index }) { i, file ->
-            // The number tells a screen reader, and the install check, which track of the album this is.
-            val description = stringResource(R.string.track, i + 1, file.title)
-            Text(
-                text = file.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = description }
-                        .then(if (i == 0) Modifier.focusRequester(firstTrack) else Modifier)
-                        .clickable { controller.play(file) }
-                        .padding(vertical = 12.dp),
+            TrackRow(
+                number = i + 1,
+                title = file.title,
+                playing = playingId != null && ids.getOrNull(i) == playingId,
+                onClick = { controller.play(file) },
+                modifier = if (i == 0) Modifier.focusRequester(firstTrack) else Modifier,
             )
         }
     }
@@ -186,7 +184,10 @@ private fun SourcePicker(
 }
 
 @Composable
-internal fun StatusText(state: StreamState) {
+internal fun StatusText(
+    state: StreamState,
+    modifier: Modifier = Modifier,
+) {
     val text =
         when {
             state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
@@ -196,5 +197,5 @@ internal fun StatusText(state: StreamState) {
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
             else -> state.torrentName.orEmpty()
         }
-    Text(text = text, style = MaterialTheme.typography.titleMedium)
+    Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }
