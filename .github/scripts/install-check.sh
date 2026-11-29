@@ -781,19 +781,34 @@ for i in $(seq 20); do
   [ $((i % 5)) -eq 0 ] && python3 "$here/tap.py" "Найти" > /dev/null
   python3 "$here/tap.py" "Pink Floyd · 1973" && break
 done || fail "The catalog shows no Pink Floyd album of 1973"
-tapped=$(date +%s)
-playing=
-if await_tracks 180; then
-  play_first_track 60 && playing=yes
-fi
-# "Пауза" shows only while the player renders audio; the position must also move.
+# Live users are often busy, and a winner can stop sending: the app then says so, and the next tap races users
+# who did not fail yet, as a user would tap again. Only an app that plays from none of three tries fails.
+for attempt in 1 2 3; do
+  if [ "$attempt" -gt 1 ]; then
+    grep -oE 'text="Ошибка[^"]*"' ui.xml || true
+    python3 "$here/tap.py" "Поиск" > /dev/null
+    python3 "$here/tap.py" "Pink Floyd · 1973" || break
+  fi
+  tapped=$(date +%s)
+  playing=
+  if await_tracks 180; then
+    play_first_track 60 && playing=yes && sounded=$(date +%s)
+  fi
+  # "Пауза" shows only while the player renders audio; the position must also move.
+  if [ -n "$playing" ]; then
+    sleep 6
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    position="$(grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' ui.xml | head -1)"
+    echo "Position after 6 s: $position"
+    if [ -z "$position" ] || echo "$position" | grep -q 'content-desc="0:0[0-2] /'; then playing=; fi
+  fi
+  [ -n "$playing" ] && break
+done
+echo "METRIC soulseek_album_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# Up to the first sound: the 6 s position check is not the user's wait.
 if [ -n "$playing" ]; then
-  metric soulseek_album_tap_to_sound_s "$tapped"
-  sleep 6
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  position="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' | head -1)"
-  echo "Position after 6 s: $position"
-  if [ -z "$position" ] || echo "$position" | grep -q 'content-desc="0:0[0-2] /'; then playing=; fi
+  echo "METRIC soulseek_album_tap_to_sound_s=$((sounded - tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-soulseek.png
