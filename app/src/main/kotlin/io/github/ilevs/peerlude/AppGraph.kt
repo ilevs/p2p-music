@@ -19,6 +19,7 @@ import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.Deezer
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
+import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
@@ -153,6 +154,7 @@ class AppGraph(
             scope,
             io,
         )
+    val lyrics = LrcLib(catalogClient)
 
     private fun playerBuilder(
         context: Context,
