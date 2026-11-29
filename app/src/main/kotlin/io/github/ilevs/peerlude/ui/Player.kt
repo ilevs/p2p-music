@@ -19,10 +19,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -90,6 +94,26 @@ internal fun playbackState(controller: StreamController): State<Playback> =
             delay(TICK_MS)
         }
     }
+
+/** The media id of the [player]'s current track, live: it follows next, previous, the autoplay and the crossfade. */
+@Composable
+internal fun playingMediaId(player: Player): String? {
+    var id by remember(player) { mutableStateOf(player.currentMediaItem?.mediaId) }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onEvents(
+                    player: Player,
+                    events: Player.Events,
+                ) {
+                    id = player.currentMediaItem?.mediaId
+                }
+            }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return id
+}
 
 /** The catalog album [id] among the liked, played and found ones. */
 internal fun CatalogState.album(id: String?): Album? =

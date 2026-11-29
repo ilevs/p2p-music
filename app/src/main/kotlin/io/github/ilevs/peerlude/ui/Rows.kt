@@ -1,13 +1,16 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -18,9 +21,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
@@ -86,13 +94,22 @@ internal fun TwoLineRow(
     modifier: Modifier = Modifier,
     coverUrl: String? = null,
     coverShape: Shape = RectangleShape,
+    playing: Boolean = false,
     content: @Composable () -> Unit = {},
 ) {
+    val playingNow = stringResource(R.string.playing_now)
     Row(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(if (playing) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+                .semantics { if (playing) stateDescription = playingNow }
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (playing) PlayingDot()
         coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp).clip(coverShape)) }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -105,4 +122,55 @@ internal fun TwoLineRow(
         }
         content()
     }
+}
+
+/**
+ * A track of a list, numbered. The one [playing] gets a lighter band across the row and the accent dot instead of
+ * its number, as in the app ilia showed (2026-11-29).
+ */
+@Composable
+internal fun TrackRow(
+    number: Int,
+    title: String,
+    playing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The number tells a screen reader, and the install check, which track of the album this is.
+    val description = stringResource(R.string.track, number, title)
+    val playingNow = stringResource(R.string.playing_now)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(if (playing) colors.surfaceContainerHigh else Color.Transparent)
+                .semantics {
+                    contentDescription = description
+                    if (playing) stateDescription = playingNow
+                }.clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Out of the row's text: the install check counts the title's text to tell the track that plays.
+        Box(modifier = Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            if (playing) {
+                PlayingDot()
+            } else {
+                Text(
+                    text = number.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** The accent dot that marks the track playing now. */
+@Composable
+private fun PlayingDot() {
+    Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
 }
