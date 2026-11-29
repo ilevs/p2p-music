@@ -17,10 +17,12 @@ import io.github.ilevs.peerlude.cast.MediaServer
 import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.Deezer
+import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.MusicBrainz
+import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -162,6 +164,14 @@ class AppGraph(
             io,
         )
     val lyrics = LrcLib(catalogClient)
+
+    val recs =
+        RecommendController(
+            DeezerArtists(catalogClient),
+            context.getSharedPreferences("recommendations", Context.MODE_PRIVATE),
+            scope,
+            io,
+        )
 
     private fun playerBuilder(
         context: Context,

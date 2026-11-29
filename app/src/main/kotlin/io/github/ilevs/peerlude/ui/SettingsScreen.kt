@@ -59,6 +59,7 @@ fun SettingsScreen(
     cacheBytes: suspend () -> Long,
     clearCache: suspend () -> Unit,
     onDebug: () -> Unit,
+    onArtists: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var settings by remember { mutableStateOf(store.load()) }
@@ -70,6 +71,9 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text(stringResource(R.string.favorite_artists), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.favorite_artists_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onArtists) { Text(stringResource(R.string.favorite_artists_change)) }
         Text(stringResource(R.string.soulseek_section), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.soulseek_hint), style = MaterialTheme.typography.bodySmall)
         Credentials(settings.soulseekLogin, settings.soulseekPassword, onChange = { login, password ->
@@ -139,7 +143,7 @@ private fun ProxySection(
                 },
             )
         })
-        if ("://" in settings.proxyHost || "t.me/" in settings.proxyHost) {
+        if ("://" in settings.proxyHost) {
             Text(
                 stringResource(R.string.proxy_link_unknown),
                 color = MaterialTheme.colorScheme.error,
