@@ -187,13 +187,14 @@ private fun SourcePicker(
 private fun sourceDetails(
     source: SearchResult,
     folder: List<SoulseekFile>?,
-): String =
-    when {
+): String {
+    val size = source.sizeBytes / BYTES_PER_MB
+    return when {
         source == SoulseekSource -> stringResource(R.string.soulseek_details)
-        folder == null ->
-            stringResource(R.string.result_details, source.source, source.sizeBytes / BYTES_PER_MB, source.seeds)
+        folder == null -> stringResource(R.string.result_details, source.source, size, source.seeds)
         else -> folderDetails(folder)
     }
+}
 
 @Composable
 private fun folderDetails(folder: List<SoulseekFile>): String {
