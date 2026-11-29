@@ -107,6 +107,8 @@ class StreamController(
     val player: Player,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** The loudness of what [player] plays; the app's player feeds it, see [MeteredRenderers]. */
+    val meter: LoudnessMeter = LoudnessMeter(),
     /** Called on the main thread with the infohash of each album shown. */
     private val onShown: (String) -> Unit = {},
 ) {

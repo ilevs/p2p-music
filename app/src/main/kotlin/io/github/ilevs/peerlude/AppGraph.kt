@@ -32,6 +32,8 @@ import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.playback.Crossfader
+import io.github.ilevs.peerlude.playback.LoudnessMeter
+import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
@@ -75,8 +77,12 @@ class AppGraph(
     // The phone's player and the TV's HTTP server read tracks through the same sources.
     private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
 
+    // The loudness of what the main player plays, for the full player's glow.
+    private val meter = LoudnessMeter()
+
     val player: ExoPlayer =
         playerBuilder(context)
+            .setRenderersFactory(MeteredRenderers(context, meter))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
@@ -103,7 +109,7 @@ class AppGraph(
     }
 
     val stream =
-        StreamController(engine, soulseek, settings, player, scope, io, onShown = { shown ->
+        StreamController(engine, soulseek, settings, player, scope, io, meter, onShown = { shown ->
             val keep = setOfNotNull(shown, playingHash())
             scope.launch(io) { evictCache(keep) }
         })

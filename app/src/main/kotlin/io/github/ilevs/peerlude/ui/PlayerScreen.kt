@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,9 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.playback.StreamController
+
+// The cover's share of its square; the glow shows in the rest.
+private const val COVER_PART = 0.82f
 
 /** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
 @Composable
@@ -76,7 +80,7 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                PlayerCover(playback.coverUrl, Modifier.fillMaxHeight())
+                PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 PlayerControls(controller, catalog, playback, onAlbum, Modifier.weight(1f))
             }
         } else {
@@ -86,7 +90,7 @@ fun PlayerScreen(
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    PlayerCover(playback.coverUrl)
+                    PlayerCover(controller, playback)
                 }
                 PlayerControls(controller, catalog, playback, onAlbum, Modifier.fillMaxWidth())
             }
@@ -94,12 +98,16 @@ fun PlayerScreen(
     }
 }
 
+/** The cover, a little inside its square, over a glow in its colours that pulses with the music. */
 @Composable
 private fun PlayerCover(
-    url: String?,
+    controller: StreamController,
+    playback: Playback,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.aspectRatio(1f)) { url?.let { Cover(it, Modifier.fillMaxSize()) } }
+    AmbientGlow(playback.coverUrl, controller.meter, playback.isPlaying, modifier.aspectRatio(1f)) {
+        playback.coverUrl?.let { Cover(it, Modifier.fillMaxSize(COVER_PART).clip(MaterialTheme.shapes.medium)) }
+    }
 }
 
 /** The track and its artist with sharing and a menu, seeking, the buttons with the album's heart, play modes. */
