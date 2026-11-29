@@ -50,6 +50,8 @@ for _ in $(seq 20); do
 done || fail "No search screen after launch"
 # The first launch asks for the user's taste: its grid and buttons must be reachable by remote too.
 if screen | grep -q 'text="Кого вы слушаете'; then
+  # The field may hold the focus with the keyboard up, which then takes the remote's keys; back closes it.
+  adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
   dpad "Пропустить" DOWN 15 || fail "The taste poll's skip button cannot be reached by remote"
   key CENTER
   for _ in $(seq 10); do
