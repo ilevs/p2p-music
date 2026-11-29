@@ -267,7 +267,7 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "No search tab"
 metric launch_to_ui_s "$launched"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
 python3 "$here/tap.py" "Найти" || fail "No search button"
 searched=$(date +%s)
@@ -401,10 +401,14 @@ if [ -n "$playing" ]; then
 else
   echo "::warning::No other release of the album sent its track; the first one played on"
 fi
+# The first album's cover on the player bar, to see the second one's replace it.
+first_cover="$(python3 "$here/cover.py")" || fail "No cover on the player bar"
 # Then another album of the same artist: the player must leave the first and play the second. On ilia's phone
 # every album of an artist opened the same release on 2026-11-28. "Shine On You Crazy Diamond" opens the second.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+# The albums alone: on top the band's own row would answer "=Pink Floyd" below.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
@@ -437,11 +441,36 @@ metric album_switch_to_sound_s "$switched"
 metric album_switch_silence_s "$track_tapped"
 # The first album used to stop at the album tap, so the silence was the whole switch.
 [ $(($(date +%s) - track_tapped)) -le 10 ] || fail "The second album's track took over 10 s to sound after its tap"
+# ilia, v0.1.51: the bar kept the first album's cover after the switch.
+for _ in $(seq 20); do
+  [ "$(python3 "$here/cover.py")" != "$first_cover" ] && break
+  sleep 1
+done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
+# From the artists chip to the artist's own albums: a tap searches the name alone.
+python3 "$here/tap.py" "Поиск" || fail "No search tab"
+python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
+sleep 1
+adb logcat -c
+python3 "$here/tap.py" "=Pink Floyd" || fail "The artists chip lists no Pink Floyd"
+artist_tapped=$(date +%s)
+for _ in $(seq 60); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
+  # the band and no longer the artists list.
+  adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
+    ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
+done || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "A tap on the artist does not list the artist's albums"
+}
+metric artist_tap_to_albums_s "$artist_tapped"
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Little%sBig%sAntipositive"
@@ -482,7 +511,7 @@ metric nnm_album_tap_to_sound_s "$tapped"
 # Then back to the album before, as a user who changed his mind: its release is already in the session and its
 # first pieces on disk, so it must play without opening anything again.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
@@ -542,6 +571,27 @@ sleep 1
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && fail "Мои альбомы still shows after the only like was taken back"
 adb shell cat /sdcard/ui.xml | grep -q 'text="История прослушивания"' || fail "No listening history"
+# Every row its own cover: on v0.1.53 the history showed one album's cover on several rows (ilia).
+for _ in $(seq 20); do
+  covers="$(python3 "$here/cover.py" "The Dark Side of the Moon" "Wish You Were Here")" &&
+    [ "$(echo "$covers" | sort -u | wc -l)" -eq 2 ] && break
+  sleep 1
+done || {
+  echo "$covers"
+  adb exec-out screencap -p > screen-history.png
+  fail "Two albums of the history show the same cover"
+}
+# The artists of the library, and a tap shows that artist's albums alone.
+python3 "$here/tap.py" "=Исполнители" || fail "No artists chip in the library"
+sleep 1
+python3 "$here/tap.py" "=Pink Floyd" || fail "The library lists no Pink Floyd among its artists"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml > ui.xml
+grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.xml && ! grep -q 'text="Исполнитель"' ui.xml || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "A tap on an artist in the library does not show that artist's albums alone"
+}
 # Which releases the three albums opened and how long each search and each try took.
 adb logcat -d -s peerlude:I | grep -E "search|open" | tail -30
 echo "::endgroup::"
@@ -603,7 +653,7 @@ type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for i in $(seq 20); do
@@ -640,8 +690,17 @@ echo "::endgroup::"
 echo "::group::Play a Soulseek folder from the releases tab"
 python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+# The chips scroll sideways on a narrow screen: the last one can be past the edge.
+if ! python3 "$here/tap.py" "Раздачи"; then
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  y="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text") == "Альбомы"][0]; print((b[1] + b[3]) // 2)' ui.xml)" ||
+    fail "No albums chip"
+  width="$(adb shell wm size | grep -o '[0-9]*x' | tail -1 | tr -d x)"
+  adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
+  python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
+fi
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"

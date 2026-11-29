@@ -31,10 +31,15 @@
   <string name="sources_searching">Ищу раздачи…</string>
   <string name="source_current">Сейчас · %1$s</string>
   <string name="soulseek_details">Папки пользователей, звук через 40–120 с</string>
-  <string name="search_label">Артист, альбом</string>
+  <string name="search_field">Строка поиска</string>
+  <string name="search_hint">Что послушать?</string>
   <string name="search">Найти</string>
   <string name="albums">Альбомы</string>
   <string name="releases">Раздачи</string>
+  <string name="top">Топ</string>
+  <string name="artists">Исполнители</string>
+  <string name="artist">Исполнитель</string>
+  <string name="clear">Сбросить</string>
   <string name="library">Мои альбомы</string>
   <string name="history">История прослушивания</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
