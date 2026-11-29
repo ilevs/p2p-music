@@ -345,7 +345,7 @@ internal fun soulseekAlbum(
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
 
-private fun connectSoulseek(
+internal fun connectSoulseek(
     soulseek: SoulseekEngine,
     user: UserSettings,
     why: String,
