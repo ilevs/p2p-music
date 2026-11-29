@@ -85,7 +85,7 @@ jobs:
       - name: Download the latest published APK for comparison
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern 'peerlude-*[0-9].apk' --pattern 'p2p-music-*[0-9].apk' --output published.apk || true
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern 'peerlude-*[0-9].apk' --output published.apk || true
 
       - name: List system images for this API level
         run: |
@@ -99,7 +99,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Install the test seeder
-        run: sudo apt-get install -y python3-libtorrent
+        run: sudo apt-get install -y python3-libtorrent imagemagick
 
       - name: Install and launch on the emulator
         uses: reactivecircus/android-emulator-runner@v2

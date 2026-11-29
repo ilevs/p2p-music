@@ -34,7 +34,7 @@ fn warn_if_open_file_limit_is_low() {
         }
         limit.rlim_cur
     };
-    // p2p-music: rlim_t is u32 on 32-bit Android; upstream 20.0.0 does not compile there.
+    // peerlude: rlim_t is u32 on 32-bit Android; upstream 20.0.0 does not compile there.
     if u64::from(limit) < COMFORTABLE_OPEN_FILES {
         warn!(
             "only {limit} open files allowed; a busy session wants \

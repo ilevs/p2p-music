@@ -4,8 +4,7 @@ set -u
 apk="$1"
 published="${2:-}"
 package=io.github.ilevs.peerlude
-# The code package kept its old name after the rename, so the activity is not under $package.
-activity="$package/io.github.ilevs.p2pmusic.MainActivity"
+activity="$package/.MainActivity"
 
 adb shell getprop ro.build.version.release
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
@@ -33,9 +32,7 @@ if [ -n "$published" ] && [ -f "$published" ]; then
     adb logcat -d | grep -iE "PackageManager|PackageInstaller|NativeLibrary|NativeHelper" | tail -40
     echo "::warning::The published APK does not install on API $(adb shell getprop ro.build.version.sdk)"
   fi
-  # The published APK may still carry the id from before the rename.
   adb uninstall "$package" > /dev/null 2>&1 || true
-  adb uninstall io.github.ilevs.p2pmusic > /dev/null 2>&1 || true
   echo "::endgroup::"
 fi
 
@@ -45,6 +42,17 @@ if ! adb install -r "$apk"; then
   echo "::error::The APK does not install"
   exit 1
 fi
+
+# The app list as the user sees it, to check the launcher icon by eye.
+read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h / 5)) 300; sleep 3
+adb exec-out screencap -p > screen-launcher.png
+# Artifacts may be out of reach for the reviewer, so the log carries a small copy.
+if command -v convert > /dev/null; then
+  echo "SCREEN launcher.jpg base64: $(convert screen-launcher.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
+adb shell input keyevent KEYCODE_HOME
 
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 15
@@ -56,8 +64,18 @@ if ! adb shell pidof "$package" > /dev/null; then
 fi
 echo "Installed and running."
 
-# Play a track the way a user does: paste a magnet, go to the player, tap the track. A seeder on
-# this host is the only peer: the app fetches the metadata from it, then streams the track.
+# Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows, then back up. Slow, short
+# swipes: a fast one flings the list on, and carried the settings' proxy fields past the screen in both directions.
+tap_scrolling() {
+  for i in $(seq 24); do
+    python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
+    if [ "$i" -le 12 ]; then adb shell input swipe 160 500 160 300 1000; else adb shell input swipe 160 300 160 500 1000; fi
+    sleep 1
+  done
+  return 1
+}
+# Play a track the way a user does: paste a magnet on the debug screen, which then shows its tracks, tap the
+# track. A seeder on this host is the only peer: the app fetches the metadata from it, then streams the track.
 fail() {
   echo "::endgroup::"
   adb shell pidof "$package" || echo "The app is not running"
@@ -66,10 +84,10 @@ fail() {
   # The head of a playback error, which the tail above cuts off.
   adb logcat -d -s ExoPlayerImplInternal:E | grep -E -A3 "Playback error|Caused by" | grep -v "^--" | head -40
   # What the app opened and prefetched, and how long each step took.
-  adb logcat -d -s p2pmusic:I | tail -30
+  adb logcat -d -s peerlude:I | tail -30
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40
-  # The stats line (peers, trackers, DHT) is at the end of the track list, below every file.
-  for _ in $(seq 30); do adb shell input swipe 160 500 160 100 100; done; sleep 1
+  # The stats line (peers, trackers, DHT) is on the debug screen of the settings.
+  python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml | grep -o 'text="Старт[^"]*"'
   adb shell ls -lR "/sdcard/Android/data/$package/files/torrent/downloads" | head -20
   adb shell dumpsys media_session | grep -E "state=|error" | head -10
@@ -81,33 +99,71 @@ fail() {
   echo "::error::$1"
   exit 1
 }
-# Opens <magnet>, goes to the player, taps the track named <track> and waits until it plays:
-# the play button is described as "Пауза" only once the player has data and plays.
-play_track() {
+# Starts the app and opens <magnet> from the debug screen of the settings, as a user checking a magnet does.
+# The album's tracks then show over the debug screen; back returns to it.
+open_magnet() {
   adb shell am force-stop "$package"
   adb logcat -c
-  adb shell am start -a android.intent.action.VIEW -d "$1" "$activity"
-  sleep 10
-  python3 "$here/tap.py" "Плеер" || fail "No player tab"
+  adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+  for _ in $(seq 20); do
+    python3 "$here/tap.py" "Настройки" > /dev/null && break
+    sleep 1
+  done || fail "No settings tab"
+  tap_scrolling "Отладка" || fail "No debug button in the settings"
+  # A slow emulator can drop keys typed while its keyboard still opens, or the tap before focus: tap and type again.
+  for typing in 1 2 3; do
+    python3 "$here/tap.py" "Magnet-ссылка" > /dev/null || [ "$typing" != 1 ] || fail "No magnet field on the debug screen"
+    sleep 2
+    # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back
+    [ "$typing" = 1 ] || adb shell input keyevent 123 $(printf '67 %.0s' $(seq 250))
+    # Quoted for the device's shell: the magnet holds "?" and "&".
+    adb shell "input text '$1'"
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -qF "text=\"${1//&/&amp;}\"" && break
+    echo "Typed: $(adb shell cat /sdcard/ui.xml | grep -oE 'text="magnet[^"]*"')"
+  done
+  # Back hides the keyboard; without a keyboard it would leave the screen.
+  adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+  python3 "$here/tap.py" "=Открыть" || fail "No open button on the debug screen"
+}
+# Opens <magnet>, taps the track named <track> in its list and waits until it plays: the play button, on the
+# player bar under the list, is described as "Пауза" only once the player has data and plays.
+play_track() {
+  open_magnet "$1"
   for _ in $(seq 10); do
     sleep 3
     python3 "$here/tap.py" "$2" && break
-  done || fail "No track $2 on the player screen"
+  done || fail "No track $2 on the album screen"
   for _ in $(seq "$3"); do
     sleep 3
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Пауза"' && break
   done || fail "The track does not start playing"
 }
 
-# Taps the track named <track> in the open player and waits until a track of <length> (m:ss) plays.
-switch_track() {
-  python3 "$here/tap.py" "$1" || fail "No track $1 on the player screen"
+# Waits until a track of <length> (m:ss) plays, or fails with <message>. The progress bar of the player bar, and
+# the seek bar of the full player, are described as "played / length".
+await_length() {
   for _ in $(seq 20); do
     sleep 3
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-    adb shell cat /sdcard/ui.xml | grep -q "text=\"[0-9:]* / $2\"" &&
-      adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Пауза"' && break
-  done || fail "Track $1 does not start playing after another track"
+    adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"[0-9:]* / $1\"" &&
+      adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Пауза"' && return 0
+  done
+  fail "$2"
+}
+# Taps the track named <track> in the open album and waits until a track of <length> (m:ss) plays.
+switch_track() {
+  python3 "$here/tap.py" "$1" || fail "No track $1 on the album screen"
+  await_length "$2" "Track $1 does not start playing after another track"
+}
+# Waits up to $2 s until the element described as $1 shows; returns 1 when it does not.
+await_desc() {
+  for _ in $(seq "$2"); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"$1" && return 0
+  done
+  return 1
 }
 
 here="$(dirname "$0")"
@@ -118,7 +174,7 @@ python3 "$here/seed.py" "$work/$hash.torrent" "$work/data" > seeder.log 2>&1 &
 # adb carries the peer connection; the emulator's NAT left dead connections open on the host side.
 adb reverse tcp:6882 tcp:6882
 trap 'kill %1 2>/dev/null; tail -5 seeder.log' EXIT
-play_track "magnet:?xt=urn:btih:$hash\&x.pe=127.0.0.1:6882" "Тишина" 10
+play_track "magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882" "Тишина" 10
 adb exec-out screencap -p > screen-playing.png
 # Then the next tracks: each has its own length, so the position line shows which one plays. The first track
 # downloads in 15 s at the seeder's rate; once it is complete the torrent counts as finished, as with a short
@@ -127,6 +183,24 @@ sleep 30
 switch_track "Ветер" "1:30"
 switch_track "Дождь" "2:00"
 adb exec-out screencap -p > screen-third.png
+# Pause and play from the bar under the album, then the full player from the bar: previous and next track,
+# and back to the album. The torrent is on disk by now, so the next track's time is the app's own.
+python3 "$here/tap.py" "Пауза" || fail "No pause button on the player bar"
+await_desc "Играть" 10 || fail "The bar's pause button did not pause"
+python3 "$here/tap.py" "Играть" || fail "No play button on the player bar"
+await_desc "Пауза" 20 || fail "The bar's play button did not play again"
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
+adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
+adb exec-out screencap -p > screen-player.png
+python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
+await_length "1:30" "The previous track does not play from the player"
+python3 "$here/tap.py" "Следующий трек" || fail "No next button in the player"
+next_tapped=$(date +%s)
+await_length "2:00" "The next track does not play from the player"
+echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
@@ -138,16 +212,12 @@ name="$(curl -sSfL --retry 3 "$page" | grep -o 'ubuntu-[0-9.]*-desktop-amd64\.is
 curl -sSfL --retry 3 -o "$work/live.torrent" "$page$name"
 live_hash="$(python3 -c 'import sys, libtorrent as lt; print(lt.torrent_info(sys.argv[1]).info_hash())' "$work/live.torrent")"
 echo "Torrent $name $live_hash"
-adb shell am force-stop "$package"
-adb logcat -c
-adb shell am start -a android.intent.action.VIEW \
-  -d "magnet:?xt=urn:btih:$live_hash\&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce" "$activity"
-sleep 10
-python3 "$here/tap.py" "Плеер" || fail "No player tab"
+open_magnet "magnet:?xt=urn:btih:$live_hash&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce"
+# The stats line is on the debug screen, under the opened album.
+sleep 1
+adb shell input keyevent 4
 for _ in $(seq 30); do
   sleep 3
-  # The stats line sits below the tracks and the magnet field and can be off a small screen.
-  adb shell input swipe 160 500 160 100 100
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   stats="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Старт[^"]*"')"
   peers="$(echo "$stats" | grep -o 'Пиры: [0-9]*' | grep -o '[0-9]*')"
@@ -183,7 +253,7 @@ check_no_autoplay() {
   sleep 5
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # The playing title shows in the player above the list, so a title twice on screen is the one that plays.
+  # The playing title shows on the player bar under the list, so a title twice on screen is the one that plays.
   [ "$(grep -oF "text=\"$title\"" ui.xml | wc -l)" -lt 2 ] || fail "The album started playing without a track tap"
   if [ "$1" = playing ]; then
     # A slow swarm can stall that track ("Загружаю трек…"); stalled is still playing, stopped is not.
@@ -241,6 +311,111 @@ metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
 adb exec-out screencap -p > screen-album.png
+# The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
+await_desc "В мои альбомы: Pink Floyd" 10 || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
+  fail "No heart for the playing album on the player bar"
+}
+like="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="В мои альбомы: Pink Floyd[^"]*"' | head -1 | sed 's/^content-desc="//; s/"$//')"
+album_name="${like#В мои альбомы: }"
+python3 "$here/tap.py" "$like" || fail "No heart on the player bar"
+await_desc "Убрать из моих альбомов: $album_name" 5 || fail "The bar's heart did not like the playing album"
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
+adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из моих альбомов: $album_name" ||
+  fail "The full player does not show the album liked from the bar"
+python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
+await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+adb shell cat /sdcard/ui.xml > ui.xml
+# Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
+# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
+switch_source() {
+  python3 "$here/tap.py" "=$1" || fail "No release $1 in the source menu"
+  switched=$(date +%s)
+  last_sound=$switched
+  replaced=
+  for _ in $(seq 75); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    grep -q 'text="Ошибка: ' ui.xml && break
+    if ! grep -q 'content-desc="Пауза"' ui.xml; then
+      # Swapping tracks takes a moment, and so may the old release's next track on the emulator's slow link.
+      [ $(($(date +%s) - last_sound)) -le 30 ] || {
+        grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
+        fail "The sound stopped while switching to another release"
+      }
+      continue
+    fi
+    # The button names the new release once it holds the album and sent the track, and the loading line goes
+    # when its track replaced the one before: from then on "Пауза" is the new release's sound.
+    if ! grep -q 'text="Ищу пиров' ui.xml && python3 -c 'import sys, xml.etree.ElementTree as ET; sys.exit(all(n.get("text") != "Источник: " + sys.argv[2] for n in ET.parse(sys.argv[1]).iter("node")))' ui.xml "$1"; then
+      # The first sight of the new release can still show the old track's last frame: look once more.
+      [ -n "$replaced" ] && return 0
+      replaced=yes
+      continue
+    fi
+    last_sound=$(date +%s)
+  done
+  grep -oE 'text="Ошибка[^"]*"' ui.xml || true
+  # The old release must still play after a source that failed; a slow swarm may have it waiting for data.
+  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
+  return 1
+}
+# Then another release of the same album from the player's source menu, as a user whose release is slow or in
+# the wrong format. A release that does not hold the album or send the track is an error the user sees while the
+# old release plays on; the check then picks the next one, as a user would. A live swarm may have no other working
+# release, which only warns. Then back to the first release, still in the session; a slow swarm there only warns.
+first="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Источник: [^"]*"' | head -1 | sed 's/^text="Источник: //; s/"$//')"
+tried=
+playing=
+for attempt in 1 2 3; do
+  python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
+  other=
+  for _ in $(seq 30); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    # The first release below the one playing ("Сейчас · ...") that was not tried yet: the menu's title and
+    # details are two texts one after the other.
+    other="$(python3 - ui.xml "$tried" <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
+tried = sys.argv[2].split("\n")
+for title, details in zip(texts, texts[1:]):
+    if " МБ · Сиды: " in details and not details.startswith("Сейчас") and title not in tried:
+        print(title)
+        break
+PY
+)"
+    [ -n "$other" ] && break
+  done
+  [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; break; }
+  tried="$tried$other"$'\n'
+  echo "Source $attempt: $other"
+  switch_source "$other" && { playing=yes; break; }
+done
+echo "METRIC source_switch_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-source.png
+[ -n "$first" ] || fail "The source button names no release"
+if [ -n "$playing" ]; then
+  metric source_switch_to_sound_s "$switched"
+  metric source_switch_silence_s "$last_sound"
+  echo "Back to: $first"
+  python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
+  sleep 2
+  # The first release stays in the session, but a slow swarm may still not send the track's opening in time:
+  # then the app keeps the second one playing, which switch_source checks.
+  if switch_source "$first"; then
+    metric source_return_to_sound_s "$switched"
+  else
+    echo "::warning::The first release did not send its track again in time; the second one played on"
+  fi
+else
+  echo "::warning::No other release of the album sent its track; the first one played on"
+fi
 # Then another album of the same artist: the player must leave the first and play the second. On ilia's phone
 # every album of an artist opened the same release on 2026-11-28. "Shine On You Crazy Diamond" opens the second.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
@@ -307,7 +482,7 @@ for attempt in 1 2; do
     play_first_track 90 && playing=yes
   fi
   # The app starts a stopped torrent again by itself, so the screen no longer shows it; its log does.
-  restarts=$(adb logcat -d -s p2pmusic:I | grep -c 'restart «')
+  restarts=$(adb logcat -d -s peerlude:I | grep -c 'restart «')
   [ "$restarts" -eq 0 ] || fail "A torrent stopped on an error and the app had to restart it ($restarts times)"
   [ -n "$playing" ] && break
 done
@@ -342,8 +517,9 @@ if await_tracks 60; then
 fi
 [ -n "$playing" ] || fail "The album played before does not play again after another one"
 metric album_return_to_sound_s "$returned"
-# Like: the heart on the album's row puts it in "Мои альбомы", which an empty field shows, also after a restart,
-# and from where it plays again; a second tap moves it back to the listening history.
+# Like: the heart on the album's row puts it in "Мои альбомы" of the library tab, also after a restart, and from
+# where it plays again; a second tap moves it back to the listening history there. The search tab, its field
+# empty after the restart, lists the queries searched for.
 liked='Убрать из моих альбомов: Pink Floyd — Wish You Were Here'
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "В мои альбомы: Pink Floyd — Wish You Were Here" || fail "No like button on the album row"
@@ -355,6 +531,12 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Поиск" > /dev/null && break
   sleep 1
 done
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -q 'text="Pink Floyd Wish You Were Here"' || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "The search tab does not list the last query after a restart"
+}
+python3 "$here/tap.py" "Библиотека" || fail "No library tab"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"$liked" || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
@@ -370,14 +552,14 @@ if await_tracks 60; then
 fi
 [ -n "$playing" ] || fail "The liked album does not play after a restart"
 metric liked_album_tap_to_sound_s "$tapped"
-python3 "$here/tap.py" "Поиск" || fail "No search tab"
+python3 "$here/tap.py" "Библиотека" || fail "No library tab"
 python3 "$here/tap.py" "$liked" || fail "No unlike button on the liked album"
 sleep 1
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && fail "Мои альбомы still shows after the only like was taken back"
 adb shell cat /sdcard/ui.xml | grep -q 'text="История прослушивания"' || fail "No listening history"
 # Which releases the three albums opened and how long each search and each try took.
-adb logcat -d -s p2pmusic:I | grep -E "search|open" | tail -30
+adb logcat -d -s peerlude:I | grep -E "search|open" | tail -30
 echo "::endgroup::"
 if ! adb shell pidof "$package" > /dev/null; then
   adb logcat -d -b crash
@@ -451,15 +633,6 @@ echo "::endgroup::"
 echo "::group::Play a catalog album from Soulseek"
 page="$(adb shell getconf PAGE_SIZE 2>/dev/null | tr -d '\r')"
 user="p2pm-${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}-$(adb shell getprop ro.build.version.sdk | tr -d '\r')-${page:-4096}"
-# Taps the element with text $1 (the $2-th, from 0), scrolling down until it shows.
-tap_scrolling() {
-  for _ in 1 2 3 4 5; do
-    python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    adb shell input swipe 160 500 160 150 300
-    sleep 1
-  done
-  return 1
-}
 # Types $2 into the field labelled $1 (the $3-th).
 type_into() {
   tap_scrolling "$1" "${3:-0}" || fail "No field $1 on the settings screen"
@@ -474,8 +647,8 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
-type_into "Логин" "$user" 1
-type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}" 1
+type_into "Логин" "$user"
+type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"
@@ -498,9 +671,9 @@ if [ -n "$playing" ]; then
   metric soulseek_album_tap_to_sound_s "$tapped"
   sleep 6
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  position="$(adb shell cat /sdcard/ui.xml | grep -o 'text="[0-9]*:[0-9]* / [^"]*"' | head -1)"
+  position="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' | head -1)"
   echo "Position after 6 s: $position"
-  if [ -z "$position" ] || echo "$position" | grep -q 'text="0:0[0-2] /'; then playing=; fi
+  if [ -z "$position" ] || echo "$position" | grep -q 'content-desc="0:0[0-2] /'; then playing=; fi
 fi
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-soulseek.png
@@ -571,9 +744,9 @@ if [ -n "$playing" ]; then
   metric soulseek_folder_tap_to_sound_s "$tapped"
   sleep 6
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  position="$(adb shell cat /sdcard/ui.xml | grep -o 'text="[0-9]*:[0-9]* / [^"]*"' | head -1)"
+  position="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' | head -1)"
   echo "Position after 6 s: $position"
-  if [ -z "$position" ] || echo "$position" | grep -q 'text="0:0[0-2] /'; then playing=; fi
+  if [ -z "$position" ] || echo "$position" | grep -q 'content-desc="0:0[0-2] /'; then playing=; fi
 fi
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-soulseek-folder.png

@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,15 +9,14 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-// CI passes -PversionCode=<run number>; local builds fall back to 1.
-val appVersionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-val appVersionName = providers.gradleProperty("versionName").orNull ?: "0.1.0-local"
-
 // Release signing comes from environment variables. When they are missing
 // (local builds, forks, or before the keystore secret exists) the release
 // build is signed with the debug key so CI still produces an installable APK.
 val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 val hasReleaseKeystore = !releaseKeystorePath.isNullOrBlank() && file(releaseKeystorePath).exists()
+
+// F-Droid builds with -Punsigned and signs the APK itself.
+val unsignedRelease = providers.gradleProperty("unsigned").isPresent
 
 // The Soulseek client is Rust (native/soulseek): cargo-ndk builds it for the four ABIs, cargo for unit tests.
 val rustDir: File = rootProject.file("native/soulseek")
@@ -43,16 +43,17 @@ val cargoHost =
 tasks.named("preBuild") { dependsOn(cargoNdk) }
 
 android {
-    namespace = "io.github.ilevs.p2pmusic"
+    namespace = "io.github.ilevs.peerlude"
     compileSdk = 36
 
     defaultConfig {
-        // The code package keeps the old name; only the installed id follows the app name.
         applicationId = "io.github.ilevs.peerlude"
         minSdk = 26
         targetSdk = 36
-        versionCode = appVersionCode
-        versionName = appVersionName
+        // Literals on purpose: release.yml writes the real version into the tagged commit, and F-Droid
+        // reads it from this file in each tag.
+        versionCode = 1
+        versionName = "0.1.0-local"
     }
 
     signingConfigs {
@@ -72,10 +73,10 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig =
-                if (hasReleaseKeystore) {
-                    signingConfigs.getByName("release")
-                } else {
-                    signingConfigs.getByName("debug")
+                when {
+                    hasReleaseKeystore -> signingConfigs.getByName("release")
+                    unsignedRelease -> null
+                    else -> signingConfigs.getByName("debug")
                 }
         }
     }
@@ -128,12 +129,29 @@ android {
         }
     }
 
+    // F-Droid asks for no Google-encrypted dependency block in the APK.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
     sourceSets {
         getByName("main") { jniLibs.srcDir(rustJniLibs) }
+    }
+}
+
+// Each ABI APK gets its own versionCode (versionCode * 10 + n, universal + 0), as F-Droid builds them separately.
+val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            output.versionCode.set(requireNotNull(android.defaultConfig.versionCode) * 10 + (abiCodes[abi] ?: 0))
+        }
     }
 }
 

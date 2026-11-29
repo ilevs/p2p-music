@@ -44,7 +44,7 @@ fn guard<T>(fallback: T, body: impl FnOnce() -> T) -> T {
 
 /// Logs in, sharing `share_dir` back. Returns null on success, else why it failed.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_login<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_login<'a>(
     mut env: JNIEnv<'a>,
     _this: JObject<'a>,
     username: JString<'a>,
@@ -86,7 +86,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_login
 
 /// True while the server session is alive; after a network change it is gone and Kotlin logs in again.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_isOnline<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_isOnline<'a>(
     _env: JNIEnv<'a>,
     _this: JObject<'a>,
 ) -> bool {
@@ -101,7 +101,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_isOnl
 
 /// Logs out and stops the client's threads.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_disconnect<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_disconnect<'a>(
     _env: JNIEnv<'a>,
     _this: JObject<'a>,
 ) {
@@ -137,7 +137,7 @@ fn lines(results: Vec<soulseek_rs::SearchResult>) -> String {
 
 /// Starts a search and collects answers for `timeout_ms` (0: return at once). Returns them, see `lines`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_search<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_search<'a>(
     mut env: JNIEnv<'a>,
     _this: JObject<'a>,
     query: JString<'a>,
@@ -159,7 +159,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_searc
 
 /// The answers to `query` so far: peers behind NAT answer seconds later, so Kotlin polls this.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_results<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_results<'a>(
     mut env: JNIEnv<'a>,
     _this: JObject<'a>,
     query: JString<'a>,
@@ -180,7 +180,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_resul
 
 /// Queues `filename` from `username` into `dir` (as `<basename>.part`, renamed when done). Returns its id, or -2.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_download<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_download<'a>(
     mut env: JNIEnv<'a>,
     _this: JObject<'a>,
     username: JString<'a>,
@@ -244,7 +244,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_downl
 
 /// Bytes of download `id` on disk so far (its size when done), -1 while queued, -2 when it failed.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_status<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_status<'a>(
     _env: JNIEnv<'a>,
     _this: JObject<'a>,
     id: jlong,
@@ -264,7 +264,7 @@ pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_statu
 
 /// Stops download `id`, e.g. the losers of a race for the same track.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ilevs_p2pmusic_engine_SoulseekNative_cancel<'a>(
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_cancel<'a>(
     _env: JNIEnv<'a>,
     _this: JObject<'a>,
     id: jlong,
