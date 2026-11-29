@@ -28,9 +28,11 @@ import io.github.ilevs.peerlude.engine.downloadedBytes
 import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
 import io.github.ilevs.peerlude.library.CachedAlbum
+import io.github.ilevs.peerlude.library.albumKey
 import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
+import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
@@ -104,7 +106,7 @@ class AppGraph(
 
     val stream =
         StreamController(engine, soulseek, settings, player, scope, io, onShown = { shown ->
-            val keep = setOfNotNull(shown, playingHash())
+            val keep = setOfNotNull(shown, playingKey())
             scope.launch(io) { evictCache(keep) }
         })
 
@@ -186,15 +188,11 @@ class AppGraph(
     }
 
     // Main thread only: the player lives there.
-    private fun playingHash(): String? =
-        player.currentMediaItem
-            ?.mediaId
-            ?.let(::parseTorrentUri)
-            ?.hash
+    private fun playingKey(): String? = player.currentMediaItem?.mediaId?.let(soulseek::albumKey)
 
     /**
-     * Deletes the least used torrents over the cache limit; [keep] and the liked albums stay. Blocking.
-     * shortcut: Soulseek files are not counted; add them if Soulseek becomes the main source.
+     * Deletes the least used albums, torrents and Soulseek folders, over the cache limit; [keep] and the liked
+     * albums stay. Blocking. shortcut: a liked Soulseek album is not pinned, the history keeps no key for it.
      */
     private fun evictCache(keep: Set<String>) {
         val limit = settings.load().cacheLimitBytes() ?: return
@@ -202,11 +200,14 @@ class AppGraph(
         val pinned = keep + settings.library().filter { it.album.id in liked }.map { it.hash }
         val uses = settings.uses
         val now = System.currentTimeMillis()
-        val albums =
-            engine.cachedHashes.map { hash ->
-                CachedAlbum(hash, engine.downloadedBytes(hash), uses[hash]?.at(now) ?: 0.0, hash in pinned)
-            }
-        engine.remove(evict(albums, limit))
+        val folders = soulseek.folders
+        val sizes =
+            engine.cachedHashes.associateWith { engine.downloadedBytes(it) } +
+                folders.mapValues { (_, folder) -> folder.walk().filter { it.isFile }.sumOf { it.length() } }
+        val albums = sizes.map { (key, bytes) -> CachedAlbum(key, bytes, uses[key]?.at(now) ?: 0.0, key in pinned) }
+        val (inSoulseek, torrents) = evict(albums, limit).partition { it in folders }
+        engine.remove(torrents)
+        inSoulseek.forEach { soulseek.clear(keep = null, under = folders.getValue(it)) }
     }
 
     // One client per proxy setting, so a changed proxy applies to the next request.
