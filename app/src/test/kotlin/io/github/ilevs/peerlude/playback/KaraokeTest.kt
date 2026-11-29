@@ -17,7 +17,7 @@ class KaraokeTest {
             override fun onChunk(
                 computeMs: Long,
                 audioMs: Long,
-            ) = true
+            ) = Unit
 
             override fun onFirstSound() = Unit
 

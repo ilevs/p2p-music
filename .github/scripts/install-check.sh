@@ -469,6 +469,9 @@ sleep 10
 rtf=$(adb logcat -d -s peerlude | grep -oE 'karaoke chunk: .* rtf [0-9.]+' | grep -oE '[0-9.]+$' | sort -n |
   awk '{ a[NR] = $1 } END { if (NR) print a[int((NR + 1) / 2)] }')
 echo "METRIC karaoke_rtf=${rtf:-none}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# MDX-Net's test chunk on silence; over 0.8 the device switches to Spleeter, as the emulator does.
+echo "METRIC karaoke_mdx_test_rtf=$(adb logcat -d -s peerlude | grep -oE 'test chunk rtf [0-9.]+' | tail -1 |
+  grep -oE '[0-9.]+$' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 await_desc "Пауза" 5 || fail "Karaoke stopped the playback"
 adb exec-out screencap -p > screen-karaoke.png
 python3 "$here/tap.py" "=Оригинал" || fail "No button to turn karaoke off"

@@ -57,11 +57,13 @@ private val SPLEETER =
     )
 private const val PERCENT = 100
 
-// MDX-Net slower than this on a chunk leaves too little margin to keep ahead of playback: Spleeter then.
+// MDX-Net slower than this leaves too little margin to keep ahead of playback: Spleeter then.
 private const val MAX_MDX_RTF = 0.8f
 
 // Marks a device MDX-Net was too slow on, so it starts with Spleeter next time.
 private const val SLOW_MARKER = "mdx-too-slow"
+private const val MDX_RATE = 44_100f
+private const val MS_PER_S = 1_000
 private const val COPY_BUFFER = 64 * 1024
 
 // The model was trained at 44.1 kHz. shortcut: 48 kHz runs through it as is, its bins land 9 % higher; resample
@@ -115,9 +117,6 @@ class Karaoke(
     private var separator: Separator? = null
 
     @Volatile
-    private var isMdx = false
-
-    @Volatile
     private var isOn = false
 
     @Volatile
@@ -134,54 +133,44 @@ class Karaoke(
             restart()
             return
         }
-        scope.launch { start() }
-    }
+        scope.launch {
+            val failure =
+                withContext(io) {
+                    try {
+                        load()
+                        null
+                    } catch (e: IOException) {
+                        e
+                    } catch (e: OrtException) {
+                        e
+                    } catch (e: IllegalStateException) {
+                        e
+                    }
+                }
+            when {
+                !isOn -> {
+                    return@launch
+                }
 
-    // Loads the model and makes the player flush, so the next audio is separated.
-    private suspend fun start() {
-        val failure =
-            withContext(io) {
-                try {
-                    load()
-                    null
-                } catch (e: IOException) {
-                    e
-                } catch (e: OrtException) {
-                    e
+                failure != null -> {
+                    log.warning { "karaoke model: $failure" }
+                    isOn = false
+                    mutableState.value = KaraokeState.Failed(failure.message ?: failure.toString())
+                }
+
+                else -> {
+                    mutableState.value = KaraokeState.Preparing
+                    switchedAt = SystemClock.elapsedRealtime()
+                    restart()
                 }
             }
-        when {
-            !isOn -> {
-                Unit
-            }
-
-            failure != null -> {
-                log.warning { "karaoke model: $failure" }
-                isOn = false
-                mutableState.value = KaraokeState.Failed(failure.message ?: failure.toString())
-            }
-
-            else -> {
-                mutableState.value = KaraokeState.Preparing
-                switchedAt = SystemClock.elapsedRealtime()
-                restart()
-            }
         }
-    }
-
-    // On the split's thread: MDX-Net cannot keep up on this device, so Spleeter takes over, now and from now on.
-    internal fun fallBack() {
-        log.warning { "karaoke: MDX-Net is too slow here, switching to Spleeter" }
-        isMdx = false
-        separator = null
-        File(dir, SLOW_MARKER).createNewFile()
-        scope.launch { start() }
     }
 
     // Downloads the model if it is not there yet, and opens it. Blocking.
     private fun load() {
         if (separator != null) return
-        isMdx = is64Bit && !File(dir, SLOW_MARKER).exists()
+        val isMdx = is64Bit && !File(dir, SLOW_MARKER).exists()
         val files = if (isMdx) listOf(MDX) else SPLEETER
         files.forEachIndexed { i, model ->
             val file = File(dir, model.name)
@@ -190,13 +179,30 @@ class Karaoke(
         val started = SystemClock.elapsedRealtime()
         val env = OrtEnvironment.getEnvironment()
         val sessions = files.map { env.createSession(File(dir, it.name).path, OrtSession.SessionOptions()) }
-        separator =
+        val loaded =
             if (isMdx) {
                 mdxSeparator { run(sessions[0], it, MDX_SHAPE) }
             } else {
                 spleeterSeparator({ run(sessions[0], it, SPLEETER_SHAPE) }, { run(sessions[1], it, SPLEETER_SHAPE) })
             }
         log.info { "karaoke model: loaded in ${SystemClock.elapsedRealtime() - started} ms" }
+        if (isMdx && !keepsUp(loaded)) {
+            log.warning { "karaoke: MDX-Net is too slow here, switching to Spleeter" }
+            sessions.forEach { it.close() }
+            File(dir, SLOW_MARKER).createNewFile()
+            load()
+        } else {
+            separator = loaded
+        }
+    }
+
+    // One chunk of silence through the model while the original still plays, so a slow device never goes silent.
+    private fun keepsUp(model: Separator): Boolean {
+        val started = SystemClock.elapsedRealtime()
+        model.instrumental(FloatArray(model.chunk), FloatArray(model.chunk))
+        val rtf = (SystemClock.elapsedRealtime() - started) * MDX_RATE / MS_PER_S / model.chunk
+        log.info { "karaoke model: test chunk rtf ${"%.3f".format(rtf)}" }
+        return rtf <= MAX_MDX_RTF
     }
 
     // [overall] turns this file's percent into the percent of all files.
@@ -295,12 +301,12 @@ class Karaoke(
         override fun onChunk(
             computeMs: Long,
             audioMs: Long,
-        ): Boolean {
-            val rtf = computeMs.toFloat() / audioMs
-            log.info { "karaoke chunk: $computeMs ms for $audioMs ms, rtf ${"%.3f".format(rtf)}" }
-            val isTooSlow = isMdx && rtf > MAX_MDX_RTF
-            if (isTooSlow) fallBack()
-            return !isTooSlow
+        ) {
+            log.info {
+                "karaoke chunk: $computeMs ms for $audioMs ms, rtf ${"%.3f".format(
+                    computeMs.toFloat() / audioMs,
+                )}"
+            }
         }
 
         override fun onFirstSound() {

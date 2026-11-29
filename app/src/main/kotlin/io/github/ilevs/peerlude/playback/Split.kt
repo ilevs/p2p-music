@@ -6,6 +6,7 @@ private const val FULL_SCALE = 32_767f
 
 // The decoded audio taken in ahead of the speaker, waiting for the model or played from its output, in chunks.
 private const val CHUNKS_AHEAD = 3
+private val EMPTY = ShortArray(0)
 
 /**
  * A separation model over fixed chunks of [chunk] samples per channel: [instrumental] maps the left and right
@@ -22,11 +23,10 @@ class Separator(
 
 /** What a [Split] reports: the time of each model call and the first sound. */
 interface SplitEvents {
-    /** The time of a model call; false drops the chunk and stops the split (the model is too slow here). */
     fun onChunk(
         computeMs: Long,
         audioMs: Long,
-    ): Boolean
+    )
 
     fun onFirstSound()
 
@@ -109,6 +109,8 @@ class Split(
         frames: Int,
         channels: Int,
     ): ShortArray {
+        // The player asks every few milliseconds: no garbage on its thread while the model runs.
+        if (synchronized(lock) { blocks.isEmpty() }) return EMPTY
         val gain = voice()
         val out = ShortArray(frames * channels)
         var n = 0
@@ -138,35 +140,29 @@ class Split(
     private fun Float.toPcm(): Short = (coerceIn(-1f, 1f) * FULL_SCALE).toInt().toShort()
 
     private fun work() {
-        do {
-            val chunk = nextChunk()
-        } while (chunk != null && process(chunk))
-        synchronized(lock) { isWorking = false }
-    }
-
-    // Separates one chunk and queues it; false when the split stops here.
-    private fun process(chunk: Triple<FloatArray, FloatArray, Int>): Boolean {
-        val (inLeft, inRight, valid) = chunk
-        val started = System.nanoTime()
-        val (outLeft, outRight) = separate(inLeft, inRight)
-        if (!events.onChunk((System.nanoTime() - started) / NS_PER_MS, valid * MS_PER_S / sampleRate)) return false
-        val block =
-            Block(
-                outLeft.copyOfRange(trim, trim + valid),
-                outRight.copyOfRange(trim, trim + valid),
-                inLeft.copyOfRange(trim, trim + valid),
-                inRight.copyOfRange(trim, trim + valid),
-            )
-        return synchronized(lock) {
-            if (!isStopped) {
+        while (true) {
+            val chunk = nextChunk() ?: break
+            val (inLeft, inRight, valid) = chunk
+            val started = System.nanoTime()
+            val (outLeft, outRight) = separate(inLeft, inRight)
+            events.onChunk((System.nanoTime() - started) / NS_PER_MS, valid * MS_PER_S / sampleRate)
+            val block =
+                Block(
+                    outLeft.copyOfRange(trim, trim + valid),
+                    outRight.copyOfRange(trim, trim + valid),
+                    inLeft.copyOfRange(trim, trim + valid),
+                    inRight.copyOfRange(trim, trim + valid),
+                )
+            synchronized(lock) {
+                if (isStopped) return
                 blocks.addLast(block)
                 outFrames += valid
                 left.copyInto(left, 0, valid, size)
                 right.copyInto(right, 0, valid, size)
                 size -= valid
             }
-            !isStopped
         }
+        synchronized(lock) { isWorking = false }
     }
 
     // Waits for a full chunk, or the last one; null when stopped or done. The chunk, padded with silence at the
