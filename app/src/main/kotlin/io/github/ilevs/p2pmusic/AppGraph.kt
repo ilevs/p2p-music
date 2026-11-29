@@ -22,10 +22,8 @@ import io.github.ilevs.p2pmusic.playback.StreamController
 import io.github.ilevs.p2pmusic.playback.TorrentDataSource
 import io.github.ilevs.p2pmusic.search.AllSources
 import io.github.ilevs.p2pmusic.search.Knaben
-import io.github.ilevs.p2pmusic.search.MemoryCookieJar
 import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.ProxySettings
-import io.github.ilevs.p2pmusic.search.RuTracker
 import io.github.ilevs.p2pmusic.search.Rutor
 import io.github.ilevs.p2pmusic.search.SearchController
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
@@ -87,18 +85,15 @@ class AppGraph(
 
     val stream = StreamController(engine, soulseek, settings, player, scope, io)
 
-    private val cookies = MemoryCookieJar()
     private var trackerClient: Pair<ProxySettings?, OkHttpClient>? = null
-
-    private val tracker = RuTracker(client = ::trackerClient, credentials = { settings.load().credentials() })
 
     private val sources =
         AllSources(
-            listOf(tracker, Rutor(client = ::trackerClient)),
+            listOf(Rutor(client = ::trackerClient)),
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
-    val search = SearchController(sources, tracker, soulseek, engine, settings, scope, io)
+    val search = SearchController(sources, soulseek, engine, settings, scope, io)
 
     // The catalog is not blocked anywhere, so it goes direct, without the tracker proxy.
     private val catalogClient = OkHttpClient()
@@ -121,7 +116,7 @@ class AppGraph(
     internal fun trackerClient(): OkHttpClient {
         val proxy = settings.load().proxy()
         return trackerClient?.takeIf { it.first == proxy }?.second
-            ?: trackerHttpClient(proxy, cookies).also { trackerClient = proxy to it }
+            ?: trackerHttpClient(proxy).also { trackerClient = proxy to it }
     }
 }
 

@@ -1,8 +1,5 @@
 package io.github.ilevs.p2pmusic.search
 
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.net.Authenticator
 import java.net.InetSocketAddress
@@ -26,14 +23,10 @@ data class ProxySettings(
  * HTTP client for trackers, optionally through a SOCKS5 proxy. The proxy resolves host names,
  * so blocked domains work even when local DNS lies about them.
  */
-fun trackerHttpClient(
-    proxy: ProxySettings?,
-    cookieJar: CookieJar = CookieJar.NO_COOKIES,
-): OkHttpClient {
+fun trackerHttpClient(proxy: ProxySettings?): OkHttpClient {
     val builder =
         OkHttpClient
             .Builder()
-            .cookieJar(cookieJar)
             .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             // Sites behind Cloudflare turn away a client that names itself as a library.
             .addInterceptor { chain ->
@@ -67,20 +60,5 @@ private class SocksAuthenticator(
         }
 }
 
-/** Keeps cookies in memory for the life of the process, per host. */
-class MemoryCookieJar : CookieJar {
-    private val cookies = mutableMapOf<String, List<Cookie>>()
-
-    @Synchronized
-    override fun saveFromResponse(
-        url: HttpUrl,
-        cookies: List<Cookie>,
-    ) {
-        val names = cookies.map { it.name }.toSet()
-        this.cookies[url.host] = this.cookies[url.host].orEmpty().filterNot { it.name in names } + cookies
-    }
-
-    @Synchronized
-    override fun loadForRequest(url: HttpUrl): List<Cookie> =
-        cookies[url.host].orEmpty().filter { it.expiresAt > System.currentTimeMillis() }
-}
+// A bencoded .torrent is a dictionary that starts with its "announce" or "info" key.
+internal fun isTorrentFile(bytes: ByteArray): Boolean = bytes.isNotEmpty() && bytes[0] == 'd'.code.toByte()
