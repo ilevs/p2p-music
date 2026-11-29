@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -38,38 +39,40 @@ fun LibraryScreen(
     val state by catalog.state.collectAsState()
     var showArtists by rememberSaveable { mutableStateOf(false) }
     var artist by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val liked = state.liked.map { it.id }.toSet()
-    val ofArtist = { albums: List<Album> -> albums.filter { artist == null || it.artist == artist } }
+    // As typed, the albums whose title or artist holds the text.
+    val ofArtist = { albums: List<Album> ->
+        albums.filter {
+            (artist == null || it.artist == artist) &&
+                "${it.artist} ${it.title}".contains(query.trim(), ignoreCase = true)
+        }
+    }
     val likedAlbums = ofArtist(state.liked)
     val history = ofArtist(state.library.filterNot { it.id in liked })
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !showArtists,
-                onClick = { showArtists = false },
-                label = { Text(stringResource(R.string.albums)) },
-            )
-            FilterChip(
-                selected = showArtists,
-                onClick = {
-                    showArtists = true
-                    artist = null
-                },
-                label = { Text(stringResource(R.string.artists)) },
-            )
-            // The artist picked from the artists: a tap shows all albums again.
-            artist?.let {
-                InputChip(
-                    selected = true,
-                    onClick = { artist = null },
-                    label = { Text(it) },
-                    trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
-                )
-            }
-        }
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PillField(
+            query = query,
+            onQuery = { query = it },
+            name = R.string.library_search_field,
+            hint = R.string.library_search_hint,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+        LibraryChips(
+            showArtists = showArtists,
+            artist = artist,
+            onArtists = {
+                showArtists = it
+                artist = null
+            },
+            onAllArtists = { artist = null },
+        )
         LazyColumn {
             if (showArtists) {
-                artistItems(state.liked + state.library) {
+                artistItems(ofArtist(state.liked + state.library)) {
                     artist = it
                     showArtists = false
                 }
@@ -82,6 +85,36 @@ fun LibraryScreen(
             if (state.liked.isEmpty() && state.library.isEmpty()) {
                 item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
             }
+        }
+    }
+}
+
+/** Albums or artists; the artist picked from the artists, whose tap shows all albums again. */
+@Composable
+private fun LibraryChips(
+    showArtists: Boolean,
+    artist: String?,
+    onArtists: (Boolean) -> Unit,
+    onAllArtists: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = !showArtists,
+            onClick = { onArtists(false) },
+            label = { Text(stringResource(R.string.albums)) },
+        )
+        FilterChip(
+            selected = showArtists,
+            onClick = { onArtists(true) },
+            label = { Text(stringResource(R.string.artists)) },
+        )
+        artist?.let {
+            InputChip(
+                selected = true,
+                onClick = onAllArtists,
+                label = { Text(it) },
+                trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
+            )
         }
     }
 }
