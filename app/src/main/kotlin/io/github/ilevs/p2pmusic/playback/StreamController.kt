@@ -226,11 +226,10 @@ class StreamController(
                         .setAlbumTitle(current.torrentName)
                         // The notification and the car show it too.
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
-                        // The player's heart likes the album of the track playing, which can be another one.
-                        .setExtras(current.albumId?.let { id -> bundleOf(ALBUM_ID to id) })
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
-                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name))
+                        // The player's heart likes the album of the track playing, which can be another one.
+                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name, ALBUM_ID to current.albumId))
                         .build(),
                 ).build()
         }

@@ -75,7 +75,11 @@ internal fun playbackState(controller: StreamController): State<Playback> =
                     title = metadata.title?.toString().orEmpty(),
                     coverUrl = metadata.artworkUri?.toString(),
                     albumTitle = metadata.albumTitle?.toString(),
-                    albumId = controller.playingAlbumId(),
+                    albumId =
+                        player.currentMediaItem
+                            ?.mediaMetadata
+                            ?.extras
+                            ?.getString(ALBUM_ID),
                     positionMs = player.currentPosition,
                     durationMs = player.duration.coerceAtLeast(0L),
                     isPlaying = player.isPlaying,
@@ -85,16 +89,6 @@ internal fun playbackState(controller: StreamController): State<Playback> =
             delay(TICK_MS)
         }
     }
-
-/**
- * The catalog album of the track in the player: the one its queue was made for, else the opened album when the
- * track is one of its own: the API 27 emulator showed the item without its extras.
- */
-private fun StreamController.playingAlbumId(): String? {
-    val item = player.currentMediaItem ?: return null
-    return item.mediaMetadata.extras?.getString(ALBUM_ID)
-        ?: state.value.albumId?.takeIf { queueItems().any { it.mediaId == item.mediaId } }
-}
 
 /** The catalog album [id] among the liked, played and found ones. */
 internal fun CatalogState.album(id: String?): Album? =
