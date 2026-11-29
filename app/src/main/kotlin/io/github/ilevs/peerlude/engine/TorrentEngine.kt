@@ -11,9 +11,11 @@ import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.TorrentStatus
 import org.libtorrent4j.Vectors
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.FileCompletedAlert
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.load_torrent_limits
@@ -48,6 +50,8 @@ class TorrentEngine(
     private val settings: SettingsPack = SettingsPack(),
     /** Files of earlier sessions to keep on disk at the session start, by infohash and file index; null: all. */
     private val keep: ((hash: String, fileIndex: Int) -> Boolean)? = null,
+    /** Called on libtorrent's thread for each file that finished downloading. */
+    private val onFileDone: (TorrentRef) -> Unit = {},
 ) : Closeable {
     /** Cached .torrent files, `<infohash>.torrent`. */
     val torrentsDir = File(dataDir, "torrents")
@@ -93,9 +97,13 @@ class TorrentEngine(
                                 AlertType.PIECE_FINISHED.swig(),
                                 // The prefetch waits for it before it narrows a file to its first pieces.
                                 AlertType.FILE_PRIO.swig(),
+                                AlertType.FILE_COMPLETED.swig(),
                             )
 
                         override fun alert(alert: Alert<*>) {
+                            if (alert is FileCompletedAlert) {
+                                onFileDone(TorrentRef(alert.handle().infoHash().toHex(), alert.index()))
+                            }
                             lock.withLock { changed.signalAll() }
                         }
                     },
@@ -295,6 +303,38 @@ internal fun trimDownloads(
 
 /** The infohashes of every torrent opened before: their .torrent files are cached. */
 val TorrentEngine.cachedHashes: List<String> get() = torrentsDir.listFiles().orEmpty().map { it.nameWithoutExtension }
+
+/** An audio file of a cached torrent that is whole on disk: [name] is its path in the torrent [torrent]. */
+data class WholeFile(
+    val ref: TorrentRef,
+    val name: String,
+    val torrent: String,
+)
+
+// libtorrent checked these torrents' pieces in this run, so their file progress is what is on disk.
+private val CheckedStates =
+    setOf(TorrentStatus.State.DOWNLOADING, TorrentStatus.State.FINISHED, TorrentStatus.State.SEEDING)
+
+/**
+ * The audio files of every cached torrent that are whole on disk: found whole by libtorrent in this run, or else
+ * finished in an earlier one ([done], media URIs), and not deleted since by the cache limit, «Очистить» or the
+ * switches. Blocking.
+ */
+fun TorrentEngine.wholeAudio(done: Set<String>): List<WholeFile> =
+    torrentsDir.listFiles().orEmpty().flatMap { torrent ->
+        val hash = torrent.nameWithoutExtension
+        val info = runCatching { TorrentInfo(torrent) }.getOrNull() ?: return@flatMap emptyList()
+        val files = info.files()
+        val progress = find(hash)?.takeIf { it.status().state() in CheckedStates }?.fileProgress()
+        (0 until files.numFiles())
+            .filter { isAudioFile(files.fileName(it)) }
+            .filter { File(files.filePath(it, downloadsDir.path)).length() == files.fileSize(it) }
+            // libtorrent's word first: a file deleted and partly downloaded again may still be in [done].
+            .filter {
+                progress?.let { p -> p.getOrNull(it) == files.fileSize(it) }
+                    ?: (TorrentRef(hash, it).toUri() in done)
+            }.map { WholeFile(TorrentRef(hash, it), files.filePath(it), info.name()) }
+    }
 
 /** Bytes of [hash]'s downloaded files on disk. */
 fun TorrentEngine.downloadedBytes(hash: String): Long =

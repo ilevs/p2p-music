@@ -45,6 +45,8 @@
   <string name="library_search_hint">Find in the library</string>
   <string name="library">My albums</string>
   <string name="history">Listening history</string>
+  <string name="cached_tracks">On this device</string>
+  <string name="cached_empty">Tracks downloaded in full will show up here: they play without the internet too.</string>
   <string name="library_empty">Albums you liked or listened to will show up here.</string>
   <string name="recent_queries">Recent searches</string>
   <string name="like">Add to my albums: %1$s</string>
@@ -93,6 +95,11 @@
   <string name="repeat_one">Repeat track</string>
   <string name="shuffle_on">Shuffle on</string>
   <string name="shuffle_off">Shuffle off</string>
+  <string name="show_lyrics">Lyrics</string>
+  <string name="show_cover">Cover</string>
+  <string name="lyrics_loading">Looking for the lyrics…</string>
+  <string name="lyrics_missing">No lyrics found for this song</string>
+  <string name="lyrics_unsynced">Lyrics of another edition, not synced</string>
   <string name="album_not_on_trackers">Album “%1$s” was not found on the trackers (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; Soulseek doesn’t have “%2$s” either</string>
   <string name="album_soulseek_busy">%1$s; everyone on Soulseek who has “%2$s” is busy now</string>
