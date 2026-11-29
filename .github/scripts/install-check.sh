@@ -225,6 +225,23 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
+# Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
+# (Messaging on the emulator). Back returns to the player.
+python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
+for _ in $(seq 20); do
+  sleep 1
+  adb shell dumpsys window | grep "mCurrentFocus" | grep -v "$package" | grep -q "Window{" && break
+done || {
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
+  fail "The share button did not open the share sheet"
+}
+adb exec-out screencap -p > screen-share.png
+adb shell logcat -d -s peerlude:I | grep -q "share: magnet:?xt=urn:btih:$hash" || fail "Share did not send the release's magnet"
+adb shell input keyevent 4
+await_desc "Свернуть плеер" 10 || {
+  adb shell input keyevent 4
+  await_desc "Свернуть плеер" 10
+} || fail "Back from the share sheet did not return to the player"
 python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
 await_length "1:30" "The previous track does not play from the player"
 python3 "$here/tap.py" "Следующий трек" || fail "No next button in the player"
@@ -233,6 +250,19 @@ await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+echo "::endgroup::"
+
+echo "::group::Open a shared link"
+# The link the share button sends, for track 2 (file 1) of the local seeder's album. The app is closed first, as
+# on the phone of whoever gets the link; the album is on disk by now, so the time is the app's own.
+adb shell am force-stop "$package"
+link="https://ilevs.github.io/p2p-music/open/#magnet:?xt=urn:btih:$hash&x.pe=127.0.0.1:6882&so=1"
+link_opened=$(date +%s)
+# Quoted for the device's shell; the package is named because Android 12+ hands unverified links to the browser.
+adb shell "am start -a android.intent.action.VIEW -p $package -d '$link'"
+await_length "1:30" "A shared link does not play its track"
+echo "METRIC shared_link_to_sound_s=$(($(date +%s) - link_opened))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Трек 2. ' || fail "A shared link did not show its album's tracks"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the

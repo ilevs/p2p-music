@@ -154,7 +154,7 @@ class TorrentReaderTest {
         println("METRIC played_only_cache_track_start_ms=${(System.nanoTime() - started) / NANOS_IN_MS}")
         assertArrayEquals(track, readAll(TorrentReader(engine, ref, 0)))
 
-        engine.clear(setOf(hash))
+        engine.remove(engine.cachedHashes - hash)
         assertTrue(engine.downloadsDir.walk().any { it.isFile })
         engine.close()
         engine = TorrentEngine(File(temp.root, "engine"), localSettings(), keep = { _, _ -> false })
