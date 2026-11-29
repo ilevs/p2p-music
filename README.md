@@ -56,15 +56,34 @@ Requires Android 8.0 (API 26) or newer. An F-Droid release is being prepared.
 
 ## How it works
 
-```
- MusicBrainz / iTunes / Deezer        Rutor / NNM-Club / Knaben        Soulseek
-            │  albums                        │  torrents                   │  folders
-            ▼                                ▼                             ▼
-        catalog  ──────────────►  search + album picker  ───────────►  engine
-                                                                (libtorrent4j, Rust client)
-                                                                           │ bytes
-                                                                           ▼
-                                        Media3 ExoPlayer  ◄──  TorrentDataSource / SoulseekDataSource
+```mermaid
+flowchart LR
+    subgraph catalogs [Album catalogs]
+        MB[MusicBrainz]
+        IT[iTunes]
+        DZ[Deezer]
+        DC[Discogs]
+    end
+    subgraph indexes [Torrent indexes]
+        RT[Rutor]
+        NNM[NNM-Club]
+        KN[Knaben]
+        TC[torrents-csv]
+    end
+    SLSK[(Soulseek)]
+    SWARM[(BitTorrent swarm)]
+
+    catalogs -- albums and tracks --> CAT[catalog]
+    CAT --> PICK[search + album picker]
+    indexes -- releases --> PICK
+    PICK -- magnet --> TE[TorrentEngine<br/>libtorrent4j]
+    PICK -. no release .-> SE[SoulseekEngine<br/>Rust client]
+    SWARM <--> TE
+    SLSK <--> SE
+    TE -- pieces by deadline --> TDS[TorrentDataSource]
+    SE -- bytes --> SDS[SoulseekDataSource]
+    TDS --> PLAYER[Media3 ExoPlayer]
+    SDS --> PLAYER
 ```
 
 The player asks a custom Media3 `DataSource` for bytes; the data source sets piece deadlines in
@@ -77,8 +96,9 @@ exception: it needs a login, which the app creates on first use.
 
 | Kind | Services |
 |---|---|
-| Album catalogs | MusicBrainz + Cover Art Archive, iTunes Search API, Deezer API |
-| Torrent indexes | Rutor, NNM-Club, Knaben |
+| Album catalogs | MusicBrainz + Cover Art Archive, iTunes Search API, Deezer API, Discogs |
+| Torrent indexes | Rutor, NNM-Club, Knaben, torrents-csv |
+| Lyrics | lrclib.net |
 | Peer networks | BitTorrent (DHT and trackers), Soulseek |
 
 ## Roadmap
