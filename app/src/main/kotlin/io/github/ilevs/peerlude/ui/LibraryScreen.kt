@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.FilterChip
@@ -115,19 +117,23 @@ private fun LibraryChips(
     onShelf: (Shelf) -> Unit,
     onAllArtists: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One line that scrolls: on a 320 dp screen the chips wrapped their labels a letter or two per line.
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
         Shelf.entries.forEach {
             FilterChip(
                 selected = shelf == it,
                 onClick = { onShelf(it) },
-                label = { Text(stringResource(it.label)) },
+                label = { Text(stringResource(it.label), maxLines = 1) },
             )
         }
         artist?.let {
             InputChip(
                 selected = true,
                 onClick = onAllArtists,
-                label = { Text(it) },
+                label = { Text(it, maxLines = 1) },
                 trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
             )
         }
