@@ -10,9 +10,11 @@ import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.OpenedAlbum
 import io.github.ilevs.peerlude.playback.torrentAlbum
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,7 +67,11 @@ class SearchController(
         mutableState.update { it.copy(queries = settings.queries()) }
     }
 
+    // The search under way: a newer one, typed on, replaces it, so a slow older answer never covers a newer one.
+    private var searching: Job? = null
+
     fun search(query: String) {
+        searching?.cancel()
         run {
             val torrents = runCatching { source.search(query) }
             val found = torrents.getOrDefault(emptyList()).sortedByDescending { it.seeds }
@@ -81,7 +87,7 @@ class SearchController(
                 }
                 found to null
             }
-        }
+        }.let { searching = it }
     }
 
     /** The release or Soulseek folder of [result], ready to play; a folder's tracks start downloading. Blocking. */
@@ -106,17 +112,22 @@ class SearchController(
                     .take(MAX_FOLDERS)
             }
         val list = found.getOrDefault(emptyList())
-        folders = list.associateBy(::folderId)
+        // Added to, not replaced: a search cancelled by a newer one still ends here later, and replacing would drop
+        // the folders on screen (a tapped one then went to the trackers: "no element matching the predicate").
+        // shortcut: the map only grows, by MAX_FOLDERS a search; clear it if sessions search thousands of times.
+        folders = folders + list.associateBy(::folderId)
         val answer =
             found.exceptionOrNull()?.let { it.message ?: it.toString() }
                 ?: if (list.isEmpty()) "ничего не найдено" else "папок: ${list.size}, ниже"
         return list.map(::folderResult) to answer
     }
 
-    private fun run(block: () -> Pair<List<SearchResult>, String?>) {
+    private fun run(block: () -> Pair<List<SearchResult>, String?>): Job {
         mutableState.update { it.copy(isLoading = true, message = null) }
-        scope.launch {
+        return scope.launch {
             val result = runCatching { withContext(io) { block() } }
+            // Replaced by a newer search, which shows its own answer.
+            if (result.exceptionOrNull() is CancellationException) return@launch
             mutableState.update { state ->
                 result.fold(
                     onSuccess = { (results, message) ->

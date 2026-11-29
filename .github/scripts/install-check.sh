@@ -444,7 +444,9 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
-python3 "$here/tap.py" "Найти" || fail "No search button"
+# No search key: the search runs as the typing pauses (ilia, 2026-11-29).
+typed=$(date +%s)
+counted=
 for _ in $(seq 20); do
   sleep 1
   # Any release group by the band: the catalog lists several named like the album, and the 1975 one
@@ -452,6 +454,9 @@ for _ in $(seq 20); do
   # The rows of the first search stay until the answer comes: wait for a row titled as the second album.
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
+  [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
+  # Back hides the keyboard, which would take the tap on a row; with no keyboard it would leave the search.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
@@ -624,6 +629,18 @@ grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.x
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on an artist in the library does not show that artist's albums alone"
 }
+# The library's own search, as typed: back to all albums, then "Wish" keeps only that album.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
+python3 "$here/tap.py" "Поиск в библиотеке" || fail "No search field in the library"
+adb shell input text "Wish"
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml > ui.xml
+grep -q 'text="Wish You Were Here"' ui.xml && ! grep -q 'text="The Dark Side of the Moon"' ui.xml || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "The library's search does not keep only the albums it names"
+}
 # Which releases the three albums opened and how long each search and each try took.
 adb logcat -d -s peerlude:I | grep -E "search|open" | tail -30
 echo "::endgroup::"
@@ -765,6 +782,24 @@ if ! python3 "$here/tap.py" "Раздачи"; then
   adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
   python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
 fi
+# ilia, 2026-11-29 (v0.1.60, Pixel): searching "babangida" on this tab closed the app.
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
+# shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward
+adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
+adb shell input text "babangida"
+python3 "$here/tap.py" "Найти" || fail "No search button"
+# The rows of the search before stay until the answer: give the trackers and Soulseek their time.
+for _ in $(seq 15); do
+  sleep 2
+  adb shell pidof "$package" > /dev/null || break
+done
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+if ! adb shell pidof "$package" > /dev/null; then
+  adb logcat -d -b crash
+  adb logcat -d | grep -E "AndroidRuntime|$package" | tail -80
+  fail "The app died searching releases for babangida"
+fi
+adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -12
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))

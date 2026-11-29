@@ -43,6 +43,8 @@
   <string name="artists">Исполнители</string>
   <string name="artist">Исполнитель</string>
   <string name="clear">Сбросить</string>
+  <string name="library_search_field">Поиск в библиотеке</string>
+  <string name="library_search_hint">Найти в библиотеке</string>
   <string name="library">Мои альбомы</string>
   <string name="history">История прослушивания</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
