@@ -409,6 +409,8 @@ first_cover="$(python3 "$here/cover.py")" || fail "No cover on the player bar"
 # Then another album of the same artist: the player must leave the first and play the second. On ilia's phone
 # every album of an artist opened the same release on 2026-11-28. "Shine On You Crazy Diamond" opens the second.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
+# The albums alone: on top the band's own row would answer "=Pink Floyd" below.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip"
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))

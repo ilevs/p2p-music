@@ -2,6 +2,7 @@ package io.github.ilevs.p2pmusic.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,16 +56,20 @@ import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.catalog.Album
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.coverUrl
+import io.github.ilevs.p2pmusic.catalog.normalize
 import io.github.ilevs.p2pmusic.search.SearchController
 import io.github.ilevs.p2pmusic.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
+private const val TOP_ARTISTS = 3
 
-/** What the results show: the catalog's albums, their artists, or the trackers' releases. */
+/** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
+ * trackers' releases. */
 private enum class Kind(
     @param:StringRes val title: Int,
 ) {
+    Top(R.string.top),
     Albums(R.string.albums),
     Artists(R.string.artists),
     Releases(R.string.releases),
@@ -82,7 +88,7 @@ fun SearchScreen(
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf(Kind.Albums) }
+    var kind by rememberSaveable { mutableStateOf(Kind.Top) }
     val showAlbums = kind != Kind.Releases
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
@@ -100,11 +106,7 @@ fun SearchScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search, cast = cast)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Kind.entries.forEach {
-                FilterChip(selected = kind == it, onClick = { kind = it }, label = { Text(stringResource(it.title)) })
-            }
-        }
+        KindChips(kind, onKind = { kind = it })
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
         message?.let {
@@ -123,8 +125,8 @@ fun SearchScreen(
             }, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
-                albums = catalogState.albums.takeIf { showAlbums },
-                artists = kind == Kind.Artists,
+                albums = catalogState.albums.takeIf { showAlbums && kind != Kind.Artists },
+                artists = artists(kind, catalogState.albums, query),
                 onArtist = {
                     // The artist's own albums: search for the name alone.
                     query = it
@@ -139,6 +141,36 @@ fun SearchScreen(
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun KindChips(
+    kind: Kind,
+    onKind: (Kind) -> Unit,
+) {
+    // Four chips are wider than a phone: they scroll.
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        Kind.entries.forEach {
+            FilterChip(selected = kind == it, onClick = { onKind(it) }, label = { Text(stringResource(it.title)) })
+        }
+    }
+}
+
+/** Each artist of [albums] once, by their likeliest album; on top only those the [query] names, a few. */
+private fun artists(
+    kind: Kind,
+    albums: List<Album>,
+    query: String,
+): List<Album> {
+    val artists = albums.distinctBy { it.artist }
+    return when (kind) {
+        Kind.Artists -> artists
+        Kind.Top -> artists.filter { normalize(it.artist) in normalize(query) }.take(TOP_ARTISTS)
+        else -> emptyList()
     }
 }
 
@@ -219,7 +251,7 @@ private fun SearchBar(
 @Composable
 private fun SearchResults(
     albums: List<Album>?,
-    artists: Boolean,
+    artists: List<Album>,
     onArtist: (String) -> Unit,
     liked: Set<String>,
     results: List<SearchResult>,
@@ -229,19 +261,17 @@ private fun SearchResults(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
-        if (albums != null && artists) {
-            // Each artist once, by the cover of their likeliest album.
-            items(albums.distinctBy { it.artist }, key = { it.artist }) { album ->
-                TwoLineRow(
-                    title = album.artist,
-                    details = stringResource(R.string.artist),
-                    onClick = { onArtist(album.artist) },
-                    coverUrl = album.coverUrl,
-                    coverShape = CircleShape,
-                )
-                HorizontalDivider()
-            }
-        } else if (albums != null) {
+        items(artists, key = { "artist/${it.artist}" }) { album ->
+            TwoLineRow(
+                title = album.artist,
+                details = stringResource(R.string.artist),
+                onClick = { onArtist(album.artist) },
+                coverUrl = album.coverUrl,
+                coverShape = CircleShape,
+            )
+            HorizontalDivider()
+        }
+        if (albums != null) {
             albumItems(albums, liked, onAlbum, onLike)
         } else {
             items(results, key = { "${it.source}/${it.id}" }) { result ->
