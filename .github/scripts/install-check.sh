@@ -347,7 +347,7 @@ python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Текст"[^>]*checked="true"' || fail "The lyrics button did not turn on"
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
   adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
   sleep 1
 done
@@ -356,7 +356,7 @@ adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
-python3 "$here/tap.py" "=Текст" || fail "No lyrics button over the lyrics"
+python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml

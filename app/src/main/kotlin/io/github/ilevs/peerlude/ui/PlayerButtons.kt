@@ -150,13 +150,13 @@ internal fun PlayModes(
                 }
             Icon(painterResource(icon), stringResource(label))
         }
-        // Swaps the cover for the playing track's lyrics.
+        // Swaps the cover for the playing track's lyrics; the label says what a tap shows.
         FilledTonalIconToggleButton(
             checked = showLyrics,
             onCheckedChange = onLyrics,
             modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
         ) {
-            Text(stringResource(R.string.show_lyrics))
+            Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
         }
         FilledTonalIconToggleButton(
             checked = shuffle,
