@@ -1,17 +1,24 @@
 package io.github.ilevs.peerlude.library
 
+import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.UserSettings
+import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.toUri
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.thread
 import kotlin.random.Random
 
 class AlbumCacheTest {
@@ -96,6 +103,38 @@ class AlbumCacheTest {
             evict(cached, capacity.toLong()).forEach(uses::remove)
         }
         return hits.toDouble() / PLAYS
+    }
+
+    @Test
+    fun likedAlbumsArePinnedWhateverTheirSource() {
+        val torrent = SavedAlbum(Album("t", "T", "A", "2000"), HASH)
+        val soulseek = "slsk:user/Album"
+        val keys = mapOf("s" to soulseek, "other" to "slsk:user/Other")
+        val pinned = pinnedKeys(setOf("shown"), setOf("t", "s"), listOf(torrent), keys)
+        assertEquals(setOf("shown", HASH, soulseek), pinned)
+        val albums = (pinned + "slsk:user/Other").map { CachedAlbum(it, SIZE, 0.0, it in pinned) }
+        assertEquals(listOf("slsk:user/Other"), evict(albums, 0))
+    }
+
+    @Test
+    fun evictionWaitsOutAnAlbumThatOpens() {
+        val lock = ReentrantReadWriteLock()
+        val opening = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val open =
+            thread {
+                lock.read {
+                    opening.countDown()
+                    done.await()
+                }
+            }
+        opening.await()
+        var ran = false
+        assertNull(lock.unlessOpening { ran = true })
+        assertFalse(ran)
+        done.countDown()
+        open.join()
+        assertEquals(1, lock.unlessOpening { 1 })
     }
 
     private fun pick(

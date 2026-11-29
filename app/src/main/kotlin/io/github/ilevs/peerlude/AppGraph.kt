@@ -35,6 +35,8 @@ import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.library.folders
+import io.github.ilevs.peerlude.library.pinnedKeys
+import io.github.ilevs.peerlude.library.unlessOpening
 import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import io.github.ilevs.peerlude.playback.MeteredRenderers
@@ -56,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.locks.ReentrantReadWriteLock
 
 // Start playing after half a second of audio; keep up to two minutes decoded ahead,
 // the file is on disk anyway. Tune with the startup numbers from the stream screen.
@@ -100,6 +103,9 @@ class AppGraph(
 
     val scope = MainScope()
 
+    // Opens read, eviction writes: an album never goes while one opens.
+    private val openLock = ReentrantReadWriteLock()
+
     init {
         scope.launch(io) {
             val start = settings.load()
@@ -117,7 +123,7 @@ class AppGraph(
     }
 
     val stream =
-        StreamController(engine, soulseek, settings, player, scope, io, meter, onShown = { shown ->
+        StreamController(engine, soulseek, settings, player, scope, io, meter, openLock, onShown = { shown ->
             val keep = setOfNotNull(shown, playingKey())
             scope.launch(io) { evictCache(keep) }
         })
@@ -204,13 +210,19 @@ class AppGraph(
     private fun playingKey(): String? = player.currentMediaItem?.mediaId?.let(soulseek::albumKey)
 
     /**
-     * Deletes the least used albums, torrents and Soulseek folders, over the cache limit; [keep] and the liked
-     * albums stay. Blocking. shortcut: a liked Soulseek album is not pinned, the history keeps no key for it.
+     * Deletes the least used albums, torrents and Soulseek folders, over the cache limit; [keep], the last played,
+     * the liked albums and any album opening now stay. Blocking.
      */
     private fun evictCache(keep: Set<String>) {
+        // Skipped while an album opens: its show runs the eviction again.
+        openLock.unlessOpening { evictIdle(keep) }
+    }
+
+    private fun evictIdle(keep: Set<String>) {
         val limit = settings.load().cacheLimitBytes() ?: return
         val liked = settings.liked().mapTo(HashSet()) { it.id }
-        val pinned = keep + settings.library().filter { it.album.id in liked }.map { it.hash }
+        val kept = keep + setOfNotNull(settings.lastPlayed()?.hash)
+        val pinned = pinnedKeys(kept, liked, settings.library(), settings.albumKeys)
         val uses = settings.uses
         val now = System.currentTimeMillis()
         val folders = soulseek.folders

@@ -27,6 +27,7 @@ import io.github.ilevs.peerlude.engine.restart
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.engine.trackerCounts
 import io.github.ilevs.peerlude.library.albumKey
+import io.github.ilevs.peerlude.library.keyAlbum
 import io.github.ilevs.peerlude.library.use
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +44,9 @@ import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.TorrentHandle
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.logging.Logger
+import kotlin.concurrent.read
 
 private const val STATS_INTERVAL_MS = 1_000L
 private const val MAX_RESTARTS = 3
@@ -110,6 +113,8 @@ class StreamController(
     private val io: CoroutineDispatcher,
     /** The loudness of what [player] plays; the app's player feeds it, see [MeteredRenderers]. */
     val meter: LoudnessMeter = LoudnessMeter(),
+    /** Held for reading while an album opens, so the cache eviction leaves it alone. */
+    private val openLock: ReentrantReadWriteLock = ReentrantReadWriteLock(),
     /** Called on the main thread with the [albumKey] of each album shown. */
     private val onShown: (String) -> Unit = {},
 ) {
@@ -216,7 +221,9 @@ class StreamController(
             val result =
                 runCatching {
                     withContext(io) {
-                        openSending(engine, playAt, { mine != opens }, sounded::contains, open).also(onOpened)
+                        openLock.read {
+                            openSending(engine, playAt, { mine != opens }, sounded::contains, open).also(onOpened)
+                        }
                     }
                 }
             // A slower open of an album tapped earlier must not replace the one tapped after it.
@@ -227,6 +234,7 @@ class StreamController(
                     hash = album.hash
                     (album.hash ?: album.files.firstNotNullOfOrNull { it.uri }?.let(soulseek::albumKey))?.let {
                         settings.use(it, System.currentTimeMillis())
+                        state.value.albumId?.let { id -> settings.keyAlbum(id, it) }
                         onShown(it)
                     }
                     restarts = 0
