@@ -2,10 +2,15 @@ package io.github.ilevs.peerlude.library
 
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
+import io.github.ilevs.peerlude.engine.SoulseekEngine
+import io.github.ilevs.peerlude.engine.parseSoulseekUri
+import io.github.ilevs.peerlude.engine.parseTorrentUri
+import java.io.File
 import kotlin.math.pow
 
 // A week: an album played daily keeps a high score, one played once a month ago is worth little.
 private const val HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000.0
+private const val SOULSEEK_KEY = "slsk:"
 private const val BYTES_PER_GB = 1_000_000_000.0
 
 // Below this an album is as good as never used, and its entry goes: about 46 days after its last use.
@@ -68,3 +73,18 @@ fun UserSettings.cacheLimitBytes(): Long? =
         .toDoubleOrNull()
         ?.takeIf { it >= 0 }
         ?.let { (it * BYTES_PER_GB).toLong() }
+
+/** What the cache counts uses and sizes by: a torrent's infohash, or `slsk:<user>/<folder>` for Soulseek files. */
+fun SoulseekEngine.albumKey(mediaId: String): String? =
+    parseTorrentUri(mediaId)?.hash
+        ?: parseSoulseekUri(mediaId)?.let { SOULSEEK_KEY + target(it).parentFile?.relativeTo(dir)?.path }
+
+/** The Soulseek folders on disk, by [albumKey]. */
+val SoulseekEngine.folders: Map<String, File>
+    get() =
+        dir
+            .listFiles()
+            .orEmpty()
+            .flatMap { it.listFiles().orEmpty().toList() }
+            .filter { it.isDirectory }
+            .associateBy { SOULSEEK_KEY + it.relativeTo(dir).path }
