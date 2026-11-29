@@ -45,10 +45,26 @@ adb logcat -c
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LEANBACK_LAUNCHER 1
 for _ in $(seq 20); do
-  screen | grep -q 'text="Поиск"' && break
+  screen | grep -qE 'text="(Поиск|Кого вы слушаете\?)"' && break
   sleep 1
 done || fail "No search screen after launch"
-metric tv_launch_to_ui_s "$launched"
+# The first launch asks for the user's taste: its grid and buttons must be reachable by remote too.
+if screen | grep -q 'text="Кого вы слушаете'; then
+  # The field may hold the focus with the keyboard up, which then takes the remote's keys; back closes it.
+  adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
+  metric tv_launch_to_poll_s "$launched"
+  dpad "Пропустить" DOWN 4 || fail "The taste poll's skip button cannot be reached by remote"
+  key CENTER
+  skipped=$(date +%s)
+  for _ in $(seq 10); do
+    screen | grep -q 'text="Поиск"' && break
+    sleep 1
+  done
+  metric tv_poll_skip_to_ui_s "$skipped"
+else
+  # Without the poll; with it, the remote's presses through the poll would count as the app's time.
+  metric tv_launch_to_ui_s "$launched"
+fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
