@@ -99,7 +99,7 @@ class CatalogController(
             CatalogState(
                 library = settings.library().map { it.album },
                 liked = settings.liked(),
-                likedArtists = settings.likedArtists(),
+                likedArtists = settings.likedArtists,
             ),
         )
     val state: StateFlow<CatalogState> = mutableState.asStateFlow()
@@ -109,16 +109,21 @@ class CatalogController(
     // Soulseek albums raced in this run, by catalog id: their files keep downloading, so going back needs no race.
     private val soulseekAlbums = ConcurrentHashMap<String, OpenedAlbum>()
 
-    /** Puts [album] in "Мои альбомы", or takes it out when it is there. */
-    fun toggleLike(album: Album) {
-        settings.setLiked(album, state.value.liked.none { it.id == album.id })
-        mutableState.update { it.copy(liked = settings.liked()) }
-    }
-
-    /** Puts the artist of [album] in "Любимые исполнители", or takes them out when they are there. */
-    fun toggleArtistLike(album: Album) {
-        settings.setArtistLiked(album, state.value.likedArtists.none { it.artist == album.artist })
-        mutableState.update { it.copy(likedArtists = settings.likedArtists()) }
+    /**
+     * Puts [album] in "Мои альбомы", or with [artist] its artist in "Любимые исполнители"; takes it out when it is
+     * there.
+     */
+    fun toggleLike(
+        album: Album,
+        artist: Boolean = false,
+    ) {
+        if (artist) {
+            val liked = state.value.likedArtists.none { it.artist == album.artist }
+            settings.likedArtists = withLike(settings.likedArtists, album, liked, Album::artist)
+        } else {
+            settings.setLiked(album, state.value.liked.none { it.id == album.id })
+        }
+        mutableState.update { it.copy(liked = settings.liked(), likedArtists = settings.likedArtists) }
     }
 
     /**
@@ -255,7 +260,7 @@ class CatalogController(
                     saved.toJson().put("torrent", torrent?.readBytes()?.let(Base64.getEncoder()::encodeToString))
                 }
             val liked = JSONArray(settings.liked().map { it.toJson() })
-            val artists = JSONArray(settings.likedArtists().map { it.toJson() })
+            val artists = JSONArray(settings.likedArtists.map { it.toJson() })
             val file =
                 JSONObject().put("albums", JSONArray(albums)).put("liked", liked).put("liked_artists", artists)
             output.use { it.write(file.toString().toByteArray()) }
@@ -271,7 +276,7 @@ class CatalogController(
             val liked = parseAlbums(file.optJSONArray("liked")?.toString() ?: "[]")
             liked.reversed().forEach { settings.setLiked(it, true) }
             val artists = parseAlbums(file.optJSONArray("liked_artists")?.toString() ?: "[]")
-            artists.reversed().forEach { settings.setArtistLiked(it, true) }
+            settings.likedArtists = (artists + settings.likedArtists).distinctBy { it.artist }
             val albums = file.getJSONArray("albums")
             // Oldest first, so the file's order survives addToLibrary putting each one on top.
             for (i in albums.length() - 1 downTo 0) {
@@ -288,7 +293,7 @@ class CatalogController(
             }
             val library = settings.library().map { it.album }
             mutableState.update {
-                it.copy(library = library, liked = settings.liked(), likedArtists = settings.likedArtists())
+                it.copy(library = library, liked = settings.liked(), likedArtists = settings.likedArtists)
             }
             "Добавлено альбомов: ${albums.length()}"
         }
@@ -306,6 +311,17 @@ class CatalogController(
 }
 
 // An album played before is in the history; one that only Soulseek had is still in the search results.
+/** [albums] with [album] first when [liked], else without it; [key] tells which entry is the same one. */
+internal fun withLike(
+    albums: List<Album>,
+    album: Album,
+    liked: Boolean,
+    key: (Album) -> String,
+): List<Album> {
+    val others = albums.filterNot { key(it) == key(album) }
+    return if (liked) listOf(album) + others else others
+}
+
 internal fun findAlbum(
     settings: SettingsStore,
     found: List<Album>,

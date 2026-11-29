@@ -44,6 +44,7 @@ fun LibraryScreen(
     val likedAlbums = ofArtist(state.liked)
     val history = ofArtist(state.library.filterNot { it.id in liked })
     val likedArtists = state.likedArtists.map { it.artist }.toSet()
+    val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
     val onArtist = { name: String ->
         if ((state.liked + state.library).any { it.artist == name }) {
             artist = name
@@ -53,38 +54,18 @@ fun LibraryScreen(
         }
     }
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !showArtists,
-                onClick = { showArtists = false },
-                label = { Text(stringResource(R.string.albums)) },
-            )
-            FilterChip(
-                selected = showArtists,
-                onClick = {
-                    showArtists = true
-                    artist = null
-                },
-                label = { Text(stringResource(R.string.artists)) },
-            )
-            // The artist picked from the artists: a tap shows all albums again.
-            artist?.let {
-                InputChip(
-                    selected = true,
-                    onClick = { artist = null },
-                    label = { Text(it) },
-                    trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
-                )
-            }
+        LibraryChips(showArtists, artist) {
+            showArtists = it
+            artist = null
         }
         LazyColumn {
             if (showArtists) {
                 val all = state.likedArtists + state.liked + state.library
-                artistItems(all, likedArtists, onArtist, catalog::toggleArtistLike)
+                artistItems(all, likedArtists, onArtist, onArtistLike)
             } else {
                 if (artist == null && state.likedArtists.isNotEmpty()) {
                     item { Header(R.string.liked_artists) }
-                    artistItems(state.likedArtists, likedArtists, onArtist, catalog::toggleArtistLike)
+                    artistItems(state.likedArtists, likedArtists, onArtist, onArtistLike)
                 }
                 if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
                 albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
@@ -94,6 +75,35 @@ fun LibraryScreen(
             if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
                 item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
             }
+        }
+    }
+}
+
+/** Albums or artists; and the artist picked from the artists, whose tap shows all albums again. */
+@Composable
+private fun LibraryChips(
+    showArtists: Boolean,
+    artist: String?,
+    onShowArtists: (Boolean) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = !showArtists,
+            onClick = { onShowArtists(false) },
+            label = { Text(stringResource(R.string.albums)) },
+        )
+        FilterChip(
+            selected = showArtists,
+            onClick = { onShowArtists(true) },
+            label = { Text(stringResource(R.string.artists)) },
+        )
+        artist?.let {
+            InputChip(
+                selected = true,
+                onClick = { onShowArtists(false) },
+                label = { Text(it) },
+                trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
+            )
         }
     }
 }

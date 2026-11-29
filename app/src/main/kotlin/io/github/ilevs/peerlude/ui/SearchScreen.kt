@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,14 +104,13 @@ fun SearchScreen(
             controller.rememberQuery(query.trim())
         }
     }
-    // An artist tapped in the library with none of their albums there: their albums from the catalog.
-    LaunchedEffect(artistQuery) {
-        artistQuery ?: return@LaunchedEffect
-        query = artistQuery
+    // The artist's own albums: search for the name alone.
+    val searchArtist = { name: String ->
+        query = name
         kind = Kind.Albums
         search()
-        onArtistQuery()
     }
+    ArtistQuery(artistQuery, onArtistQuery, searchArtist)
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -137,22 +137,30 @@ fun SearchScreen(
             SearchResults(
                 albums = catalogState.albums.takeIf { showAlbums && kind != Kind.Artists },
                 artists = artists(kind, catalogState.albums, query),
-                onArtist = {
-                    // The artist's own albums: search for the name alone.
-                    query = it
-                    kind = Kind.Albums
-                    search()
-                },
-                liked = catalogState.liked.map { it.id }.toSet(),
-                likedArtists = catalogState.likedArtists.map { it.artist }.toSet(),
+                onArtist = searchArtist,
+                catalog = catalog,
                 results = state.results,
                 onAlbum = onAlbum,
-                onLike = catalog::toggleLike,
-                onArtistLike = catalog::toggleArtistLike,
                 onOpen = onOpen,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+/** Searches the albums of [artistQuery], an artist tapped in the library, once it is set; then [onDone]. */
+@Composable
+private fun ArtistQuery(
+    artistQuery: String?,
+    onDone: () -> Unit,
+    onSearch: (String) -> Unit,
+) {
+    val done by rememberUpdatedState(onDone)
+    val search by rememberUpdatedState(onSearch)
+    LaunchedEffect(artistQuery) {
+        artistQuery ?: return@LaunchedEffect
+        search(artistQuery)
+        done()
     }
 }
 
@@ -278,19 +286,17 @@ private fun SearchResults(
     albums: List<Album>?,
     artists: List<Album>,
     onArtist: (String) -> Unit,
-    liked: Set<String>,
-    likedArtists: Set<String>,
+    catalog: CatalogController,
     results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
-    onLike: (Album) -> Unit,
-    onArtistLike: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by catalog.state.collectAsState()
     LazyColumn(modifier = modifier) {
-        artistItems(artists, likedArtists, onArtist, onArtistLike)
+        artistItems(artists, state.likedArtists.map { it.artist }.toSet(), onArtist) { catalog.toggleLike(it, true) }
         if (albums != null) {
-            albumItems(albums, liked, onAlbum, onLike)
+            albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike)
         } else {
             items(results, key = { "${it.source}/${it.id}" }) { result ->
                 TwoLineRow(

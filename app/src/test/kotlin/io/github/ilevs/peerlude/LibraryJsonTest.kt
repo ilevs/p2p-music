@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude
 
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.catalog.withLike
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

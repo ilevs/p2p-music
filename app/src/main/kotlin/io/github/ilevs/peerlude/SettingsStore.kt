@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude
 import android.content.Context
 import androidx.core.content.edit
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.catalog.withLike
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.library.Use
@@ -97,17 +98,6 @@ internal fun parseLibrary(json: String): List<SavedAlbum> {
 internal fun parseAlbums(json: String): List<Album> {
     val array = JSONArray(json)
     return (0 until array.length()).map { array.getJSONObject(it).toAlbum() }
-}
-
-/** [albums] with [album] first when [liked], else without it; [key] tells which entry is the same one. */
-internal fun withLike(
-    albums: List<Album>,
-    album: Album,
-    liked: Boolean,
-    key: (Album) -> String,
-): List<Album> {
-    val others = albums.filterNot { key(it) == key(album) }
-    return if (liked) listOf(album) + others else others
 }
 
 /** The newest [LIBRARY_SIZE] played albums, and every liked one older than that: it keeps its release. */
@@ -219,15 +209,9 @@ class SettingsStore(
     }
 
     /** "Любимые исполнители", newest first: each one by an album of theirs, for the name and the cover. */
-    fun likedArtists(): List<Album> = parseAlbums(prefs.getString(LIKED_ARTISTS, "[]").orEmpty())
-
-    fun setArtistLiked(
-        artist: Album,
-        liked: Boolean,
-    ) {
-        val artists = withLike(likedArtists(), artist, liked, Album::artist)
-        prefs.edit { putString(LIKED_ARTISTS, JSONArray(artists.map { it.toJson() }).toString()) }
-    }
+    var likedArtists: List<Album>
+        get() = parseAlbums(prefs.getString(LIKED_ARTISTS, "[]").orEmpty())
+        set(value) = prefs.edit { putString(LIKED_ARTISTS, JSONArray(value.map { it.toJson() }).toString()) }
 
     /** The search history: what the user searched for, newest first. */
     fun queries(): List<String> {
