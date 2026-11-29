@@ -137,10 +137,29 @@ private fun ScreenContent(
 ) {
     val toAlbum = { onScreen(Screen.Album) }
     when (top) {
-        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onBack, toAlbum, modifier)
-        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
-        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
+        Screen.Album -> {
+            StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
+        }
+
+        Screen.Player -> {
+            PlayerScreen(
+                graph.stream,
+                graph.catalog,
+                graph.cast,
+                graph.waveforms,
+                onBack,
+                toAlbum,
+                modifier,
+            )
+        }
+
+        Screen.Debug -> {
+            DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        }
+
+        null -> {
+            TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
+        }
     }
 }
 

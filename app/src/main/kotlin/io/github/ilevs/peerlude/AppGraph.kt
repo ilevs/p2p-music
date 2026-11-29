@@ -37,6 +37,7 @@ import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
+import io.github.ilevs.peerlude.playback.Waveforms
 import io.github.ilevs.peerlude.search.AllSources
 import io.github.ilevs.peerlude.search.Knaben
 import io.github.ilevs.peerlude.search.NnmClub
@@ -79,6 +80,9 @@ class AppGraph(
 
     // The loudness of what the main player plays, for the full player's glow.
     private val meter = LoudnessMeter()
+
+    // The full player's seek bar draws the playing track's waveform.
+    val waveforms = Waveforms(engine, soulseek, File(context.cacheDir, "waveforms"))
 
     val player: ExoPlayer =
         playerBuilder(context)

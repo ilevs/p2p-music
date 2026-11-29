@@ -178,6 +178,14 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
+# The seek bar draws the playing track's waveform from its file on disk; the log says how long the decode took.
+for _ in $(seq 20); do
+  sleep 1
+  adb shell logcat -d -s peerlude:I | grep -q "waveform «03 Дождь" && break
+done || fail "The player drew no waveform for the playing track"
+decode_ms="$(adb shell logcat -d -s peerlude:I | grep -o "waveform «03 Дождь[^»]*»: [0-9]* ms" | tail -1 | grep -oE "[0-9]+ ms" | cut -d" " -f1)"
+echo "METRIC waveform_decode_ms=$decode_ms" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-waveform.png
 # Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
 # (Messaging on the emulator). Back returns to the player.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"

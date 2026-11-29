@@ -1,6 +1,9 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,10 +12,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,11 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,9 +48,18 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.playback.UNKNOWN_BAR
+import io.github.ilevs.peerlude.playback.WAVEFORM_BARS
+import io.github.ilevs.peerlude.playback.Waveforms
 
 // The cover's share of its square; the glow shows in the rest.
 private const val COVER_PART = 0.82f
+
+// A waveform bar's share of its slot, and how faint the bars not played yet, and not downloaded yet, are.
+private const val BAR_PART = 0.6f
+private const val REST_ALPHA = 0.35f
+private const val UNKNOWN_ALPHA = 0.15f
+private const val GROW_MS = 600
 
 /** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
 @Composable
@@ -50,6 +67,7 @@ fun PlayerScreen(
     controller: StreamController,
     catalog: CatalogController,
     cast: CastController,
+    waveforms: Waveforms,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,7 +99,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
                 PlayerCover(controller, playback, Modifier.fillMaxHeight())
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.weight(1f))
+                PlayerControls(controller, catalog, waveforms, playback, onAlbum, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -92,7 +110,7 @@ fun PlayerScreen(
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
                     PlayerCover(controller, playback)
                 }
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, waveforms, playback, onAlbum, Modifier.fillMaxWidth())
             }
         }
     }
@@ -115,6 +133,7 @@ private fun PlayerCover(
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
+    waveforms: Waveforms,
     playback: Playback,
     onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
@@ -140,19 +159,25 @@ private fun PlayerControls(
             ShareButton(controller, listOfNotNull(playback.title, album?.artist).joinToString(" — "))
             PlayerMenu(controller, onAlbum)
         }
-        Seek(controller, playback)
+        Seek(controller, waveforms, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
         PlayModes(controller.player)
     }
 }
 
+/** The seek bar over the playing track's waveform, which shows once the track is all on disk. */
+@OptIn(ExperimentalMaterial3Api::class) // Slider's track slot
 @Composable
 private fun Seek(
     controller: StreamController,
+    waveforms: Waveforms,
     playback: Playback,
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
     val position = positionText(playback)
+    val bars by produceState<FloatArray?>(null, playback.mediaId) {
+        playback.mediaId?.let { id -> waveforms.of(id).collect { value = it } }
+    }
     Column {
         Slider(
             value = if (dragFraction >= 0f) dragFraction else playback.fraction,
@@ -163,6 +188,7 @@ private fun Seek(
             },
             enabled = playback.durationMs > 0,
             modifier = Modifier.semantics { contentDescription = position },
+            track = { Waveform(bars, it.value) },
         )
         Row {
             val small = MaterialTheme.typography.bodySmall
@@ -172,6 +198,43 @@ private fun Seek(
                 Text(text = formatTime(playback.positionMs), style = small, modifier = Modifier.weight(1f))
             }
             Text(text = formatTime(playback.durationMs), style = small)
+        }
+    }
+}
+
+/**
+ * The track's loudness as bars, those up to [played] (0 to 1) in the accent colour. The parts not downloaded yet,
+ * and the whole track until its first bars are known, are faint dots.
+ */
+@Composable
+private fun Waveform(
+    bars: FloatArray?,
+    played: Float,
+) {
+    val playedColor = MaterialTheme.colorScheme.primary
+    val restColor = MaterialTheme.colorScheme.onSurface.copy(alpha = REST_ALPHA)
+    val unknownColor = MaterialTheme.colorScheme.onSurface.copy(alpha = UNKNOWN_ALPHA)
+    // A bar grows out of its dot when its part comes in, and moves smoothly when a louder part rescales the rest.
+    val levels = List(WAVEFORM_BARS) { animateFloatAsState(bars?.getOrNull(it) ?: UNKNOWN_BAR, tween(GROW_MS)) }
+    Canvas(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        val step = size.width / WAVEFORM_BARS
+        val width = step * BAR_PART
+        repeat(WAVEFORM_BARS) { bar ->
+            val isKnown = (bars?.getOrNull(bar) ?: UNKNOWN_BAR) != UNKNOWN_BAR
+            val height = maxOf(width, size.height * levels[bar].value)
+            val x = step * bar + step / 2
+            drawLine(
+                color =
+                    when {
+                        x <= size.width * played -> playedColor
+                        isKnown -> restColor
+                        else -> unknownColor
+                    },
+                start = Offset(x, center.y - height / 2),
+                end = Offset(x, center.y + height / 2),
+                strokeWidth = width,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }
