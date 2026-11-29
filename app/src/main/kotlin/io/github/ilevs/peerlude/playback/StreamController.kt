@@ -192,7 +192,7 @@ class StreamController(
      * and the first track's opening bytes come in meanwhile, so a tap on it sounds at once. With [playAt] (another
      * source of the album playing), that track plays as soon as its opening bytes are in, so the sound goes on; a
      * source that does not send them in time is an error, and the track before plays on. [onOpened] runs off the
-     * main thread for an album that opened (and, with [playAt], sends).
+     * main thread for an album that opened (and, with [playAt], sends). [playFile] picks a file to play at once.
      */
     fun openAlbum(
         coverUrl: String?,
@@ -200,10 +200,11 @@ class StreamController(
         opening: String? = null,
         playAt: Int? = null,
         onOpened: (OpenedAlbum) -> Unit = {},
+        playFile: ((AudioFile) -> Boolean)? = null,
         open: () -> OpenedAlbum,
     ) {
         val before = state.value
-        val linked = linkedFile.also { linkedFile = null }
+        val linked = linkedFile.also { linkedFile = null } ?: playFile
         mutableState.update { StreamState(isLoading = true, albumId = albumId, opening = opening) }
         watchStats()
         val mine = ++opens
