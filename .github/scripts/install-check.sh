@@ -293,6 +293,13 @@ echo "::group::Find an album and play it"
 adb shell am force-stop "$package"
 adb logcat -c
 # Seconds since $2 for the step $1 of the user's path, into the job summary. Rough: a screen dump takes seconds.
+# Which of the best releases by the tracker numbers sent its first track first, for the album just opened;
+# nearly always 1 would mean the race is not needed.
+race_winner() {
+  local winner
+  winner=$(adb logcat -d -s peerlude:I | grep -oE 'release race: winner [0-9]+' | tail -1 | grep -oE '[0-9]+$' || true)
+  if [ -n "$winner" ]; then echo "METRIC $1=$winner" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
+}
 metric() {
   echo "METRIC $1=$(($(date +%s) - $2))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
@@ -371,6 +378,7 @@ fi
 metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
+race_winner pick_race_winner_rank
 adb exec-out screencap -p > screen-album.png
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
@@ -599,6 +607,7 @@ for attempt in 1 2; do
   [ "$restarts" -eq 0 ] || fail "A torrent stopped on an error and the app had to restart it ($restarts times)"
   [ -n "$playing" ] && break
 done
+race_winner nnm_race_winner_rank
 echo "METRIC nnm_album_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "METRIC torrent_restarts=$restarts" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-nnm-album.png
