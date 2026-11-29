@@ -17,6 +17,7 @@
   <string name="player_album">Альбом «%1$s»</string>
   <string name="back">Назад</string>
   <string name="track">Трек %1$d. %2$s</string>
+  <string name="playing_now">Играет</string>
   <string name="buffering">Загружаю трек… Пиры: %1$d · %2$s</string>
   <string name="position">%1$s / %2$s</string>
   <string name="stats">Старт: %1$s · Перемотка: %2$s · Пиры: %3$d · Скорость: %4$s · Трекеры: %5$d из %6$d · DHT: %7$d</string>
@@ -88,9 +89,6 @@
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
   <string name="cast_close">Закрыть</string>
   <string name="share">Поделиться</string>
-  <string name="more">Ещё</string>
-  <string name="to_album">К альбому</string>
-  <string name="copy_link">Скопировать magnet-ссылку</string>
   <string name="dislike">Не нравится: убрать из очереди</string>
   <string name="repeat_off">Повтор выключен</string>
   <string name="repeat_all">Повтор очереди</string>
