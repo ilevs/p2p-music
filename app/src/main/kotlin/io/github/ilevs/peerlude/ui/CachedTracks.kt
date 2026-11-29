@@ -32,6 +32,7 @@ internal fun CachedTracks(
     // Read again each time the section opens: the cache limit or «Очистить» may have deleted tracks since.
     val cached by produceState<List<CachedTrack>?>(null) { value = settings.cachedTracks(stream.engine) }
     val tracks = cached.orEmpty().filter { it.matches(query) }
+    val playingId = playingMediaId(stream.player)
     LazyColumn(modifier = modifier) {
         items(tracks, key = { it.file.ref.toUri() }) { track ->
             TwoLineRow(
@@ -43,6 +44,7 @@ internal fun CachedTracks(
                     ).joinToString(" · "),
                 onClick = { stream.playCached(track) },
                 coverUrl = track.album?.coverUrl.orEmpty(),
+                playing = track.file.ref.toUri() == playingId,
             )
             HorizontalDivider()
         }
