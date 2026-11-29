@@ -44,6 +44,8 @@
   <string name="library_search_hint">Найти в библиотеке</string>
   <string name="library">Мои альбомы</string>
   <string name="history">История прослушивания</string>
+  <string name="cached_tracks">На устройстве</string>
+  <string name="cached_empty">Здесь будут треки, скачанные целиком: они играют и без интернета.</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
   <string name="recent_queries">Недавние запросы</string>
   <string name="like">В мои альбомы: %1$s</string>
