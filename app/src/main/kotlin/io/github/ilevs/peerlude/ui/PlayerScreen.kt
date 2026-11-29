@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,8 @@ fun PlayerScreen(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                // A tap opens the album's track list.
+                modifier = Modifier.weight(1f).clickable(onClick = onAlbum).padding(vertical = 12.dp),
             )
             // Where it plays: this device or a TV.
             CastButton(cast)
@@ -81,7 +83,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
                 PlayerCover(controller, playback, Modifier.fillMaxHeight())
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.weight(1f))
+                PlayerControls(controller, catalog, playback, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -92,7 +94,7 @@ fun PlayerScreen(
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
                     PlayerCover(controller, playback)
                 }
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, Modifier.fillMaxWidth())
             }
         }
     }
@@ -110,13 +112,12 @@ private fun PlayerCover(
     }
 }
 
-/** The track and its artist with sharing and a menu, seeking, the buttons with the album's heart, play modes. */
+/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes. */
 @Composable
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
     playback: Playback,
-    onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -137,8 +138,7 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            ShareButton(controller, listOfNotNull(playback.title, album?.artist).joinToString(" — "))
-            PlayerMenu(controller, onAlbum)
+            ShareButton(controller)
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)

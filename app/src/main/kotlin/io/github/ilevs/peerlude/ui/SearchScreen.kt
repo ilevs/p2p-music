@@ -57,6 +57,7 @@ import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.normalize
+import io.github.ilevs.peerlude.playback.linkTarget
 import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.SearchResult
 
@@ -74,13 +75,14 @@ private enum class Kind(
     Releases(R.string.releases),
 }
 
-/** Albums from the catalog (the app picks the release), or raw releases from the tracker. */
+/** Albums from the catalog (the app picks the release), or raw releases from the tracker; a pasted link opens. */
 @Composable
 fun SearchScreen(
     catalog: CatalogController,
     controller: SearchController,
     onAlbum: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
+    onLink: (String) -> Unit,
     cast: CastController,
     modifier: Modifier = Modifier,
 ) {
@@ -95,7 +97,11 @@ fun SearchScreen(
     val search = {
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
-        if (query.isNotBlank()) {
+        // A pasted magnet or shared link opens its release instead of a search.
+        val link = linkTarget(query.trim())
+        if (link != null) {
+            onLink(link)
+        } else if (query.isNotBlank()) {
             if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
             controller.rememberQuery(query.trim())
         }
