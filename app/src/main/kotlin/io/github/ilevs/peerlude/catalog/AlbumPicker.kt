@@ -26,7 +26,7 @@ internal fun rankTorrents(
                 .thenBy { studio && Live.containsMatchIn(it.title) }
                 .thenBy { HiRes.containsMatchIn(it.title) || namesAlbum(album, it) && it.sizeBytes > HI_RES_BYTES }
                 // Leeches also hand out the pieces they have, the first tracks most of all, but less than seeds:
-                // shortcut: the 4:1 weight is a guess, calibrate it from logged races (sources/source-ranking-metric.md).
+                // shortcut: the 4:1 weight is a guess, calibrate it from logged races (source-ranking-metric.md).
                 .thenByDescending { it.seeds * SEEDS_PER_LEECH + it.leeches },
         )
 }
