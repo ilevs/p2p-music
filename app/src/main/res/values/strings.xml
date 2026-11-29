@@ -28,13 +28,11 @@
   <string name="tab_library">Библиотека</string>
   <string name="tab_settings">Настройки</string>
   <string name="tab_vibe">Мой вайб</string>
-  <string name="vibe_title">Мой вайб</string>
   <string name="vibe_hint">Бесконечный поток треков под ваше настроение</string>
   <string name="vibe_play">Слушать</string>
   <string name="vibe_next">Дальше</string>
   <string name="vibe_stop">Выключить вайб</string>
   <string name="vibe_loading">Подбираю трек…</string>
-  <string name="vibe_reset">Сбросить</string>
   <string name="vibe_activity">Занятие</string>
   <string name="vibe_waking_up">Просыпаюсь</string>
   <string name="vibe_on_the_road">В дороге</string>

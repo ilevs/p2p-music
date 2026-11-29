@@ -90,7 +90,7 @@ fun VibeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.vibe_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.tab_vibe), style = MaterialTheme.typography.headlineSmall)
         PlayButton(state.isOn, onClick = if (state.isOn) vibe::next else vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
@@ -99,7 +99,7 @@ fun VibeScreen(
         Options(R.string.vibe_mood, MoodLabels, settings.mood) { set(settings.copy(mood = it)) }
         Options(R.string.vibe_language, LanguageLabels, settings.language) { set(settings.copy(language = it)) }
         TextButton(onClick = { set(VibeSettings()) }, enabled = settings != VibeSettings()) {
-            Text(stringResource(R.string.vibe_reset))
+            Text(stringResource(R.string.clear))
         }
     }
 }

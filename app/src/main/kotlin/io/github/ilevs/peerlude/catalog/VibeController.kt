@@ -137,9 +137,8 @@ class VibeController(
                 stream.state.first { it.albumId != track.album.id || !it.isLoading }
             }?.takeIf { it.albumId == track.album.id }
         val match = opened?.let { matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files) }
-        log.info {
-            "vibe «${track.artist} — ${track.title}»: ${match?.file?.name} in ${(System.nanoTime() - started) / NANOS_IN_MS} ms"
-        }
+        val ms = (System.nanoTime() - started) / NANOS_IN_MS
+        log.info { "vibe «${track.artist} — ${track.title}»: ${match?.file?.name} in $ms ms" }
         match?.let { stream.play(it.file, alone = true) }
         return match != null
     }
