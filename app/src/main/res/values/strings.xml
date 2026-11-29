@@ -40,7 +40,7 @@
   <string name="top">Top</string>
   <string name="artists">Artists</string>
   <string name="artist">Artist</string>
-  <string name="clear">Clear</string>
+  <string name="clear">Reset</string>
   <string name="library_search_field">Library search</string>
   <string name="library_search_hint">Find in the library</string>
   <string name="library">My albums</string>
