@@ -34,32 +34,40 @@ data class ProxySettings(
 fun parseProxyLink(link: String): ProxySettings? {
     val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase()
-    val isTelegram = scheme == "tg" && uri.authority == "socks" ||
-        scheme == "https" && uri.host in setOf("t.me", "telegram.me") && uri.path == "/socks"
-    if (isTelegram) {
-        val query =
-            uri.rawQuery.orEmpty().split('&').associate {
-                val (key, value) = (it.split('=', limit = 2) + "").take(2)
-                key to URLDecoder.decode(value, "UTF-8")
-            }
-        val port = query["port"]?.toIntOrNull()?.takeIf { it in VALID_PORTS }
-        val server = query["server"]
-        return if (server.isNullOrBlank() || port == null) {
-            null
-        } else {
-            ProxySettings(server, port, query["user"].orEmpty(), query["pass"].orEmpty())
+    val isTgLink = scheme == "tg" && uri.authority == "socks"
+    val isWebLink = scheme == "https" && uri.host in setOf("t.me", "telegram.me") && uri.path == "/socks"
+    return if (isTgLink || isWebLink) telegramLink(uri) else urlLink(uri)
+}
+
+private fun telegramLink(uri: URI): ProxySettings? {
+    val query =
+        uri.rawQuery.orEmpty().split('&').associate {
+            val (key, value) = (it.split('=', limit = 2) + "").take(2)
+            key to URLDecoder.decode(value, "UTF-8")
         }
+    val port = query["port"]?.toIntOrNull()?.takeIf { it in VALID_PORTS }
+    val server = query["server"]
+    return if (server.isNullOrBlank() || port == null) {
+        null
+    } else {
+        ProxySettings(server, port, query["user"].orEmpty(), query["pass"].orEmpty())
     }
+}
+
+private fun urlLink(uri: URI): ProxySettings? {
     val type =
-        when (scheme) {
+        when (uri.scheme?.lowercase()) {
             "socks5", "socks5h", "socks" -> ProxyType.SOCKS5
             "http" -> ProxyType.HTTP
-            else -> return null
+            else -> null
         }
-    val host = uri.host ?: return null
-    if (uri.port !in VALID_PORTS) return null
+    val host = uri.host
     val (user, password) = (uri.userInfo?.split(':', limit = 2).orEmpty() + listOf("", "")).take(2)
-    return ProxySettings(host.removeSurrounding("[", "]"), uri.port, user, password, type)
+    return if (type == null || host == null || uri.port !in VALID_PORTS) {
+        null
+    } else {
+        ProxySettings(host.removeSurrounding("[", "]"), uri.port, user, password, type)
+    }
 }
 
 private val VALID_PORTS = 1..65_535
@@ -93,6 +101,7 @@ fun trackerHttpClient(proxy: ProxySettings?): OkHttpClient {
             // fine while the app has one proxy, revisit if it ever needs several.
             Authenticator.setDefault(SocksAuthenticator(proxy))
         }
+
         ProxyType.HTTP -> {
             builder.proxy(Proxy(Proxy.Type.HTTP, address))
             val credentials = Credentials.basic(proxy.username, proxy.password)
@@ -109,7 +118,8 @@ fun trackerHttpClient(proxy: ProxySettings?): OkHttpClient {
                 }
             }
         }
-        null -> Unit
+
+        null -> {}
     }
     return builder.build()
 }

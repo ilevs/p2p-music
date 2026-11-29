@@ -48,7 +48,10 @@ class ProxyTest {
             ProxySettings("1.2.3.4", 1080, "me", "p@ss", ProxyType.SOCKS5),
             parseProxyLink(" socks5://me:p%40ss@1.2.3.4:1080 "),
         )
-        assertEquals(ProxySettings("proxy.example", 3128, type = ProxyType.HTTP), parseProxyLink("http://proxy.example:3128"))
+        assertEquals(
+            ProxySettings("proxy.example", 3128, type = ProxyType.HTTP),
+            parseProxyLink("http://proxy.example:3128"),
+        )
         assertEquals(
             ProxySettings("5.6.7.8", 443, "u", "p w"),
             parseProxyLink("tg://socks?server=5.6.7.8&port=443&user=u&pass=p%20w"),

@@ -68,48 +68,7 @@ fun SettingsScreen(
         Credentials(settings.soulseekLogin, settings.soulseekPassword, onChange = { login, password ->
             settings = settings.copy(soulseekLogin = login, soulseekPassword = password)
         })
-        Text(stringResource(R.string.proxy_section), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.proxy_hint), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProxyType.entries.forEach { type ->
-                FilterChip(
-                    selected = settings.proxyType == type,
-                    onClick = { settings = settings.copy(proxyType = type) },
-                    label = { Text(type.name) },
-                )
-            }
-        }
-        // A pasted link fills every proxy field at once.
-        val isLink = "://" in settings.proxyHost || "t.me/" in settings.proxyHost
-        Field(R.string.proxy_host, settings.proxyHost, onValueChange = { text ->
-            val link = parseProxyLink(text)
-            settings =
-                if (link == null) {
-                    settings.copy(proxyHost = text)
-                } else {
-                    settings.copy(
-                        proxyHost = link.host,
-                        proxyPort = link.port.toString(),
-                        proxyUser = link.username,
-                        proxyPassword = link.password,
-                        proxyType = link.type,
-                    )
-                }
-        })
-        if (isLink) {
-            Text(
-                stringResource(R.string.proxy_link_unknown),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Field(R.string.proxy_port, settings.proxyPort, keyboardType = KeyboardType.Number, onValueChange = {
-            settings =
-                settings.copy(proxyPort = it)
-        })
-        Credentials(settings.proxyUser, settings.proxyPassword, onChange = { login, password ->
-            settings = settings.copy(proxyUser = login, proxyPassword = password)
-        })
+        ProxySection(settings, onChange = { settings = it })
         Toggle(R.string.seeding, R.string.seeding_hint, settings.seeding, onChange = {
             settings = settings.copy(seeding = it)
         })
@@ -124,6 +83,58 @@ fun SettingsScreen(
         LibrarySync(catalog)
         // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.
         OutlinedButton(onClick = onDebug) { Text(stringResource(R.string.tab_debug)) }
+    }
+}
+
+/** Proxy type, address or a pasted link, port and login. */
+@Composable
+private fun ProxySection(
+    settings: UserSettings,
+    onChange: (UserSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.proxy_section), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.proxy_hint), style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProxyType.entries.forEach { type ->
+                FilterChip(
+                    selected = settings.proxyType == type,
+                    onClick = { onChange(settings.copy(proxyType = type)) },
+                    label = { Text(type.name) },
+                )
+            }
+        }
+        // A pasted link fills every proxy field at once.
+        Field(R.string.proxy_host, settings.proxyHost, onValueChange = { text ->
+            val link = parseProxyLink(text)
+            onChange(
+                if (link == null) {
+                    settings.copy(proxyHost = text)
+                } else {
+                    settings.copy(
+                        proxyHost = link.host,
+                        proxyPort = link.port.toString(),
+                        proxyUser = link.username,
+                        proxyPassword = link.password,
+                        proxyType = link.type,
+                    )
+                },
+            )
+        })
+        if ("://" in settings.proxyHost || "t.me/" in settings.proxyHost) {
+            Text(
+                stringResource(R.string.proxy_link_unknown),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Field(R.string.proxy_port, settings.proxyPort, keyboardType = KeyboardType.Number, onValueChange = {
+            onChange(settings.copy(proxyPort = it))
+        })
+        Credentials(settings.proxyUser, settings.proxyPassword, onChange = { login, password ->
+            onChange(settings.copy(proxyUser = login, proxyPassword = password))
+        })
     }
 }
 
