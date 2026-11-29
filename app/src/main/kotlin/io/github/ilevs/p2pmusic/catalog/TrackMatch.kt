@@ -52,7 +52,8 @@ internal fun fileTitle(
     val parts = name.replace(TrackNumber, "").split(Dash)
     val by = titleKey(artist)
     val first = titleKey(parts[0])
-    return if (parts.size > 1 && first.isNotBlank() && (by in first || first in by)) {
+    val namesArtist = by in first || first in by
+    return if (parts.size > 1 && first.isNotBlank() && namesArtist) {
         parts.drop(1).joinToString(" - ")
     } else {
         parts.joinToString(" - ")
@@ -102,10 +103,7 @@ private val Marks = Regex("""\p{Mn}+""")
 
 // Plain Latin spelling; "й" and "и" both give "i", which is how releases spell them.
 private val Latin =
-    mapOf(
-        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ж' to "zh", 'з' to "z",
-        'и' to "i", 'й' to "i", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p",
-        'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "h", 'ц' to "c", 'ч' to "ch",
-        'ш' to "sh", 'щ' to "sch", 'ъ' to "", 'ы' to "y", 'ь' to "", 'э' to "e", 'ю' to "yu", 'я' to "ya",
-        'і' to "i", 'ї' to "i", 'є' to "e",
-    )
+    """
+    а-a б-b в-v г-g д-d е-e ж-zh з-z и-i й-i к-k л-l м-m н-n о-o п-p р-r с-s т-t у-u ф-f х-h ц-c ч-ch
+    ш-sh щ-sch ъ- ы-y ь- э-e ю-yu я-ya і-i ї-i є-e
+    """.trim().split(Regex("\\s+")).associate { it[0] to it.substring(2) }
