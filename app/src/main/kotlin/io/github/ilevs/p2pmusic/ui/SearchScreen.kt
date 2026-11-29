@@ -112,7 +112,7 @@ fun SearchScreen(
     }
 }
 
-/** Artists for the user (a tap searches their albums), the chart's albums, then the recent [queries]. */
+/** Artists for the user (a tap searches their albums), the recent [queries], then the chart's albums. */
 @Composable
 private fun Suggestions(
     recs: RecommendController,
@@ -145,8 +145,6 @@ private fun Suggestions(
                 }
             }
         }
-        if (state.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
-        albumItems(state.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, catalog::toggleLike)
         if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
         items(queries) { query ->
             Text(
@@ -156,6 +154,9 @@ private fun Suggestions(
                 modifier = Modifier.fillMaxWidth().clickable { onQuery(query) }.padding(vertical = 12.dp),
             )
         }
+        // Under the queries, so the user's own searches stay in sight.
+        if (state.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
+        albumItems(state.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, catalog::toggleLike)
     }
 }
 

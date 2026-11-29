@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +77,12 @@ fun ArtistPollScreen(
             onValueChange = { query = it },
             label = { Text(stringResource(R.string.poll_search)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier.fillMaxWidth().remoteKeys(
+                    LocalFocusManager.current,
+                    LocalSoftwareKeyboardController.current,
+                    LocalInputModeManager.current,
+                ),
         )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
