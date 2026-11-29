@@ -4,4 +4,4 @@
 -keep class org.libtorrent4j.** { *; }
 
 # Readable stack traces from testers' phones and the emulator checks; our code is small, so the size cost is too.
--keepnames class io.github.ilevs.p2pmusic.** { *; }
+-keepnames class io.github.ilevs.peerlude.** { *; }
