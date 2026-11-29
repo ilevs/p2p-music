@@ -332,7 +332,7 @@ class StreamController(
                             restarts++
                             val playing = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                             log.info { "restart «${status.name()}» after: ${status.errorCode().message}" }
-                            withContext(io) { restart(handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
+                            withContext(io) { restart(engine, handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
                         }
                         val isWaiting = player.playbackState == Player.STATE_BUFFERING
                         mutableState.update {

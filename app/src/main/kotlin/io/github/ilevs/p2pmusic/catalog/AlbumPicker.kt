@@ -24,7 +24,7 @@ internal fun rankTorrents(
                 // A remaster's "1973-2023" reads as a collection: the bonus is only for releases not naming the album.
                 .thenByDescending { !namesAlbum(album, it) && Collection.containsMatchIn(it.title) }
                 .thenBy { studio && Live.containsMatchIn(it.title) }
-                .thenBy { HiRes.containsMatchIn(it.title) }
+                .thenBy { HiRes.containsMatchIn(it.title) || namesAlbum(album, it) && it.sizeBytes > HI_RES_BYTES }
                 .thenByDescending { it.seeds },
         )
 }
@@ -79,6 +79,10 @@ internal fun enoughToRace(
     files: List<SoulseekFile>,
     users: Int,
 ): Boolean = soulseekFolders(album, files).count { it[0].freeSlots > 0 } >= users
+
+// One album in 16-bit FLAC is under 0.6 GB. torrents-csv cut "[24Bit-192Hz]" off a title on 2026-11-29, and the
+// 1.9 GB release was opened first.
+private const val HI_RES_BYTES = 1_000_000_000L
 
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
 
