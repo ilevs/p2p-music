@@ -44,7 +44,7 @@ class AlbumCacheTest {
         val soulseek = SoulseekEngine(temp.newFolder())
         val track = SoulseekFile("user", "@@music\\Artist\\Album\\01.flac", SIZE).toUri()
         soulseek.target(requireNotNull(parseSoulseekUri(track))).apply {
-            parentFile.mkdirs()
+            checkNotNull(parentFile).mkdirs()
             writeText("x")
         }
         val key = requireNotNull(soulseek.albumKey(track))
