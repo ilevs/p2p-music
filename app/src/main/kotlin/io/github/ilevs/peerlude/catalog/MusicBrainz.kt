@@ -14,7 +14,7 @@ internal const val PAGE_SIZE = "25"
 internal const val YEAR_LENGTH = 4
 private const val ATTEMPTS = 5
 
-/** An album: a MusicBrainz release group, or a Deezer or iTunes album, whose id starts with "deezer:" or "itunes:". */
+/** An album: a MusicBrainz release group, or a store's album, whose id starts with the store: "deezer:"... */
 data class Album(
     val id: String,
     val title: String,

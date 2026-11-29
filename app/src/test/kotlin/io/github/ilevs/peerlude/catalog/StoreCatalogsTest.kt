@@ -62,7 +62,30 @@ class StoreCatalogsTest {
         assertEquals(listOf(undated.copy(year = "1973")), merged)
     }
 
+    @Test
+    fun searchesDiscogs() {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setBody(DISCOGS))
+        val albums = Discogs(OkHttpClient(), server.url("/")).searchAlbums("burial untrue")
+        assertEquals(
+            listOf(
+                Album("discogs:1234", "Untrue", "Burial", "2007", "https://i.discogs.com/c.jpg"),
+                Album("discogs:5", "Live - Paris", "Some Band", ""),
+            ),
+            albums,
+        )
+        assertEquals("master", server.takeRequest().requestUrl?.queryParameter("type"))
+        server.shutdown()
+    }
+
     private companion object {
+        val DISCOGS =
+            """
+            {"pagination":{"page":1},"results":[
+            {"id":1234,"title":"Burial (2) - Untrue (Deluxe)","year":"2007",
+            "cover_image":"https://i.discogs.com/c.jpg"},
+            {"id":5,"title":"Some Band - Live - Paris"}]}
+            """.trimIndent()
         val DEEZER =
             """
             {"data":[{"id":42,"title":"Трудно быть с Богом (Deluxe)","cover_medium":"https://e/250.jpg",

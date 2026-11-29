@@ -19,12 +19,15 @@ class CatalogCoverageLiveTest {
                 "musicbrainz" to MusicBrainz(client)::searchAlbums,
                 "itunes" to ITunes(client)::searchAlbums,
                 "deezer" to Deezer(client)::searchAlbums,
+                "discogs" to Discogs(client)::searchAlbums,
             )
         val answers =
             catalogs.map { (name, search) ->
                 val times = mutableListOf<Long>()
                 val lists =
                     Albums.map { (artist, title) ->
+                        // Discogs answers 429 past about 25 requests a minute without a key.
+                        if (name == "discogs") Thread.sleep(DISCOGS_PAUSE_MS)
                         val start = System.nanoTime()
                         val found = runCatching { search("$artist $title") }
                         times += TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
@@ -36,6 +39,8 @@ class CatalogCoverageLiveTest {
                 lists
             }
         report("all", Albums.indices.map { i -> mergeAlbums(answers.map { it[i] }) })
+        // The three catalogs before Discogs came in.
+        report("all_before", Albums.indices.map { i -> mergeAlbums(answers.take(BEFORE).map { it[i] }) })
         // Fresh Russian rap the user asked about on 2026-11-28, by artist alone: which albums each catalog has.
         for ((name, search) in catalogs) {
             val found = runCatching { search("Джон Гарик") }.map { list -> list.map { "${it.artist} / ${it.title}" } }
@@ -61,7 +66,11 @@ class CatalogCoverageLiveTest {
     }
 
     private companion object {
-        // The set of SearchCoverageLiveTest, then fresher and niche Russian albums that a volunteer catalog may lack.
+        const val DISCOGS_PAUSE_MS = 2_500L
+        const val BEFORE = 3
+
+        // The set of SearchCoverageLiveTest, then fresher and niche Russian albums that a volunteer catalog may lack,
+        // then albums from other countries and the underground (2026-11-29: the app is for listeners everywhere).
         val Albums =
             listOf(
                 "Кино" to "Группа крови",
@@ -81,6 +90,17 @@ class CatalogCoverageLiveTest {
                 "Монеточка" to "Раскраски для взрослых",
                 "Скриптонит" to "Уроборос",
                 "Little Big" to "Antipositive",
+                "Taylor Swift" to "1989",
+                "Bad Bunny" to "Un Verano Sin Ti",
+                "BTS" to "Map of the Soul",
+                "Utada Hikaru" to "First Love",
+                "Burna Boy" to "African Giant",
+                "Have a Nice Life" to "Deathconsciousness",
+                "Grouper" to "Dragging a Dead Deer Up a Hill",
+                "Lingua Ignota" to "Caligula",
+                "Sewerslvt" to "Draining Love Story",
+                "Буерак" to "Танцы по расчёту",
+                "Кровосток" to "Река",
             )
     }
 }

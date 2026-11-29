@@ -28,6 +28,17 @@ if ! adb install -r "$apk"; then
   exit 1
 fi
 
+# The app list as the user sees it, to check the launcher icon by eye.
+read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h / 5)) 300; sleep 3
+adb exec-out screencap -p > screen-launcher.png
+# Artifacts may be out of reach for the reviewer, so the log carries a small copy.
+if command -v convert > /dev/null; then
+  echo "SCREEN launcher.jpg base64: $(convert screen-launcher.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
+adb shell input keyevent KEYCODE_HOME
+
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 15
 if ! adb shell pidof "$package" > /dev/null; then
@@ -411,8 +422,8 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
-type_into "Логин" "$user" 1
-type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}" 1
+type_into "Логин" "$user"
+type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"

@@ -118,13 +118,12 @@ private fun TabContent(
         }
 
         Tab.Player -> {
-            StreamScreen(graph.stream, modifier)
+            StreamScreen(graph.stream, graph.cast, modifier)
         }
 
         Tab.Settings -> {
             SettingsScreen(
                 store = graph.settings,
-                search = graph.search,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
                 modifier = modifier,

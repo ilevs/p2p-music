@@ -53,9 +53,6 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() }}
         env:
-          # Optional: RuTrackerLiveTest runs against the real site only when these secrets exist.
-          RUTRACKER_LOGIN: ${{ secrets.RUTRACKER_LOGIN }}
-          RUTRACKER_PASSWORD: ${{ secrets.RUTRACKER_PASSWORD }}
           # SoulseekLiveTest: a throwaway CI account, created on its first login; secrets override it if it is ever taken.
           SOULSEEK_LOGIN: ${{ secrets.SOULSEEK_LOGIN || 'peerlude-ci-jvm' }}
           SOULSEEK_PASSWORD: ${{ secrets.SOULSEEK_PASSWORD || 'peerlude-ci-not-secret' }}

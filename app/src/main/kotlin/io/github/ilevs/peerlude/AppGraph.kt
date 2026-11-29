@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude
 
 import android.content.Context
+import android.net.nsd.NsdManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -10,8 +11,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import io.github.ilevs.peerlude.cast.CastController
+import io.github.ilevs.peerlude.cast.Discovery
+import io.github.ilevs.peerlude.cast.MediaServer
+import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.Deezer
+import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.engine.SoulseekEngine
@@ -22,12 +28,11 @@ import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
 import io.github.ilevs.peerlude.search.AllSources
 import io.github.ilevs.peerlude.search.Knaben
-import io.github.ilevs.peerlude.search.MemoryCookieJar
 import io.github.ilevs.peerlude.search.NnmClub
 import io.github.ilevs.peerlude.search.ProxySettings
-import io.github.ilevs.peerlude.search.RuTracker
 import io.github.ilevs.peerlude.search.Rutor
 import io.github.ilevs.peerlude.search.SearchController
+import io.github.ilevs.peerlude.search.TorrentsCsv
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -57,11 +62,14 @@ class AppGraph(
 
     private val soulseek = SoulseekEngine(File(storage, "soulseek"))
 
+    // The phone's player and the TV's HTTP server read tracks through the same sources.
+    private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
+
     val player: ExoPlayer =
         ExoPlayer
             .Builder(context)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine)))
+                DefaultMediaSourceFactory(mediaSources)
                     .setLoadErrorHandlingPolicy(NoRetryOnStall),
             ).setLoadControl(
                 DefaultLoadControl
@@ -87,18 +95,24 @@ class AppGraph(
 
     val stream = StreamController(engine, soulseek, settings, player, scope, io)
 
-    private val cookies = MemoryCookieJar()
     private var trackerClient: Pair<ProxySettings?, OkHttpClient>? = null
-
-    private val tracker = RuTracker(client = ::trackerClient, credentials = { settings.load().credentials() })
 
     private val sources =
         AllSources(
-            listOf(tracker, Rutor(client = ::trackerClient)),
+            listOf(Rutor(client = ::trackerClient), TorrentsCsv(client = ::trackerClient)),
+            // Knaben stays a fallback: as a main source it outranked Rutor with a one-file image+cue live release.
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
-    val search = SearchController(sources, tracker, soulseek, engine, settings, scope, io)
+    val cast =
+        CastController(
+            player,
+            MediaServer { uri, position -> openMedia(mediaSources, uri, position) },
+            Discovery(context.getSystemService(NsdManager::class.java), OkHttpClient(), io),
+            scope,
+        )
+
+    val search = SearchController(sources, soulseek, engine, settings, scope, io)
 
     // The catalog is not blocked anywhere, so it goes direct, without the tracker proxy.
     private val catalogClient = OkHttpClient()
@@ -108,6 +122,7 @@ class AppGraph(
                 MusicBrainz(catalogClient)::searchAlbums,
                 ITunes(catalogClient)::searchAlbums,
                 Deezer(catalogClient)::searchAlbums,
+                Discogs(catalogClient)::searchAlbums,
             ),
             sources,
             stream,
@@ -121,7 +136,7 @@ class AppGraph(
     internal fun trackerClient(): OkHttpClient {
         val proxy = settings.load().proxy()
         return trackerClient?.takeIf { it.first == proxy }?.second
-            ?: trackerHttpClient(proxy, cookies).also { trackerClient = proxy to it }
+            ?: trackerHttpClient(proxy).also { trackerClient = proxy to it }
     }
 }
 

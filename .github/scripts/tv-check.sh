@@ -94,7 +94,12 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-dpad "Пауза" UP 12 || fail "The pause button cannot be reached by remote"
+# The button reads "Играть" while the track rebuffers: reach it either way, then wait for the sound to pause it.
+dpad "Пауза|Играть" UP 12 || fail "The pause button cannot be reached by remote"
+for _ in $(seq 30); do
+  playing && break
+  sleep 1
+done || fail "The track does not play again after buffering"
 key CENTER
 sleep 2
 screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
@@ -124,9 +129,7 @@ key CENTER
 # The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
 # passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
 dpad "Логин" UP 20 || fail "The settings fields cannot be climbed by remote"
-# Save and check login share a row; down lands on either one.
-dpad "Проверить вход" DOWN 20 || dpad "Сохранить" DOWN 1 || fail "The settings buttons cannot be reached by remote"
-dpad "Сохранить" LEFT 2 || fail "The save button cannot be reached by remote"
+dpad "Сохранить" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"

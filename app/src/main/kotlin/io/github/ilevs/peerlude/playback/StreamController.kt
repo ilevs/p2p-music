@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.playback
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -12,6 +13,7 @@ import androidx.media3.session.MediaSession
 import io.github.ilevs.peerlude.LastPlayed
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
+import io.github.ilevs.peerlude.cast.FILE_NAME_EXTRA
 import io.github.ilevs.peerlude.catalog.albumFiles
 import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.engine.SoulseekEngine
@@ -198,6 +200,7 @@ class StreamController(
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
+                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name))
                         .build(),
                 ).build()
         }
