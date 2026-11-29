@@ -21,7 +21,7 @@ HOP_PAUSE_S = 2
 SOUND_WAIT_S = 90
 LIST_WAIT_S = 30
 # Texts of the search screen itself, which can stand right before a row's "artist" line.
-UI_TEXTS = ["Артист, альбом", "Найти", "Альбомы", "Раздачи", "Мои альбомы"]
+UI_TEXTS = ["Что послушать?", "Найти", "Альбомы", "Раздачи", "Мои альбомы"]
 
 
 def adb(*args):
@@ -67,7 +67,7 @@ def search(artist):
     tap("Поиск", exact=True)
     # The catalog's albums, not the trackers' releases.
     tap("Альбомы", exact=True)
-    tap("Артист, альбом")
+    tap("Строка поиска")
     # The field keeps its text across tabs: delete both ways from the end, as install-check.sh does.
     adb("shell", "input", "keyevent", "123", *["67", "112"] * 60)
     adb("shell", "input", "text", artist.replace(" ", "%s"))

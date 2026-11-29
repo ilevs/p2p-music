@@ -270,7 +270,7 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "No search tab"
 metric launch_to_ui_s "$launched"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
 python3 "$here/tap.py" "Найти" || fail "No search button"
 searched=$(date +%s)
@@ -409,7 +409,7 @@ first_cover="$(python3 "$here/cover.py")" || fail "No cover on the player bar"
 # Then another album of the same artist: the player must leave the first and play the second. On ilia's phone
 # every album of an artist opened the same release on 2026-11-28. "Shine On You Crazy Diamond" opens the second.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
@@ -451,7 +451,7 @@ adb exec-out screencap -p > screen-second-album.png
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Little%sBig%sAntipositive"
@@ -492,7 +492,7 @@ metric nnm_album_tap_to_sound_s "$tapped"
 # Then back to the album before, as a user who changed his mind: its release is already in the session and its
 # first pieces on disk, so it must play without opening anything again.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
@@ -603,7 +603,7 @@ type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for i in $(seq 20); do
@@ -641,7 +641,7 @@ echo "::group::Play a Soulseek folder from the releases tab"
 python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
-python3 "$here/tap.py" "Артист, альбом" || fail "No search field"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"

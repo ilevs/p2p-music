@@ -12,15 +12,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,14 +35,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.cast.CastController
 import io.github.ilevs.p2pmusic.catalog.Album
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.coverUrl
@@ -53,6 +63,7 @@ fun SearchScreen(
     controller: SearchController,
     onAlbum: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
+    cast: CastController,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -74,7 +85,7 @@ fun SearchScreen(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search)
+        SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search, cast = cast)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = showAlbums,
@@ -136,37 +147,52 @@ private fun RecentQueries(
     }
 }
 
-/** Albums when [albums] is not null, otherwise tracker [results]. */
+/** One rounded field with a magnifier, its arrow searches; casting beside it. */
 @Composable
 private fun SearchBar(
     query: String,
     onQuery: (String) -> Unit,
     enabled: Boolean,
     onSearch: () -> Unit,
+    cast: CastController,
 ) {
+    // Named apart from the hint, which goes once the field has text: the remote, a screen reader and the checks
+    // find the field by it.
+    val name = stringResource(R.string.search_field)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = onQuery,
-            label = { Text(stringResource(R.string.search_label)) },
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotBlank()) {
+                    IconButton(onClick = onSearch, enabled = enabled) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.search))
+                    }
+                }
+            },
             singleLine = true,
+            shape = CircleShape,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             modifier =
                 Modifier
-                    .weight(
-                        1f,
-                    ).remoteKeys(
+                    .weight(1f)
+                    .semantics { contentDescription = name }
+                    .remoteKeys(
                         LocalFocusManager.current,
                         LocalSoftwareKeyboardController.current,
                         LocalInputModeManager.current,
                     ),
         )
-        Button(
-            onClick = onSearch,
-            enabled = query.isNotBlank() && enabled,
-            modifier = Modifier.padding(start = 8.dp),
-        ) { Text(stringResource(R.string.search)) }
+        CastButton(cast)
     }
 }
 
