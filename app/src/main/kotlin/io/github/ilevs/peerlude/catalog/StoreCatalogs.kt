@@ -12,7 +12,15 @@ class Deezer(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl = "https://api.deezer.com/".toHttpUrl(),
 ) {
-    fun searchAlbums(query: String): List<Album> {
+    fun searchAlbums(query: String): List<Album> = search(query, albumsFirst = false)
+
+    /** Albums for [query], full albums before singles and EPs of the same name. */
+    fun searchAlbumsFirst(query: String): List<Album> = search(query, albumsFirst = true)
+
+    private fun search(
+        query: String,
+        albumsFirst: Boolean,
+    ): List<Album> {
         val url =
             baseUrl
                 .newBuilder()
@@ -20,7 +28,18 @@ class Deezer(
                 .addQueryParameter("q", query)
                 .addQueryParameter("limit", PAGE_SIZE)
                 .build()
-        return parseDeezerAlbums(getText(client, url, "Deezer"))
+        return parseDeezerAlbums(getText(client, url, "Deezer"), albumsFirst)
+    }
+
+    /** The track names of Deezer's album [id], in order. */
+    fun tracks(id: String): List<String> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegments("album/$id/tracks")
+                .addQueryParameter("limit", MAX_TRACKS)
+                .build()
+        return parseDeezerTracks(getText(client, url, "Deezer"))
     }
 }
 
@@ -43,6 +62,20 @@ class ITunes(
                 .build()
         return parseITunesAlbums(getText(client, url, "iTunes"))
     }
+
+    /** The track names of the store's album [id], in order. */
+    fun tracks(id: String): List<String> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegment("lookup")
+                .addQueryParameter("id", id)
+                .addQueryParameter("country", "RU")
+                .addQueryParameter("entity", "song")
+                .addQueryParameter("limit", MAX_TRACKS)
+                .build()
+        return parseITunesTracks(getText(client, url, "iTunes"))
+    }
 }
 
 /**
@@ -64,6 +97,41 @@ class Discogs(
                 .build()
         return parseDiscogsAlbums(getText(client, url, "Discogs"))
     }
+
+    /** The track names of the master release [id], in order. */
+    fun tracks(id: String): List<String> =
+        parseDiscogsTracks(getText(client, baseUrl.newBuilder().addPathSegments("masters/$id").build(), "Discogs"))
+}
+
+private const val MAX_TRACKS = "200"
+
+internal fun parseDeezerTracks(json: String): List<String> {
+    val root = JSONObject(json)
+    root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
+    val data = root.getJSONArray("data")
+    return (0 until data.length())
+        .map(data::getJSONObject)
+        .sortedWith(compareBy({ it.optInt("disk_number") }, { it.optInt("track_position") }))
+        .map { it.optString("title") }
+}
+
+internal fun parseITunesTracks(json: String): List<String> {
+    val results = JSONObject(json).getJSONArray("results")
+    return (0 until results.length())
+        .map(results::getJSONObject)
+        .filter { it.optString("wrapperType") == "track" }
+        .sortedWith(compareBy({ it.optInt("discNumber") }, { it.optInt("trackNumber") }))
+        .map { it.optString("trackName") }
+}
+
+// A master's tracklist also holds headings ("Side A"). A suite is one index track over its parts, and releases
+// name the file after it: "Shine On You Crazy Diamond" was missing from Wish You Were Here (CI, 2026-11-29).
+internal fun parseDiscogsTracks(json: String): List<String> {
+    val tracks = JSONObject(json).optJSONArray("tracklist") ?: return emptyList()
+    return (0 until tracks.length())
+        .map(tracks::getJSONObject)
+        .filter { it.optString("type_", "track") != "heading" }
+        .map { it.optString("title") }
 }
 
 // Discogs tells same-named artists apart as "Burial (2)".
@@ -102,13 +170,17 @@ internal fun mergeAlbums(catalogs: List<List<Album>>): List<Album> =
             same[0].copy(year = years.minOrNull().orEmpty())
         }
 
-internal fun parseDeezerAlbums(json: String): List<Album> {
+internal fun parseDeezerAlbums(
+    json: String,
+    albumsFirst: Boolean = false,
+): List<Album> {
     val root = JSONObject(json)
     // Deezer answers its errors, such as too many requests, with HTTP 200.
     root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
     val data = root.getJSONArray("data")
-    return (0 until data.length()).map { i ->
-        val album = data.getJSONObject(i)
+    val found = (0 until data.length()).map(data::getJSONObject)
+    val ordered = if (albumsFirst) found.sortedByDescending { it.optString("record_type") == "album" } else found
+    return ordered.map { album ->
         Album(
             id = "deezer:${album.getLong("id")}",
             title = storeTitle(album.optString("title")),
