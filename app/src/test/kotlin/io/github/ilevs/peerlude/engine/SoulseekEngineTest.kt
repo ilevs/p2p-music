@@ -11,10 +11,10 @@ import java.nio.file.Files
 class SoulseekEngineTest {
     @Test
     fun parsesSearchLinesAndSkipsBrokenOnes() {
-        val lines = "anna\t1\t500000\t9000000\tMusic\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3\nbroken line\n"
+        val lines = "anna\t1\t500000\t3\t9000000\tMusic\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3\nbroken line\n"
         val file = parseSearch(lines).single()
         assertEquals(
-            SoulseekFile("anna", "Music\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3", 9_000_000, 1, 500_000),
+            SoulseekFile("anna", "Music\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3", 9_000_000, 1, 500_000, 3),
             file,
         )
         assertEquals("Music\\Kino\\1988 - Gruppa krovi", file.folder)
@@ -58,6 +58,8 @@ class SoulseekEngineTest {
         assertEquals(fast, engine.race(listOf(slow, fast, broken), 5_000))
         assertEquals(setOf("slow", "broken"), api.cancelled)
         assertEquals(10L, engine.progress(fast))
+        // Only the one who refused goes last next time: the slow one may still have sent.
+        assertEquals(setOf("broken"), engine.failedUsers)
     }
 
     @Test
@@ -66,6 +68,7 @@ class SoulseekEngineTest {
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
         assertNull(engine.race(listOf(SoulseekFile("queued", "a\\01.mp3", 100)), 300))
         assertEquals(setOf("queued"), api.cancelled)
+        assertEquals(setOf("queued"), engine.failedUsers)
     }
 
     @Test
