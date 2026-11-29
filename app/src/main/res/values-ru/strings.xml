@@ -40,7 +40,7 @@
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
   <string name="save">Сохранить</string>
   <string name="check_login">Проверить вход</string>
-  <string name="album_not_on_trackers">Альбом «%1$s» не найден на трекерах (%2$s).</string>
+  <string name="album_not_on_trackers">Альбом «%1$s» не найден на трекерах (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; в Soulseek «%2$s» тоже нет</string>
   <string name="album_soulseek_busy">%1$s; в Soulseek все, у кого есть «%2$s», сейчас заняты</string>
   <string name="album_soulseek_no_login">%1$s. Впишите логин Soulseek в настройках, чтобы искать и там</string>

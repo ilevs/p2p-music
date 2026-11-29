@@ -46,7 +46,7 @@
   <string name="seeding_hint">Other listeners download from you, and releases live longer. Turn it off if traffic is expensive.</string>
   <string name="save">Save</string>
   <string name="check_login">Check login</string>
-  <string name="album_not_on_trackers">Album “%1$s” was not found on the trackers (%2$s).</string>
+  <string name="album_not_on_trackers">Album “%1$s” was not found on the trackers (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; Soulseek doesn’t have “%2$s” either</string>
   <string name="album_soulseek_busy">%1$s; everyone on Soulseek who has “%2$s” is busy now</string>
   <string name="album_soulseek_no_login">%1$s. Enter a Soulseek login in Settings to search there too</string>

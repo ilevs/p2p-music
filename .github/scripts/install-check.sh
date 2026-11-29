@@ -408,6 +408,10 @@ if [ "$sdk" -ge 33 ]; then
   for i in $(seq 60); do
     sleep 1
     [ $((i % 15)) -eq 0 ] && python3 "$here/tap.py" "=Find" > /dev/null
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -q 'text="Pink Floyd · 1973"' || continue
+    # The other catalogs' rows still arrive and move the list: tap once it has settled.
+    sleep 3
     python3 "$here/tap.py" "Pink Floyd · 1973" && break
   done || fail "The catalog shows no Pink Floyd album of 1973 in English"
   # As in Russian: the album tap opens its track list, and the first track's tap starts the sound.
