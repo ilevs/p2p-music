@@ -48,8 +48,9 @@ class Tracklists(
             .ifEmpty { tracks { if (own == null) musicBrainz.tracks(album.id) else null } }
     }
 
+    // The album, not its single: "Wish You Were Here" listed the single's 3 tracks on 2026-11-29 (CI, API 36).
     private fun deezerTwin(album: Album): Album? =
-        deezer.searchAlbums("${album.artist} ${album.title}").firstOrNull {
+        deezer.searchAlbums("${album.artist} ${album.title}", albumsFirst = true).firstOrNull {
             normalize(it.artist) == normalize(album.artist) && normalize(it.title) == normalize(album.title)
         }
 

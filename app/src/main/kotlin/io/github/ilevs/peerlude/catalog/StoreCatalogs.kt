@@ -12,7 +12,11 @@ class Deezer(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl = "https://api.deezer.com/".toHttpUrl(),
 ) {
-    fun searchAlbums(query: String): List<Album> {
+    /** Albums for [query]; with [albumsFirst], full albums before singles and EPs of the same name. */
+    fun searchAlbums(
+        query: String,
+        albumsFirst: Boolean = false,
+    ): List<Album> {
         val url =
             baseUrl
                 .newBuilder()
@@ -20,7 +24,7 @@ class Deezer(
                 .addQueryParameter("q", query)
                 .addQueryParameter("limit", PAGE_SIZE)
                 .build()
-        return parseDeezerAlbums(getText(client, url, "Deezer"))
+        return parseDeezerAlbums(getText(client, url, "Deezer"), albumsFirst)
     }
 
     /** The track names of Deezer's album [id], in order. */
@@ -116,12 +120,13 @@ internal fun parseITunesTracks(json: String): List<String> {
         .map { it.optString("trackName") }
 }
 
-// A master's tracklist also holds headings ("Side A") and index tracks that group others.
+// A master's tracklist also holds headings ("Side A"). A suite is one index track over its parts, and releases
+// name the file after it: "Shine On You Crazy Diamond" was missing from Wish You Were Here (CI, 2026-11-29).
 internal fun parseDiscogsTracks(json: String): List<String> {
     val tracks = JSONObject(json).optJSONArray("tracklist") ?: return emptyList()
     return (0 until tracks.length())
         .map(tracks::getJSONObject)
-        .filter { it.optString("type_", "track") == "track" }
+        .filter { it.optString("type_", "track") != "heading" }
         .map { it.optString("title") }
 }
 
@@ -161,13 +166,17 @@ internal fun mergeAlbums(catalogs: List<List<Album>>): List<Album> =
             same[0].copy(year = years.minOrNull().orEmpty())
         }
 
-internal fun parseDeezerAlbums(json: String): List<Album> {
+internal fun parseDeezerAlbums(
+    json: String,
+    albumsFirst: Boolean = false,
+): List<Album> {
     val root = JSONObject(json)
     // Deezer answers its errors, such as too many requests, with HTTP 200.
     root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
     val data = root.getJSONArray("data")
-    return (0 until data.length()).map { i ->
-        val album = data.getJSONObject(i)
+    val found = (0 until data.length()).map(data::getJSONObject)
+    val ordered = if (albumsFirst) found.sortedByDescending { it.optString("record_type") == "album" } else found
+    return ordered.map { album ->
         Album(
             id = "deezer:${album.getLong("id")}",
             title = storeTitle(album.optString("title")),

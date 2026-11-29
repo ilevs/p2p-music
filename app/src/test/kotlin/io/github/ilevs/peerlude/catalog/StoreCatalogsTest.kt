@@ -96,9 +96,9 @@ class StoreCatalogsTest {
         val discogs =
             """
             {"tracklist":[{"type_":"heading","title":"Side A"},{"type_":"track","title":"Archangel"},
-            {"title":"Near Dark"}]}
+            {"type_":"index","title":"Shine On","sub_tracks":[{"title":"Part I"}]},{"title":"Near Dark"}]}
             """.trimIndent()
-        assertEquals(listOf("Archangel", "Near Dark"), parseDiscogsTracks(discogs))
+        assertEquals(listOf("Archangel", "Shine On", "Near Dark"), parseDiscogsTracks(discogs))
         val musicBrainz =
             """
             {"releases":[{"media":[{"tracks":[{"title":"Звезда"}]},{"tracks":[{"title":"Кукушка"}]}]}]}
