@@ -124,7 +124,8 @@ jobs:
       # Artifacts may be out of reach for the reviewer, so the log carries small copies to judge the look by eye.
       - name: Print screenshots to the log
         if: always() && (matrix.api == '35' || matrix.api == '36')
-        run: for f in screen-*.png; do echo "SCREEN $f base64: $(convert "$f" -resize 270x -quality 60 jpg:- | base64 -w0)"; done
+        run: |
+          for f in screen-*.png; do echo "SCREEN $f base64: $(convert "$f" -resize 270x -quality 60 jpg:- | base64 -w0)"; done
 
   # Android TV with the remote only: in the TV launcher, then search, play, pause, seek and settings by D-pad.
   # 32-bit x86, like many TV boxes are 32-bit (theirs is armeabi-v7a, which the emulator cannot run fast).
