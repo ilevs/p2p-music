@@ -44,10 +44,14 @@ private const val MAX_PREFETCHED = 12
 class TorrentEngine(
     dataDir: File,
     private val settings: SettingsPack = SettingsPack(),
+    /** Files of earlier sessions to keep on disk at the session start, by infohash and file index; null: all. */
+    private val keep: ((hash: String, fileIndex: Int) -> Boolean)? = null,
 ) : Closeable {
     /** Cached .torrent files, `<infohash>.torrent`. */
     val torrentsDir = File(dataDir, "torrents")
-    private val downloadsDir = File(dataDir, "downloads")
+
+    /** The downloaded audio: what the cache settings keep or drop. */
+    val downloadsDir = File(dataDir, "downloads")
 
     init {
         torrentsDir.mkdirs()
@@ -68,6 +72,7 @@ class TorrentEngine(
 
     private val sessionLazy =
         lazy {
+            keep?.let { trimDownloads(torrentsDir, downloadsDir, it) }
             SessionManager().apply {
                 addListener(
                     object : AlertListener {
@@ -185,6 +190,26 @@ class TorrentEngine(
         return awaitMetadata(hash)
     }
 
+    /**
+     * Removes every torrent but those of [keep] from the session and deletes the downloaded files of all the others.
+     * The .torrent cache stays, so an album from the history still opens without its tracker.
+     */
+    fun clear(keep: Set<String>) {
+        val prefetches = synchronized(prefetched) { prefetched.toList().also { prefetched.clear() } }
+        val hashes = torrentsDir.listFiles().orEmpty().map { it.nameWithoutExtension } + prefetches
+        hashes.filterNot { it in keep }.forEach { hash -> find(hash)?.let { session.remove(it) } }
+        val kept =
+            keep.flatMap { hash ->
+                val name = runCatching { TorrentInfo(File(torrentsDir, "$hash.torrent")).name() }.getOrNull()
+                listOfNotNull(".$hash.parts", name)
+            }
+        downloadsDir
+            .listFiles()
+            .orEmpty()
+            .filterNot { it.name in kept }
+            .forEach { it.deleteRecursively() }
+    }
+
     val dhtNodes: Long get() = if (sessionLazy.isInitialized()) session.dhtNodes() else 0
 
     fun find(hash: String): TorrentHandle? = session.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid }
@@ -200,18 +225,6 @@ class TorrentEngine(
         params.setFlags(params.getFlags().or_(TorrentFlags.DEFAULT_DONT_DOWNLOAD))
         session.swig().async_add_torrent(params)
         return true
-    }
-
-    private fun awaitMetadata(
-        hash: String,
-        timeoutMs: Long = METADATA_TIMEOUT_MS,
-    ): TorrentHandle {
-        val isReady = awaitUntil(timeoutMs) { find(hash)?.status()?.hasMetadata() == true }
-        if (!isReady) {
-            val seconds = timeoutMs / MS_PER_SECOND
-            throw IOException("За $seconds с не нашлось ни одного пира: раздача мёртвая или сеть режет торренты")
-        }
-        return requireNotNull(find(hash))
     }
 
     /**
@@ -237,6 +250,48 @@ class TorrentEngine(
         }
         return true
     }
+}
+
+// Not private: called from the class, and lint forbids synthetic accessors.
+internal fun TorrentEngine.awaitMetadata(
+    hash: String,
+    timeoutMs: Long = METADATA_TIMEOUT_MS,
+): TorrentHandle {
+    val isReady = awaitUntil(timeoutMs) { find(hash)?.status()?.hasMetadata() == true }
+    if (!isReady) {
+        val seconds = timeoutMs / MS_PER_SECOND
+        throw IOException("За $seconds с не нашлось ни одного пира: раздача мёртвая или сеть режет торренты")
+    }
+    return requireNotNull(find(hash))
+}
+
+// Deletes the files [keep] drops. Runs before the session starts, so no torrent has them open.
+// Not private: called from the class, and lint forbids synthetic accessors.
+internal fun trimDownloads(
+    torrentsDir: File,
+    downloadsDir: File,
+    keep: (hash: String, fileIndex: Int) -> Boolean,
+) {
+    torrentsDir.listFiles().orEmpty().forEach { torrent ->
+        val hash = torrent.nameWithoutExtension
+        val info = runCatching { TorrentInfo(torrent) }.getOrNull() ?: return@forEach
+        val files = info.files()
+        val pieces =
+            (0 until files.numFiles())
+                .filter { files.fileSize(it) > 0 && !files.padFileAt(it) }
+                .associateWith { FileSpan(files.fileOffset(it), files.fileSize(it), info.pieceLength()) }
+                .mapValues { (_, span) -> span.pieceAt(0)..span.lastPiece }
+        val (kept, dropped) = pieces.keys.partition { keep(hash, it) }
+        val keptPieces = kept.flatMapTo(HashSet()) { listOf(pieces.getValue(it).first, pieces.getValue(it).last) }
+        // A file that shares a piece with a kept one stays: without it that piece fails its check, and the kept
+        // track could not start offline. Files only meet at their first and last pieces.
+        dropped
+            .filterNot { pieces.getValue(it).first in keptPieces || pieces.getValue(it).last in keptPieces }
+            .forEach { File(files.filePath(it, downloadsDir.path)).delete() }
+        // The part file holds pieces shared with kept files too.
+        if (kept.isEmpty()) File(downloadsDir, ".$hash.parts").delete()
+    }
+    downloadsDir.walkBottomUp().filter { it != downloadsDir && it.isDirectory }.forEach { it.delete() }
 }
 
 // Not private: called from the class, and lint forbids synthetic accessors.
