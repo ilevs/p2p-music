@@ -64,6 +64,14 @@ class TorrentEngine(
         // Ask every tracker of a magnet at once, not tier by tier, so the metadata comes from the fastest one.
         settings.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
         settings.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+        // Peer traffic is always RC4-encrypted (owner's ask): peers without encryption are refused, and "both"
+        // would let a handshake fall back to plaintext after it, which hides nothing from the network.
+        val forced = settings_pack.enc_policy.pe_forced.swigValue()
+        settings.setInteger(settings_pack.int_types.out_enc_policy.swigValue(), forced)
+        settings.setInteger(settings_pack.int_types.in_enc_policy.swigValue(), forced)
+        val rc4 = settings_pack.enc_level.pe_rc4.swigValue()
+        settings.setInteger(settings_pack.int_types.allowed_enc_level.swigValue(), rc4)
+        settings.setBoolean(settings_pack.bool_types.prefer_rc4.swigValue(), true)
     }
 
     // Signalled on every alert we listen to; waiters re-check their condition after it.
