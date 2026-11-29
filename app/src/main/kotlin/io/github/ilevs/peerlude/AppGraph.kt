@@ -38,6 +38,7 @@ import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.playback.Crossfader
+import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
@@ -90,17 +91,21 @@ class AppGraph(
     // The loudness of what the main player plays, for the full player's glow.
     private val meter = LoudnessMeter()
 
+    val scope = MainScope()
+
+    // A seek to where the player is flushes its audio, so the karaoke switch applies at once.
+    val karaoke =
+        Karaoke(File(context.filesDir, "karaoke"), OkHttpClient(), scope, io) { player.seekTo(player.currentPosition) }
+
     val player: ExoPlayer =
         playerBuilder(context)
-            .setRenderersFactory(MeteredRenderers(context, meter))
+            .setRenderersFactory(MeteredRenderers(context, meter, karaoke.processor))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
     // Plays the tail of the track that fades out; the audio focus and the session stay with [player].
     private val fader = playerBuilder(context, handleAudioFocus = false).build()
-
-    val scope = MainScope()
 
     init {
         scope.launch(io) {

@@ -109,6 +109,14 @@
   <string name="shuffle_off">Перемешивание выключено</string>
   <string name="show_lyrics">Текст</string>
   <string name="show_cover">Обложка</string>
+  <string name="karaoke">Караоке</string>
+  <string name="karaoke_off">Оригинал</string>
+  <string name="karaoke_downloading">Скачиваю модель караоке, один раз: %1$d %%</string>
+  <string name="karaoke_preparing">Убираю голос…</string>
+  <string name="karaoke_on">Караоке: голос убран нейросетью на телефоне</string>
+  <string name="karaoke_failed">Караоке не включилось: %1$s</string>
+  <string name="karaoke_voice">Голос</string>
+  <string name="karaoke_voice_level">Громкость голоса: %1$d %%</string>
   <string name="lyrics_loading">Ищу текст…</string>
   <string name="lyrics_missing">Текста этой песни не нашлось</string>
   <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>

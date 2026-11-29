@@ -1,0 +1,320 @@
+package io.github.ilevs.peerlude.playback
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
+import ai.onnxruntime.OrtSession
+import android.os.Process
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.FloatBuffer
+import java.security.MessageDigest
+import java.util.logging.Logger
+
+private class ModelFile(
+    val url: String,
+    val sha256: String,
+    val bytes: Long,
+) {
+    val name get() = url.substringAfterLast('/')
+}
+
+// UVR_MDXNET_KARA_2 from Ultimate Vocal Remover (MIT), as ONNX in sherpa-onnx's model release; checked by its hash.
+private val MDX =
+    ModelFile(
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_KARA_2.onnx",
+        "c05b3b7a3ab73362c85511dd0386ad173f28570e23ce1d8d3f87391396a85c08",
+        52_787_030L,
+    )
+
+// Deezer's Spleeter 2stems (MIT) as fp16 ONNX from sherpa-onnx, unpacked into this repository's release by
+// .github/workflows/models.yml, as Android cannot unpack its .tar.bz2.
+private const val MODELS_RELEASE = "https://github.com/ilevs/p2p-music/releases/download/karaoke-models"
+private val SPLEETER =
+    listOf(
+        ModelFile(
+            "$MODELS_RELEASE/vocals.fp16.onnx",
+            "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
+            19_681_017L,
+        ),
+        ModelFile(
+            "$MODELS_RELEASE/accompaniment.fp16.onnx",
+            "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
+            19_681_024L,
+        ),
+    )
+private const val PERCENT = 100
+
+// MDX-Net slower than this on a chunk leaves too little margin to keep ahead of playback: Spleeter then.
+private const val MAX_MDX_RTF = 0.8f
+
+// Marks a device MDX-Net was too slow on, so it starts with Spleeter next time.
+private const val SLOW_MARKER = "mdx-too-slow"
+private const val COPY_BUFFER = 64 * 1024
+
+// The model was trained at 44.1 kHz. shortcut: 48 kHz runs through it as is, its bins land 9 % higher; resample
+// if the karaoke of 48 kHz releases sounds worse.
+private val SAMPLE_RATES = setOf(44_100, 48_000)
+private val MDX_SHAPE = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
+private val SPLEETER_SHAPE = longArrayOf(2, 1, 512, 1024)
+
+// Shows in logcat under the tag "peerlude"; the emulator check reads the karaoke metrics from it.
+private val log = Logger.getLogger("peerlude")
+
+sealed interface KaraokeState {
+    data object Off : KaraokeState
+
+    data class Downloading(
+        val percent: Int,
+    ) : KaraokeState
+
+    /** On, the model separates the first chunk. */
+    data object Preparing : KaraokeState
+
+    data object On : KaraokeState
+
+    data class Failed(
+        val reason: String,
+    ) : KaraokeState
+}
+
+/**
+ * Karaoke: the vocals of what the player plays removed on the device, downloaded once on the first use: by MDX-Net on
+ * 64-bit devices, by the lighter Spleeter on 32-bit ones (older head units) and wherever MDX-Net does not keep up.
+ * [voice] keeps that much of the vocals (0 to 1). [restart] makes the player flush its audio (a seek to where it is),
+ * the moment a [KaraokeProcessor] picks the change up.
+ */
+class Karaoke(
+    private val dir: File,
+    private val client: OkHttpClient,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val restart: () -> Unit,
+) {
+    private val mutableState = MutableStateFlow<KaraokeState>(KaraokeState.Off)
+    val state: StateFlow<KaraokeState> = mutableState.asStateFlow()
+
+    private val is64Bit = Process.is64Bit()
+
+    @Volatile
+    var voice = 0f
+
+    @Volatile
+    private var separator: Separator? = null
+
+    @Volatile
+    private var isMdx = false
+
+    @Volatile
+    private var isOn = false
+
+    @Volatile
+    private var switchedAt = 0L
+
+    /** The processor to put into the player's audio path. */
+    val processor = KaraokeProcessor(::split)
+
+    fun setOn(on: Boolean) {
+        if (on == isOn) return
+        isOn = on
+        if (!on) {
+            mutableState.value = KaraokeState.Off
+            restart()
+            return
+        }
+        scope.launch { start() }
+    }
+
+    // Loads the model and makes the player flush, so the next audio is separated.
+    private suspend fun start() {
+        val failure =
+            withContext(io) {
+                try {
+                    load()
+                    null
+                } catch (e: IOException) {
+                    e
+                } catch (e: OrtException) {
+                    e
+                }
+            }
+        when {
+            !isOn -> {
+                Unit
+            }
+
+            failure != null -> {
+                log.warning { "karaoke model: $failure" }
+                isOn = false
+                mutableState.value = KaraokeState.Failed(failure.message ?: failure.toString())
+            }
+
+            else -> {
+                mutableState.value = KaraokeState.Preparing
+                switchedAt = SystemClock.elapsedRealtime()
+                restart()
+            }
+        }
+    }
+
+    // On the split's thread: MDX-Net cannot keep up on this device, so Spleeter takes over, now and from now on.
+    private fun fallBack() {
+        log.warning { "karaoke: MDX-Net is too slow here, switching to Spleeter" }
+        isMdx = false
+        separator = null
+        File(dir, SLOW_MARKER).createNewFile()
+        scope.launch { start() }
+    }
+
+    // Downloads the model if it is not there yet, and opens it. Blocking.
+    private fun load() {
+        if (separator != null) return
+        isMdx = is64Bit && !File(dir, SLOW_MARKER).exists()
+        val files = if (isMdx) listOf(MDX) else SPLEETER
+        files.forEachIndexed { i, model ->
+            val file = File(dir, model.name)
+            if (!file.exists()) download(file, model) { percent -> (i * PERCENT + percent) / files.size }
+        }
+        val started = SystemClock.elapsedRealtime()
+        val env = OrtEnvironment.getEnvironment()
+        val sessions = files.map { env.createSession(File(dir, it.name).path, OrtSession.SessionOptions()) }
+        separator =
+            if (isMdx) {
+                mdxSeparator { run(sessions[0], it, MDX_SHAPE) }
+            } else {
+                spleeterSeparator({ run(sessions[0], it, SPLEETER_SHAPE) }, { run(sessions[1], it, SPLEETER_SHAPE) })
+            }
+        log.info { "karaoke model: loaded in ${SystemClock.elapsedRealtime() - started} ms" }
+    }
+
+    // [overall] turns this file's percent into the percent of all files.
+    private fun download(
+        file: File,
+        model: ModelFile,
+        overall: (Int) -> Int,
+    ) {
+        val started = SystemClock.elapsedRealtime()
+        mutableState.value = KaraokeState.Downloading(0)
+        dir.mkdirs()
+        val part = File(dir, "${file.name}.part")
+        val digest = MessageDigest.getInstance("SHA-256")
+        client.newCall(Request.Builder().url(model.url).build()).execute().use { response ->
+            val body = response.body?.takeIf { response.isSuccessful }
+            ensure(body != null) { "модель не скачалась: HTTP ${response.code}" }
+            val percent = { total: Long -> overall((total * PERCENT / model.bytes).toInt()) }
+            part.outputStream().use { out -> body?.byteStream()?.use { copy(it, out, digest, percent) } }
+        }
+        ensure(isOn) { "караоке выключено" }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        if (hash != model.sha256) part.delete()
+        ensure(hash == model.sha256) { "модель скачалась с ошибкой, попробуйте ещё раз" }
+        ensure(part.renameTo(file)) { "модель не сохранилась" }
+        log.info { "karaoke model: downloaded in ${SystemClock.elapsedRealtime() - started} ms" }
+    }
+
+    // Copies until the end or until karaoke is switched off, with the progress in [state].
+    private fun copy(
+        input: InputStream,
+        out: OutputStream,
+        digest: MessageDigest,
+        percent: (Long) -> Int,
+    ) {
+        val buffer = ByteArray(COPY_BUFFER)
+        var total = 0L
+        while (isOn) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            digest.update(buffer, 0, n)
+            total += n
+            mutableState.value = KaraokeState.Downloading(percent(total))
+        }
+    }
+
+    private fun ensure(
+        condition: Boolean,
+        message: () -> String,
+    ) {
+        if (!condition) throw IOException(message())
+    }
+
+    // Called by the processor at each flush, on the playback thread.
+    private fun split(sampleRate: Int): Split? {
+        val separator = separator
+        return when {
+            !isOn || separator == null -> {
+                null
+            }
+
+            sampleRate !in SAMPLE_RATES -> {
+                mutableState.value = KaraokeState.Failed("караоке не работает с частотой $sampleRate Гц")
+                null
+            }
+
+            else -> {
+                if (state.value == KaraokeState.On) mutableState.value = KaraokeState.Preparing
+                Split(sampleRate, separator, { voice }, Events())
+            }
+        }
+    }
+
+    private fun run(
+        session: OrtSession,
+        spectrum: FloatArray,
+        shape: LongArray,
+    ): FloatArray {
+        val env = OrtEnvironment.getEnvironment()
+        try {
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(spectrum), shape).use { input ->
+                session.run(mapOf(session.inputNames.first() to input)).use { result ->
+                    val out = FloatArray(spectrum.size)
+                    (result[0] as OnnxTensor).floatBuffer.get(out)
+                    return out
+                }
+            }
+        } catch (e: OrtException) {
+            throw IllegalStateException(e)
+        }
+    }
+
+    private inner class Events : SplitEvents {
+        private val flushedAt = SystemClock.elapsedRealtime()
+
+        override fun onChunk(
+            computeMs: Long,
+            audioMs: Long,
+        ): Boolean {
+            val rtf = computeMs.toFloat() / audioMs
+            log.info { "karaoke chunk: $computeMs ms for $audioMs ms, rtf ${"%.3f".format(rtf)}" }
+            val isTooSlow = isMdx && rtf > MAX_MDX_RTF
+            if (isTooSlow) fallBack()
+            return !isTooSlow
+        }
+
+        override fun onFirstSound() {
+            // The switch counts once, from the model ready to the sound; a later seek counts from itself.
+            val switched = switchedAt
+            switchedAt = 0
+            val (since, after) = if (switched > 0) switched to "switch" else flushedAt to "seek"
+            log.info { "karaoke: sound ${SystemClock.elapsedRealtime() - since} ms after the $after" }
+            if (isOn) mutableState.value = KaraokeState.On
+        }
+
+        override fun onModelFailed(error: Exception) {
+            log.warning { "karaoke model failed: $error" }
+            mutableState.value = KaraokeState.Failed(error.message ?: error.toString())
+        }
+    }
+}
