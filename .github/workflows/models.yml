@@ -2,9 +2,12 @@ name: Karaoke models
 
 # Mirrors the Spleeter model files into the release "karaoke-models", unpacked: sherpa-onnx ships them as a .tar.bz2,
 # which Android cannot unpack. The app checks each file by its SHA-256 (Karaoke.kt).
+# Also on pull requests that change it, so the emulator check of that PR finds the files.
 on:
   push:
     branches: [main]
+    paths: [.github/workflows/models.yml]
+  pull_request:
     paths: [.github/workflows/models.yml]
   workflow_dispatch:
 
