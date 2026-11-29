@@ -15,21 +15,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,16 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
@@ -214,46 +198,15 @@ private fun SearchBar(
     onSearch: () -> Unit,
     cast: CastController,
 ) {
-    // Named apart from the hint, which goes once the field has text: the remote, a screen reader and the checks
-    // find the field by it.
-    val name = stringResource(R.string.search_field)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextField(
-            value = query,
-            onValueChange = onQuery,
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotBlank()) {
-                    Row {
-                        IconButton(
-                            onClick = { onQuery("") },
-                        ) { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) }
-                        IconButton(onClick = onSearch, enabled = enabled) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.search))
-                        }
-                    }
-                }
-            },
-            singleLine = true,
-            shape = CircleShape,
-            colors =
-                TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = name }
-                    .remoteKeys(
-                        LocalFocusManager.current,
-                        LocalSoftwareKeyboardController.current,
-                        LocalInputModeManager.current,
-                    ),
+        PillField(
+            query = query,
+            onQuery = onQuery,
+            name = R.string.search_field,
+            hint = R.string.search_hint,
+            onSearch = onSearch,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
         )
         CastButton(cast)
     }

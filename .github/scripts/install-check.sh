@@ -592,6 +592,18 @@ grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.x
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on an artist in the library does not show that artist's albums alone"
 }
+# The library's own search, as typed: back to all albums, then "Wish" keeps only that album.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
+python3 "$here/tap.py" "Поиск в библиотеке" || fail "No search field in the library"
+adb shell input text "Wish"
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml > ui.xml
+grep -q 'text="Wish You Were Here"' ui.xml && ! grep -q 'text="The Dark Side of the Moon"' ui.xml || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "The library's search does not keep only the albums it names"
+}
 # Which releases the three albums opened and how long each search and each try took.
 adb logcat -d -s peerlude:I | grep -E "search|open" | tail -30
 echo "::endgroup::"
