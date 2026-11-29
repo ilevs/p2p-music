@@ -63,10 +63,11 @@ internal data class Playback(
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
-/** The [player]'s track and position, polled: the position has no listener. */
+/** The [controller]'s track and position, polled: the position has no listener. */
 @Composable
-internal fun playbackState(player: Player): State<Playback> =
-    produceState(Playback(), player) {
+internal fun playbackState(controller: StreamController): State<Playback> =
+    produceState(Playback(), controller) {
+        val player = controller.player
         while (true) {
             val metadata = player.mediaMetadata
             value =
@@ -74,11 +75,7 @@ internal fun playbackState(player: Player): State<Playback> =
                     title = metadata.title?.toString().orEmpty(),
                     coverUrl = metadata.artworkUri?.toString(),
                     albumTitle = metadata.albumTitle?.toString(),
-                    albumId =
-                        player.currentMediaItem
-                            ?.mediaMetadata
-                            ?.extras
-                            ?.getString(ALBUM_ID),
+                    albumId = controller.playingAlbumId(),
                     positionMs = player.currentPosition,
                     durationMs = player.duration.coerceAtLeast(0L),
                     isPlaying = player.isPlaying,
@@ -88,6 +85,16 @@ internal fun playbackState(player: Player): State<Playback> =
             delay(TICK_MS)
         }
     }
+
+/**
+ * The catalog album of the track in the player: the one its queue was made for, else the opened album when the
+ * track is one of its own: the API 27 emulator showed the item without its extras.
+ */
+private fun StreamController.playingAlbumId(): String? {
+    val item = player.currentMediaItem ?: return null
+    return item.mediaMetadata.extras?.getString(ALBUM_ID)
+        ?: state.value.albumId?.takeIf { queueItems().any { it.mediaId == item.mediaId } }
+}
 
 /** The catalog album [id] among the liked, played and found ones. */
 internal fun CatalogState.album(id: String?): Album? =
@@ -109,7 +116,7 @@ fun MiniPlayer(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playback by playbackState(controller.player)
+    val playback by playbackState(controller)
     if (!playback.hasTrack) return
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(playback.albumId)

@@ -48,7 +48,7 @@ fun PlayerScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playback by playbackState(controller.player)
+    val playback by playbackState(controller)
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(playback.albumId)
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
