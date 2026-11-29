@@ -412,7 +412,9 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
-python3 "$here/tap.py" "Найти" || fail "No search button"
+# No search key: the search runs as the typing pauses (ilia, 2026-11-29).
+typed=$(date +%s)
+counted=
 for _ in $(seq 20); do
   sleep 1
   # Any release group by the band: the catalog lists several named like the album, and the 1975 one
@@ -420,6 +422,9 @@ for _ in $(seq 20); do
   # The rows of the first search stay until the answer comes: wait for a row titled as the second album.
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
+  [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
+  # Escape, not back: hides the keyboard, which would take the tap, and pops nothing when there is none.
+  adb shell input keyevent 111
   # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"

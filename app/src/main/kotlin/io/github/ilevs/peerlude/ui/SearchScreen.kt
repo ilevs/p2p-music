@@ -9,18 +9,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,13 +34,15 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
-import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.SearchResult
+import kotlinx.coroutines.delay
 
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
+private const val CATALOG_PAUSE_MS = 500L
+private const val TRACKERS_PAUSE_MS = 1_500L
 
 /** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
  * trackers' releases. */
@@ -76,13 +73,23 @@ fun SearchScreen(
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
     val keyboard = LocalSoftwareKeyboardController.current
+    // What the results are for, and where they come from: the catalog or the trackers.
+    var searched by rememberSaveable { mutableStateOf("") }
+    val find = {
+        searched = "$showAlbums ${query.trim()}"
+        if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
+    }
+    // ilia, 2026-11-29: the search runs as he types, once the typing pauses; the trackers answer 429 to one search
+    // per key, so they wait longer.
+    LaunchedEffect(query, showAlbums) {
+        delay(if (showAlbums) CATALOG_PAUSE_MS else TRACKERS_PAUSE_MS)
+        // After the pause: the search key or a tap may have searched it meanwhile.
+        if (query.isNotBlank() && searched != "$showAlbums ${query.trim()}") find()
+    }
     val search = {
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
-        if (query.isNotBlank()) {
-            if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
-            controller.rememberQuery(query.trim())
-        }
+        if (query.isNotBlank()) find().also { controller.rememberQuery(query.trim()) }
     }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -91,15 +98,7 @@ fun SearchScreen(
         SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search, cast = cast)
         KindChips(kind, onKind = { kind = it })
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
-        message?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = MESSAGE_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        message?.let { ErrorMessage(it) }
         // An empty field shows what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             RecentQueries(state.queries, onQuery = {
@@ -118,7 +117,11 @@ fun SearchScreen(
                 },
                 liked = catalogState.liked.map { it.id }.toSet(),
                 results = state.results,
-                onAlbum = onAlbum,
+                onAlbum = {
+                    // Typed on without the search key, the query goes to the history once it led somewhere.
+                    controller.rememberQuery(query.trim())
+                    onAlbum(it)
+                },
                 onLike = catalog::toggleLike,
                 onOpen = onOpen,
                 modifier = Modifier.weight(1f),
@@ -189,6 +192,17 @@ private fun RecentQueries(
     }
 }
 
+// A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
+@Composable
+private fun ErrorMessage(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.error,
+        maxLines = MESSAGE_LINES,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** One rounded field with a magnifier, its arrow searches; casting beside it. */
 @Composable
 private fun SearchBar(
@@ -245,81 +259,5 @@ private fun SearchResults(
                 HorizontalDivider()
             }
         }
-    }
-}
-
-/** Each artist of [albums] once, by the cover of the first album of theirs, round. */
-internal fun LazyListScope.artistItems(
-    albums: List<Album>,
-    onArtist: (String) -> Unit,
-) {
-    items(albums.distinctBy { it.artist }, key = { "artist/${it.artist}" }) { album ->
-        TwoLineRow(
-            title = album.artist,
-            details = stringResource(R.string.artist),
-            onClick = { onArtist(album.artist) },
-            coverUrl = album.coverUrl,
-            coverShape = CircleShape,
-        )
-        HorizontalDivider()
-    }
-}
-
-internal fun LazyListScope.albumItems(
-    albums: List<Album>,
-    liked: Set<String>,
-    onAlbum: (Album) -> Unit,
-    onLike: (Album) -> Unit,
-) {
-    items(albums, key = { it.id }) { album ->
-        TwoLineRow(
-            title = album.title,
-            details = listOf(album.artist, album.year).filter(String::isNotEmpty).joinToString(" · "),
-            onClick = { onAlbum(album) },
-            coverUrl = album.coverUrl,
-        ) {
-            LikeButton(album, album.id in liked, onLike)
-        }
-        HorizontalDivider()
-    }
-}
-
-@Composable
-internal fun Header(
-    @StringRes text: Int,
-) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun TwoLineRow(
-    title: String,
-    details: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    coverUrl: String? = null,
-    coverShape: Shape = RectangleShape,
-    content: @Composable () -> Unit = {},
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp).clip(coverShape)) }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = details,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        content()
     }
 }
