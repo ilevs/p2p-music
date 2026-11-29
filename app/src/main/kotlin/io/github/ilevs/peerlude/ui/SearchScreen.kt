@@ -104,18 +104,15 @@ fun SearchScreen(
             controller.rememberQuery(query.trim())
         }
     }
-    // The artist's own albums: search for the name alone.
+    // An artist tapped here or in the library ([artistQuery], once): the artist's own albums, for the name alone.
+    val onSearched by rememberUpdatedState(onArtistQuery)
     val searchArtist = { name: String ->
         query = name
         kind = Kind.Albums
         search()
-    }
-    // An artist tapped in the library: their albums, once.
-    val onSearched by rememberUpdatedState(onArtistQuery)
-    LaunchedEffect(artistQuery) {
-        artistQuery?.let(searchArtist)
         onSearched()
     }
+    LaunchedEffect(artistQuery) { artistQuery?.let(searchArtist) }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
