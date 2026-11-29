@@ -98,6 +98,10 @@ fun SettingsScreen(
             onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
         )
         CacheSize(cacheBytes, clearCache)
+        Field(R.string.cache_limit, settings.cacheLimitGb, keyboardType = KeyboardType.Decimal, onValueChange = {
+            settings = settings.copy(cacheLimitGb = it)
+        })
+        Text(stringResource(R.string.cache_limit_hint), style = MaterialTheme.typography.bodySmall)
         Button(onClick = save) { Text(stringResource(R.string.save)) }
         LibrarySync(catalog)
         // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.

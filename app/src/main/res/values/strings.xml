@@ -68,6 +68,8 @@
   <string name="cache_played_hint">Хранить прослушанные треки, чтобы они снова играли сразу и без сети. Выключено: удаляются при следующем запуске.</string>
   <string name="cache_size">Музыка на устройстве: %1$s</string>
   <string name="cache_clear">Очистить</string>
+  <string name="cache_limit">Лимит кеша, ГБ</string>
+  <string name="cache_limit_hint">Сверх лимита удаляются альбомы, которые вы слушали реже и давнее всего. Лайкнутые и играющий не удаляются. Пусто: без лимита.</string>
   <string name="save">Сохранить</string>
   <string name="cast">Транслировать на ТВ</string>
   <string name="cast_title">Где играть</string>
