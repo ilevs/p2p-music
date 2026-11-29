@@ -300,8 +300,11 @@ metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
 adb exec-out screencap -p > screen-album.png
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
-like="$(grep -o 'content-desc="В мои альбомы: Pink Floyd[^"]*"' ui.xml | head -1 | sed 's/^content-desc="//; s/"$//')"
-[ -n "$like" ] || fail "No heart for the playing album on the player bar"
+await_desc "В мои альбомы: Pink Floyd" 10 || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
+  fail "No heart for the playing album on the player bar"
+}
+like="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="В мои альбомы: Pink Floyd[^"]*"' | head -1 | sed 's/^content-desc="//; s/"$//')"
 album_name="${like#В мои альбомы: }"
 python3 "$here/tap.py" "$like" || fail "No heart on the player bar"
 await_desc "Убрать из моих альбомов: $album_name" 5 || fail "The bar's heart did not like the playing album"
