@@ -9,6 +9,7 @@ activity="$package/.MainActivity"
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
 adb shell getconf PAGE_SIZE
+[ "${NIGHT:-}" = yes ] && adb shell cmd uimode night yes
 
 if [ -n "$published" ] && [ -f "$published" ]; then
   echo "::group::Published APK"
