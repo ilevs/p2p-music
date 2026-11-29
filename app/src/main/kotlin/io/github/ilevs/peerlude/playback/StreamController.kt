@@ -281,7 +281,10 @@ class StreamController(
 
     // Not private: called from the listener object, and lint forbids synthetic accessors.
     internal fun onReady() {
-        player.currentMediaItem?.mediaId?.let(::parseTorrentUri)?.let(sounded::add)
+        player.currentMediaItem
+            ?.mediaId
+            ?.let(::parseTorrentUri)
+            ?.let(sounded::add)
         retriedTrack = null
         restarts = 0
         val now = SystemClock.elapsedRealtime()
