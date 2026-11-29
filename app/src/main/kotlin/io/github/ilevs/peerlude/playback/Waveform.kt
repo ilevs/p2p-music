@@ -185,7 +185,8 @@ internal fun waveformLevels(
 
 // Decodes all of [source] with the platform's codecs and sums its loudness by bar, passing the bars so far to
 // [onProgress] as each one completes; null when [stop] holds. Throws for a file with no audio or no duration.
-private fun decodeWaveform(
+// Not private: called from a flow lambda, and lint forbids synthetic accessors.
+internal fun decodeWaveform(
     source: MediaDataSource,
     stop: () -> Boolean,
     onProgress: (FloatArray) -> Unit,
