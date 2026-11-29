@@ -171,11 +171,14 @@ class SoulseekEngine(
         return winner
     }
 
-    /** Deletes the finished downloads except [keep], and forgets them so that they download again. */
+    /** Deletes the finished downloads [under] a folder except [keep], and forgets them so that they download again. */
     @Synchronized
-    fun clear(keep: File?) {
+    fun clear(
+        keep: File?,
+        under: File = dir,
+    ) {
         // Unfinished ones (.part) stay: their transfers are still running.
-        dir.walk().filter { it.isFile && it != keep && !it.name.endsWith(".part") }.forEach { it.delete() }
+        under.walk().filter { it.isFile && it != keep && !it.name.endsWith(".part") }.forEach { it.delete() }
         downloads.entries.removeAll { (file, id) -> !target(file).exists() && api().status(id) == file.size }
     }
 

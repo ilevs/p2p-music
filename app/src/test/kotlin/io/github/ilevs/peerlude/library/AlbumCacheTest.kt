@@ -1,13 +1,23 @@
 package io.github.ilevs.peerlude.library
 
 import io.github.ilevs.peerlude.UserSettings
+import io.github.ilevs.peerlude.engine.SoulseekEngine
+import io.github.ilevs.peerlude.engine.SoulseekFile
+import io.github.ilevs.peerlude.engine.TorrentRef
+import io.github.ilevs.peerlude.engine.parseSoulseekUri
+import io.github.ilevs.peerlude.engine.toUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import kotlin.random.Random
 
 class AlbumCacheTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
     @Test
     fun evictsTheLeastUsedUntilTheRestFitsAndNeverAPinnedOne() {
         val albums =
@@ -27,6 +37,19 @@ class AlbumCacheTest {
         assertEquals(1.0, Use(2.0, 0).at(WEEK_MS), DELTA)
         assertEquals(2.0, Use(2.0, 0).bump(WEEK_MS).score, DELTA)
         assertEquals(1.0, null.bump(0).score, DELTA)
+    }
+
+    @Test
+    fun keysASoulseekTrackByItsFolderAndATorrentTrackByItsHash() {
+        val soulseek = SoulseekEngine(temp.newFolder())
+        val track = SoulseekFile("user", "@@music\\Artist\\Album\\01.flac", SIZE).toUri()
+        soulseek.target(requireNotNull(parseSoulseekUri(track))).apply {
+            checkNotNull(parentFile).mkdirs()
+            writeText("x")
+        }
+        val key = requireNotNull(soulseek.albumKey(track))
+        assertEquals(setOf(key), soulseek.folders.keys)
+        assertEquals(HASH, soulseek.albumKey(TorrentRef(HASH, 2).toUri()))
     }
 
     @Test
@@ -95,5 +118,7 @@ class AlbumCacheTest {
         const val SMALL_CACHE = 5
         const val BIG_CACHE = 10
         const val PERCENT = 100
+        const val SIZE = 100L
+        const val HASH = "0123456789abcdef0123456789abcdef01234567"
     }
 }
