@@ -130,12 +130,12 @@ class AppGraph(
     val catalog =
         CatalogController(
             listOf(musicBrainz::searchAlbums, itunes::searchAlbums, deezer::searchAlbums, discogs::searchAlbums),
-            Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             sources,
             stream,
             settings,
             scope,
             io,
+            tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
         )
 
     private fun playerBuilder(
