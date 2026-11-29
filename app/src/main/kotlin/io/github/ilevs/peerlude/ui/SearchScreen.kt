@@ -24,14 +24,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
-import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.normalize
@@ -62,7 +60,6 @@ fun SearchScreen(
     controller: SearchController,
     onAlbum: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
-    cast: CastController,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -99,7 +96,7 @@ fun SearchScreen(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchBar(query = query, onQuery = { query = it }, onSearch = search, cast = cast)
+        PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
         KindChips(kind, onKind = { kind = it })
         Status(isLoading, message)
         // An empty field shows what was searched for before; a tap searches it again.
@@ -211,27 +208,6 @@ private fun Status(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-/** One rounded field with a magnifier, its arrow searches; casting beside it. */
-@Composable
-private fun SearchBar(
-    query: String,
-    onQuery: (String) -> Unit,
-    onSearch: () -> Unit,
-    cast: CastController,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        PillField(
-            query = query,
-            onQuery = onQuery,
-            name = R.string.search_field,
-            hint = R.string.search_hint,
-            onSearch = onSearch,
-            modifier = Modifier.weight(1f),
-        )
-        CastButton(cast)
     }
 }
 
