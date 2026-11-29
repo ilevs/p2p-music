@@ -134,4 +134,5 @@
   <string name="source_no_start">“%1$s” doesn’t send the start of the track; the previous source keeps playing</string>
   <string name="link_to_soulseek">The link leads to Soulseek</string>
   <string name="link_soulseek_gone">%1$s is not on Soulseek now or no longer shares “%2$s”</string>
+  <string name="playing_now">Playing</string>
 </resources>

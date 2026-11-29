@@ -129,4 +129,5 @@
   <string name="source_no_start">«%1$s» не отдаёт начало трека, играет прежний источник</string>
   <string name="link_to_soulseek">Ссылка ведёт в Soulseek</string>
   <string name="link_soulseek_gone">%1$s сейчас не в сети Soulseek или больше не делится «%2$s»</string>
+  <string name="playing_now">Играет</string>
 </resources>
