@@ -118,7 +118,7 @@ private fun TabContent(
         }
 
         Tab.Player -> {
-            StreamScreen(graph.stream, modifier)
+            StreamScreen(graph.stream, graph.cast, modifier)
         }
 
         Tab.Settings -> {
