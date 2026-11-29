@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.search.ProxySettings
+import io.github.ilevs.peerlude.search.ProxyType
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +16,7 @@ data class UserSettings(
     val proxyPort: String = "",
     val proxyUser: String = "",
     val proxyPassword: String = "",
+    val proxyType: ProxyType = ProxyType.SOCKS5,
     val seeding: Boolean = true,
     // On by default: an album played or prefetched before starts at once, offline too.
     val cacheDownloaded: Boolean = true,
@@ -31,7 +33,7 @@ fun UserSettings.proxy(): ProxySettings? {
     ) {
         null
     } else {
-        ProxySettings(proxyHost.trim(), port, proxyUser, proxyPassword)
+        ProxySettings(proxyHost.trim(), port, proxyUser, proxyPassword, proxyType)
     }
 }
 
@@ -113,6 +115,8 @@ class SettingsStore(
             proxyPort = prefs.getString(PROXY_PORT, "").orEmpty(),
             proxyUser = prefs.getString(PROXY_USER, "").orEmpty(),
             proxyPassword = prefs.getString(PROXY_PASSWORD, "").orEmpty(),
+            // Settings saved before the choice existed had only SOCKS5.
+            proxyType = ProxyType.entries.find { it.name == prefs.getString(PROXY_TYPE, null) } ?: ProxyType.SOCKS5,
             seeding = prefs.getBoolean(SEEDING, true),
             cacheDownloaded = prefs.getBoolean(CACHE_DOWNLOADED, true),
             cachePlayed = prefs.getBoolean(CACHE_PLAYED, true),
@@ -129,6 +133,7 @@ class SettingsStore(
             putString(PROXY_PORT, settings.proxyPort)
             putString(PROXY_USER, settings.proxyUser)
             putString(PROXY_PASSWORD, settings.proxyPassword)
+            putString(PROXY_TYPE, settings.proxyType.name)
             putBoolean(SEEDING, settings.seeding)
             putBoolean(CACHE_DOWNLOADED, settings.cacheDownloaded)
             putBoolean(CACHE_PLAYED, settings.cachePlayed)
@@ -194,6 +199,7 @@ class SettingsStore(
         const val PROXY_PORT = "proxy_port"
         const val PROXY_USER = "proxy_user"
         const val PROXY_PASSWORD = "proxy_password"
+        const val PROXY_TYPE = "proxy_type"
         const val LAST_HASH = "last_hash"
         const val LAST_FILE = "last_file"
         const val LAST_POSITION = "last_position"

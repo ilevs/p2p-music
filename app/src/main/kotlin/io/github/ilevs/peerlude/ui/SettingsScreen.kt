@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +40,8 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.search.ProxyType
+import io.github.ilevs.peerlude.search.parseProxyLink
 import kotlinx.coroutines.launch
 
 @Composable
@@ -67,7 +70,39 @@ fun SettingsScreen(
         })
         Text(stringResource(R.string.proxy_section), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.proxy_hint), style = MaterialTheme.typography.bodySmall)
-        Field(R.string.proxy_host, settings.proxyHost, onValueChange = { settings = settings.copy(proxyHost = it) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProxyType.entries.forEach { type ->
+                FilterChip(
+                    selected = settings.proxyType == type,
+                    onClick = { settings = settings.copy(proxyType = type) },
+                    label = { Text(type.name) },
+                )
+            }
+        }
+        // A pasted link fills every proxy field at once.
+        val isLink = "://" in settings.proxyHost || "t.me/" in settings.proxyHost
+        Field(R.string.proxy_host, settings.proxyHost, onValueChange = { text ->
+            val link = parseProxyLink(text)
+            settings =
+                if (link == null) {
+                    settings.copy(proxyHost = text)
+                } else {
+                    settings.copy(
+                        proxyHost = link.host,
+                        proxyPort = link.port.toString(),
+                        proxyUser = link.username,
+                        proxyPassword = link.password,
+                        proxyType = link.type,
+                    )
+                }
+        })
+        if (isLink) {
+            Text(
+                stringResource(R.string.proxy_link_unknown),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Field(R.string.proxy_port, settings.proxyPort, keyboardType = KeyboardType.Number, onValueChange = {
             settings =
                 settings.copy(proxyPort = it)
