@@ -236,31 +236,28 @@ class CatalogController(
         return opened
     }
 
-    // Races the best releases found for the album, then tries the rest and those found by the artist alone, until
-    // one holds the album: the artist's most seeded release is often another album. The second search runs only
-    // if the first gave none.
+    // Tries the releases found for the album, then those found by the artist alone, until one holds the album:
+    // the artist's most seeded release is often another album. The second search runs only if the first gave none.
     private fun openRelease(album: Album): TorrentHandle {
         val searched = System.nanoTime()
         val exact = runCatching { searches.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
         val searchMs = (System.nanoTime() - searched) / NANOS_IN_MS
         log.info { "search «${album.artist} ${album.title}»: ${exact.size} found in $searchMs ms" }
         mutableState.showSources(album, exact)
-        val ranked = rankTorrents(album, exact)
         val wide by lazy { runCatching { searches.search(album.artist) } }
-        val rest =
+        val picks =
             sequence {
-                yieldAll(ranked.drop(RELEASES_RACED))
+                yieldAll(rankTorrents(album, exact))
                 yieldAll(rankTorrents(album, wide.getOrDefault(emptyList()) - exact.toSet()))
             }
         val opened =
-            raceReleases(source, stream.engine, album, ranked)
-                ?: rest.take(MAX_RELEASES_TRIED - RELEASES_RACED).firstNotNullOfOrNull { pick ->
-                    lookInto(source, stream.engine, album, pick).getOrNull()?.let { pick to it }
+            picks.take(MAX_RELEASES_TRIED).firstNotNullOfOrNull { pick ->
+                lookInto(source, stream.engine, album, pick).getOrNull()?.also {
+                    mutableState.update { state -> state.copy(picked = pick) }
                 }
-        opened?.let { (pick) -> mutableState.update { it.copy(picked = pick) } }
+            }
         val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
-        return opened?.second
-            ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
+        return opened ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
     }
 
     /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */
