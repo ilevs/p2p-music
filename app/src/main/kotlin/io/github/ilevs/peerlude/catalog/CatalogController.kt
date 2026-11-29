@@ -366,8 +366,9 @@ internal fun soulseekAlbum(
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
 
-// The users' Soulseek folders with [album], the best first, as [soulseekFolders] ranks them. Blocking.
-private fun findFolders(
+// The users' Soulseek folders with [album], the best first, as [soulseekFolders] ranks them. Blocking. Not private:
+// called from a lambda, and lint forbids synthetic accessors.
+internal fun findFolders(
     soulseek: SoulseekEngine,
     user: UserSettings,
     album: Album,
