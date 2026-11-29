@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,11 +18,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Logger
 
 // Deezer allows 50 requests in 5 s: a seed costs two (find the artist, then its similar ones).
 private const val MAX_SEEDS = 12
 private const val SHOWN = 20
 private const val SIMILAR_IN_POLL = 6
+private const val ATTEMPTS = 3
+private const val RETRY_MS = 1_000L
+
+// Shows in logcat under the tag "p2pmusic", next to the catalog's lines.
+private val log = Logger.getLogger("p2pmusic")
 
 data class RecommendState(
     /** Artists for the user, or the chart's while the user has picked and liked nothing. */
@@ -106,7 +113,7 @@ class RecommendController(
         if (state.value.pollArtists.isNotEmpty()) return
         mutableState.update { it.copy(pollArtists = it.favorites) }
         scope.launch {
-            val chart = withContext(io) { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()) }
+            val chart = withContext(io) { retrying { deezer.chartArtists() }.orEmpty() }
             mutableState.update { s -> s.copy(pollArtists = (s.pollArtists + chart).distinctBy { it.id }) }
         }
     }
@@ -118,7 +125,7 @@ class RecommendController(
             return
         }
         scope.launch {
-            val found = withContext(io) { runCatching { deezer.search(query) }.getOrDefault(emptyList()) }
+            val found = withContext(io) { retrying { deezer.search(query) }.orEmpty() }
             mutableState.update { it.copy(found = found) }
         }
     }
@@ -151,6 +158,17 @@ class RecommendController(
     private fun saveFavorites(favorites: List<Artist>) {
         prefs.edit { putString(FAVORITES, artistsJson(favorites)) }
         mutableState.update { it.copy(favorites = favorites) }
+    }
+
+    // Deezer at times answers a burst of requests with "Quota limit exceeded"; the poll is shown once, so try again.
+    private suspend fun <T> retrying(block: () -> T): T? {
+        repeat(ATTEMPTS) { attempt ->
+            runCatching(block)
+                .onSuccess { return it }
+                .onFailure { log.warning("Deezer, attempt ${attempt + 1}: ${it.message ?: it}") }
+            delay(RETRY_MS)
+        }
+        return null
     }
 
     private companion object {
