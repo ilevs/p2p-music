@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -35,7 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -56,6 +60,15 @@ import io.github.ilevs.p2pmusic.search.SearchResult
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
 
+/** What the results show: the catalog's albums, their artists, or the trackers' releases. */
+private enum class Kind(
+    @param:StringRes val title: Int,
+) {
+    Albums(R.string.albums),
+    Artists(R.string.artists),
+    Releases(R.string.releases),
+}
+
 /** Albums from the catalog (the app picks the release), or raw releases from the tracker. */
 @Composable
 fun SearchScreen(
@@ -69,7 +82,8 @@ fun SearchScreen(
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var showAlbums by rememberSaveable { mutableStateOf(true) }
+    var kind by rememberSaveable { mutableStateOf(Kind.Albums) }
+    val showAlbums = kind != Kind.Releases
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
     val keyboard = LocalSoftwareKeyboardController.current
@@ -87,16 +101,9 @@ fun SearchScreen(
     ) {
         SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search, cast = cast)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = showAlbums,
-                onClick = { showAlbums = true },
-                label = { Text(stringResource(R.string.albums)) },
-            )
-            FilterChip(
-                selected = !showAlbums,
-                onClick = { showAlbums = false },
-                label = { Text(stringResource(R.string.releases)) },
-            )
+            Kind.entries.forEach {
+                FilterChip(selected = kind == it, onClick = { kind = it }, label = { Text(stringResource(it.title)) })
+            }
         }
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
@@ -117,6 +124,13 @@ fun SearchScreen(
         } else {
             SearchResults(
                 albums = catalogState.albums.takeIf { showAlbums },
+                artists = kind == Kind.Artists,
+                onArtist = {
+                    // The artist's own albums: search for the name alone.
+                    query = it
+                    kind = Kind.Albums
+                    search()
+                },
                 liked = catalogState.liked.map { it.id }.toSet(),
                 results = state.results,
                 onAlbum = onAlbum,
@@ -167,8 +181,13 @@ private fun SearchBar(
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotBlank()) {
-                    IconButton(onClick = onSearch, enabled = enabled) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.search))
+                    Row {
+                        IconButton(
+                            onClick = { onQuery("") },
+                        ) { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) }
+                        IconButton(onClick = onSearch, enabled = enabled) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.search))
+                        }
                     }
                 }
             },
@@ -200,6 +219,8 @@ private fun SearchBar(
 @Composable
 private fun SearchResults(
     albums: List<Album>?,
+    artists: Boolean,
+    onArtist: (String) -> Unit,
     liked: Set<String>,
     results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
@@ -208,7 +229,19 @@ private fun SearchResults(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
-        if (albums != null) {
+        if (albums != null && artists) {
+            // Each artist once, by the cover of their likeliest album.
+            items(albums.distinctBy { it.artist }, key = { it.artist }) { album ->
+                TwoLineRow(
+                    title = album.artist,
+                    details = stringResource(R.string.artist),
+                    onClick = { onArtist(album.artist) },
+                    coverUrl = album.coverUrl,
+                    coverShape = CircleShape,
+                )
+                HorizontalDivider()
+            }
+        } else if (albums != null) {
             albumItems(albums, liked, onAlbum, onLike)
         } else {
             items(results, key = { "${it.source}/${it.id}" }) { result ->
@@ -266,6 +299,7 @@ private fun TwoLineRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     coverUrl: String? = null,
+    coverShape: Shape = RectangleShape,
     content: @Composable () -> Unit = {},
 ) {
     Row(
@@ -273,7 +307,7 @@ private fun TwoLineRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp)) }
+        coverUrl?.let { Cover(url = it, modifier = Modifier.size(56.dp).clip(coverShape)) }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
