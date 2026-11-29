@@ -47,6 +47,8 @@
   <string name="library_search_hint">Найти в библиотеке</string>
   <string name="library">Мои альбомы</string>
   <string name="history">История прослушивания</string>
+  <string name="cached_tracks">На устройстве</string>
+  <string name="cached_empty">Здесь будут треки, скачанные целиком: они играют и без интернета.</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
   <string name="recent_queries">Недавние запросы</string>
   <string name="like">В мои альбомы: %1$s</string>
@@ -95,4 +97,9 @@
   <string name="repeat_one">Повтор трека</string>
   <string name="shuffle_on">Перемешивание включено</string>
   <string name="shuffle_off">Перемешивание выключено</string>
+  <string name="show_lyrics">Текст</string>
+  <string name="show_cover">Обложка</string>
+  <string name="lyrics_loading">Ищу текст…</string>
+  <string name="lyrics_missing">Текста этой песни не нашлось</string>
+  <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>
 </resources>
