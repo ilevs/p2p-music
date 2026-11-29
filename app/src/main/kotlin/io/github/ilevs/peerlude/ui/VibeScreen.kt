@@ -93,7 +93,7 @@ fun VibeScreen(
         Text(stringResource(R.string.vibe_title), style = MaterialTheme.typography.headlineSmall)
         PlayButton(state.isOn, onClick = if (state.isOn) vibe::next else vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-        if (state.isOn) TextButton(onClick = vibe::stop) { Text(stringResource(R.string.vibe_stop)) }
+        if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
         Options(R.string.vibe_activity, ActivityLabels, settings.activity) { set(settings.copy(activity = it)) }
         Options(R.string.vibe_taste, TasteLabels, settings.taste) { set(settings.copy(taste = it)) }
         Options(R.string.vibe_mood, MoodLabels, settings.mood) { set(settings.copy(mood = it)) }

@@ -2,15 +2,26 @@ package io.github.ilevs.peerlude.catalog
 
 import java.util.Locale
 
+// Tempos in beats per minute, for Deezer's bpm_min and bpm_max.
+private val WAKING_UP_BPM = 90..120
+private val ON_THE_ROAD_BPM = 100..135
+private val WORKING_BPM = 70..110
+private val WORKOUT_BPM = 125..190
+private val FALLING_ASLEEP_BPM = 40..85
+private val ENERGETIC_BPM = 120..200
+private val CHEERFUL_BPM = 100..140
+private val CALM_BPM = 40..100
+private val SAD_BPM = 40..90
+
 /** What the user does; each asks for its own tempo. */
 enum class Activity(
     val bpm: IntRange,
 ) {
-    WakingUp(90..120),
-    OnTheRoad(100..135),
-    Working(70..110),
-    Workout(125..190),
-    FallingAsleep(40..85),
+    WakingUp(WAKING_UP_BPM),
+    OnTheRoad(ON_THE_ROAD_BPM),
+    Working(WORKING_BPM),
+    Workout(WORKOUT_BPM),
+    FallingAsleep(FALLING_ASLEEP_BPM),
 }
 
 /** Whose music: the user's own artists, artists like them the user does not know, or the country's chart. */
@@ -19,10 +30,10 @@ enum class Taste { Favorite, Unfamiliar, Popular }
 enum class Mood(
     val bpm: IntRange,
 ) {
-    Energetic(120..200),
-    Cheerful(100..140),
-    Calm(40..100),
-    Sad(40..90),
+    Energetic(ENERGETIC_BPM),
+    Cheerful(CHEERFUL_BPM),
+    Calm(CALM_BPM),
+    Sad(SAD_BPM),
 }
 
 /** In the language of the phone, in other languages, or without words. */

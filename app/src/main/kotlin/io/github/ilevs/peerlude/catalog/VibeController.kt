@@ -87,9 +87,11 @@ class VibeController(
         next()
     }
 
-    fun stop() {
+    /** Ends the stream; [message] tells the user why, when the vibe stopped by itself. */
+    fun stop(message: String? = null) {
         job?.cancel()
-        mutableState.update { it.copy(isOn = false, isLoading = false) }
+        message?.let { log.info { "vibe stopped: $it" } }
+        mutableState.update { it.copy(isOn = false, isLoading = false, message = message) }
     }
 
     /** New settings; the track playing goes on, the next one follows them. */
@@ -111,7 +113,7 @@ class VibeController(
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
-                    val track = pick() ?: return@launch stopWith("Не нашлось треков для этого вайба")
+                    val track = pick() ?: return@launch stop("Не нашлось треков для этого вайба")
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
@@ -120,7 +122,7 @@ class VibeController(
                     }
                     if (!state.value.isOn) return@launch
                 }
-                stopWith("Не удалось включить треки вайба: на трекерах нет их альбомов")
+                stop("Не удалось включить треки вайба: на трекерах нет их альбомов")
             }
     }
 
@@ -135,7 +137,9 @@ class VibeController(
                 stream.state.first { it.albumId != track.album.id || !it.isLoading }
             }?.takeIf { it.albumId == track.album.id }
         val match = opened?.let { matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files) }
-        log.info { "vibe «${track.artist} — ${track.title}»: ${match?.file?.name} in ${ms(started)} ms" }
+        log.info {
+            "vibe «${track.artist} — ${track.title}»: ${match?.file?.name} in ${(System.nanoTime() - started) / NANOS_IN_MS} ms"
+        }
         match?.let { stream.play(it.file, alone = true) }
         return match != null
     }
@@ -183,11 +187,6 @@ class VibeController(
         }
     }
 
-    private fun stopWith(message: String) {
-        log.info { "vibe stopped: $message" }
-        mutableState.update { it.copy(isOn = false, isLoading = false, message = message) }
-    }
-
     private fun load() =
         VibeSettings(
             activity = prefs.getString(ACTIVITY, null)?.let { runCatching { Activity.valueOf(it) }.getOrNull() },
@@ -195,8 +194,6 @@ class VibeController(
             mood = prefs.getString(MOOD, null)?.let { runCatching { Mood.valueOf(it) }.getOrNull() },
             language = prefs.getString(LANGUAGE, null)?.let { runCatching { Language.valueOf(it) }.getOrNull() },
         )
-
-    private fun ms(since: Long) = (System.nanoTime() - since) / NANOS_IN_MS
 
     private companion object {
         const val ACTIVITY = "activity"
