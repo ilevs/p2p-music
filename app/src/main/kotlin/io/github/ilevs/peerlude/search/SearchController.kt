@@ -121,7 +121,7 @@ class SearchController(
         val list = found.getOrDefault(emptyList())
         // Added to, not replaced: a search cancelled by a newer one still ends here later, and replacing would drop
         // the folders on screen (a tapped one then went to the trackers: "no element matching the predicate").
-        // shortcut: the map only grows, by MAX_FOLDERS a search; clear it if a session ever searches thousands of times.
+        // shortcut: the map only grows, by MAX_FOLDERS a search; clear it if sessions search thousands of times.
         folders = folders + list.associateBy(::folderId)
         val answer =
             found.exceptionOrNull()?.let { it.message ?: it.toString() }
