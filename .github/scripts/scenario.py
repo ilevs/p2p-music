@@ -21,7 +21,7 @@ HOP_PAUSE_S = 2
 SOUND_WAIT_S = 90
 LIST_WAIT_S = 30
 # Texts of the search screen itself, which can stand right before a row's "artist" line.
-UI_TEXTS = ["Что послушать?", "Найти", "Альбомы", "Раздачи", "Мои альбомы"]
+UI_TEXTS = ["Что послушать?", "Найти", "Топ", "Альбомы", "Исполнители", "Исполнитель", "Раздачи", "Мои альбомы"]
 
 
 def adb(*args):
