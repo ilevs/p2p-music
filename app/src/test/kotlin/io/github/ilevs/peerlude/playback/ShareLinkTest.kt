@@ -14,13 +14,15 @@ private const val MAGNET =
     "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Kino%20-%201988" +
         "&tr=udp%3A%2F%2Ftracker.example%3A80"
 
+// The page older versions shared, whose links still open.
+private const val PAGE = "https://ilevs.github.io/p2p-music/open/"
+
 private val USER = UserSettings(soulseekLogin = "me")
 
 class ShareLinkTest {
     @Test
     fun aSharedTrackComesBackFromItsPageLink() {
-        val link = shareLink(magnetOfFile(MAGNET, 3))
-        assertEquals("$SHARE_PAGE#$MAGNET&so=3", link)
+        val link = "$PAGE#${magnetOfFile(MAGNET, 3)}"
         assertEquals(MAGNET to 3, splitMagnetFile(requireNotNull(linkTarget(link))))
         assertEquals(MAGNET to null, splitMagnetFile(MAGNET))
     }
@@ -30,8 +32,10 @@ class ShareLinkTest {
         assertEquals(MAGNET, linkTarget("https://ilevs.github.io/peerlude/open/#$MAGNET"))
         assertEquals(MAGNET, linkTarget(MAGNET))
         assertEquals("slsk://anna/a/b.mp3", linkTarget("slsk://anna/a/b.mp3"))
-        assertNull(linkTarget(SHARE_PAGE))
-        assertNull(linkTarget("$SHARE_PAGE#javascript:alert(1)"))
+        assertEquals(MAGNET, linkTarget("Xtal — Aphex Twin\n$PAGE#$MAGNET\n\n$MAGNET"))
+        assertEquals(MAGNET, linkTarget("  ${MAGNET.replace("&", "&amp;")} "))
+        assertNull(linkTarget(PAGE))
+        assertNull(linkTarget("$PAGE#javascript:alert(1)"))
         assertNull(linkTarget("http://example.com/"))
     }
 

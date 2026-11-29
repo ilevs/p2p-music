@@ -86,9 +86,6 @@
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
   <string name="cast_close">Закрыть</string>
   <string name="share">Поделиться</string>
-  <string name="more">Ещё</string>
-  <string name="to_album">К альбому</string>
-  <string name="copy_link">Скопировать magnet-ссылку</string>
   <string name="dislike">Не нравится: убрать из очереди</string>
   <string name="repeat_off">Повтор выключен</string>
   <string name="repeat_all">Повтор очереди</string>
