@@ -8,20 +8,23 @@ import io.github.ilevs.p2pmusic.search.SearchResult
 /**
  * The tracker releases that may hold [album], the likeliest first: each must name the artist and have seeds;
  * one that names the album comes before discographies and collections, those before the artist's other
- * releases (most of them other albums); inside each group a hi-res release goes after the others, and then more
- * seeds win.
+ * releases (most of them other albums). A live recording of a studio album and a hi-res release go after the rest
+ * of their group, and more seeds win inside each.
  */
 internal fun rankTorrents(
     album: Album,
     results: List<SearchResult>,
 ): List<SearchResult> {
     val artist = normalize(album.artist)
+    val studio = !Live.containsMatchIn(album.title)
     return results
         .filter { it.seeds > 0 && artist in normalize(it.title) }
         .sortedWith(
             compareByDescending<SearchResult> { namesAlbum(album, it) }
-                .thenByDescending { Collection.containsMatchIn(it.title) }
-                .thenBy { HiRes.containsMatchIn(it.title) }
+                // A remaster's "1973-2023" reads as a collection: the bonus is only for releases not naming the album.
+                .thenByDescending { !namesAlbum(album, it) && Collection.containsMatchIn(it.title) }
+                .thenBy { studio && Live.containsMatchIn(it.title) }
+                .thenBy { HiRes.containsMatchIn(it.title) || namesAlbum(album, it) && it.sizeBytes > HI_RES_BYTES }
                 .thenByDescending { it.seeds },
         )
 }
@@ -77,7 +80,13 @@ internal fun enoughToRace(
     users: Int,
 ): Boolean = soulseekFolders(album, files).count { it[0].freeSlots > 0 } >= users
 
+// One album in 16-bit FLAC is under 0.6 GB. torrents-csv cut "[24Bit-192Hz]" off a title on 2026-11-29, and the
+// 1.9 GB release was opened first.
+private const val HI_RES_BYTES = 1_000_000_000L
+
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
+
+private val Live = Regex("\\blive\\b|концерт", RegexOption.IGNORE_CASE)
 
 // "Дискография", "Discography", "Сборник", "Collection", "Антология", "Все альбомы", or a span of years.
 private val Collection =
@@ -89,8 +98,12 @@ private val Collection =
 // 24-bit and multichannel files take 3-6 times the bytes per second: on 2026-11-28 CI a 24-bit FLAC release
 // streamed at 0.5 MB/s stopped to load after 11 s, and a 5.1 one stalled the next steps, where the 16-bit stereo
 // release of the same album played on.
+// 24-bit FLAC needs about 5 Mbit/s: a swarm that starts it fast still stalls it (TV check of PR 66, 24/192).
 private val HiRes =
-    Regex("24[ -]?bit|hi-?res|24/\\d{2,3}|\\bdsd|sacd|\\b5\\.1\\b|surround|quadro", RegexOption.IGNORE_CASE)
+    Regex(
+        "24[ -]?(bit|бит)|24[/-](44|48|88|96|176|192)|hi-?res|\\bdsd|sacd|\\b5\\.1\\b|surround|quadro",
+        RegexOption.IGNORE_CASE,
+    )
 
 // Trackers and the catalog spell "ё" both ways.
 internal fun normalize(text: String): String {

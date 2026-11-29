@@ -165,7 +165,7 @@ class TorrentReaderTest {
         val read = CompletableFuture.supplyAsync { readAll(TorrentReader(engine, TorrentRef(hash, trackIndex()), 0)) }
         assertTrue(engine.awaitUntil(CACHE_TIMEOUT_MS) { handle.status().errorCode().isError })
         inTheWay.delete()
-        restart(handle, trackIndex())
+        restart(engine, handle, trackIndex())
         assertArrayEquals(track, read.get(SEED_TIMEOUT_MS, TimeUnit.MILLISECONDS))
     }
 

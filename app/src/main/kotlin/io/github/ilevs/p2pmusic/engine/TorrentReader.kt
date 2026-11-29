@@ -8,6 +8,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 private const val PRIORITY_TIMEOUT_MS = 2_000L
+private const val PARTIAL_TIMEOUT_MS = 15_000L
 
 /**
  * Reads one file of a torrent while it downloads, starting at [startPosition]. Blocking.
@@ -40,7 +41,7 @@ class TorrentReader(
         span = FileSpan(files.fileOffset(ref.fileIndex), files.fileSize(ref.fileIndex), info.pieceLength())
         path = files.filePath(ref.fileIndex, handle.savePath())
         val wasIdle = handle.status().isFinished
-        selectForPlayback(handle, ref.fileIndex)
+        selectForPlayback(engine, handle, ref.fileIndex)
         // With nothing selected the torrent announced itself as complete, and trackers send no seeds to a seed.
         if (wasIdle) {
             handle.forceReannounce()
@@ -138,6 +139,7 @@ private fun selectOnly(
             .mapValues { (_, span) -> span.pieceAt(0)..span.lastPiece }
     val (unselected, selected) = pieces.keys.partition { handle.filePriority(it) == Priority.IGNORE }
     val touched = unselected.filter { file -> window.any { it in pieces.getValue(file) } }
+    finishPartial(engine, handle, touched)
     touched.forEach { handle.filePriority(it, Priority.LOW) }
     // libtorrent applies file priorities to the pieces in a callback, which would undo the lines below.
     engine.awaitUntil(PRIORITY_TIMEOUT_MS) { touched.none { handle.filePriority(it) == Priority.IGNORE } }
@@ -150,34 +152,70 @@ private fun selectOnly(
         .forEach { handle.piecePriority(it, Priority.IGNORE) }
 }
 
+// The pieces under [file] that are partly downloaded. For an unselected file their bytes sit in the part file, and
+// selecting the file while one is half written fails with "End of file" and stops the torrent, at every restart too
+// (2026-11-29: the prefetch left such a piece between two tracks of a 24/192 album, and the tap stopped the torrent).
+private fun partialPieces(
+    handle: TorrentHandle,
+    file: Int,
+): List<Int> {
+    val info = handle.torrentFile()
+    val span = FileSpan(info.files().fileOffset(file), info.files().fileSize(file), info.pieceLength())
+    return handle.downloadQueue
+        .map { it.pieceIndex() }
+        .filter { it in span.pieceAt(0)..span.lastPiece && !handle.havePiece(it) }
+}
+
+// Fetches the partly downloaded pieces under the unselected ones of [files], so they can be selected. Blocking.
+private fun finishPartial(
+    engine: TorrentEngine,
+    handle: TorrentHandle,
+    files: List<Int>,
+) {
+    val partial = files.filter { handle.filePriority(it) == Priority.IGNORE }.flatMap { partialPieces(handle, it) }
+    partial.forEach { handle.setPieceDeadline(it, 0) }
+    // After the timeout the file is selected anyway: a torrent that stops is started again, a wait without end is not.
+    engine.awaitUntil(PARTIAL_TIMEOUT_MS) { partial.all(handle::havePiece) }
+}
+
 // Playing a file downloads all of it in the background, then the rest of its album folder: a torrent
 // with nothing left to fetch loses its unchoke slot at the seeds, and the next track would wait for one.
-// Other folders (albums of a discography, scans) stay untouched.
+// Other folders (albums of a discography, scans) stay untouched. Blocking while the file has partial pieces.
 // Not private: called from the class, and lint forbids synthetic accessors.
 internal fun selectForPlayback(
+    engine: TorrentEngine,
     handle: TorrentHandle,
     fileIndex: Int,
 ) {
     val files = handle.torrentFile().files()
+    finishPartial(engine, handle, listOf(fileIndex))
     handle.filePriority(fileIndex, Priority.TOP_PRIORITY)
     val album = File(files.filePath(fileIndex)).parent
     for (i in 0 until files.numFiles()) {
         val isAlbumTrack = File(files.filePath(i)).parent == album && isAudioFile(files.fileName(i))
         // Below DEFAULT, not only IGNORE: the prefetch leaves the files it touched at LOW.
-        if (isAlbumTrack && handle.filePriority(i) < Priority.DEFAULT) handle.filePriority(i, Priority.DEFAULT)
+        if (!isAlbumTrack || i == fileIndex || handle.filePriority(i) >= Priority.DEFAULT) continue
+        val partial = if (handle.filePriority(i) == Priority.IGNORE) partialPieces(handle, i) else emptyList()
+        // A track with partial pieces is not selected yet: they are fetched, and its own reader selects it.
+        if (partial.isEmpty()) {
+            handle.filePriority(i, Priority.DEFAULT)
+        } else {
+            partial.forEach { handle.piecePriority(it, Priority.DEFAULT) }
+        }
     }
 }
 
 /**
  * Starts again a torrent that libtorrent paused on an error (a write that failed, a piece it could not move
  * out of its part file). The file priorities of the failed change were dropped, so the playing [fileIndex]
- * is selected again.
+ * is selected again. Blocking.
  */
 fun restart(
+    engine: TorrentEngine,
     handle: TorrentHandle,
     fileIndex: Int?,
 ) {
     handle.swig().clear_error()
     handle.resume()
-    fileIndex?.let { selectForPlayback(handle, it) }
+    fileIndex?.let { selectForPlayback(engine, handle, it) }
 }

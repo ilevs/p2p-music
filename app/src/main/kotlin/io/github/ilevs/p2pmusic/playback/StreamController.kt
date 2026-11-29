@@ -3,6 +3,7 @@ package io.github.ilevs.p2pmusic.playback
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -12,6 +13,7 @@ import androidx.media3.session.MediaSession
 import io.github.ilevs.p2pmusic.LastPlayed
 import io.github.ilevs.p2pmusic.SavedAlbum
 import io.github.ilevs.p2pmusic.SettingsStore
+import io.github.ilevs.p2pmusic.cast.FILE_NAME_EXTRA
 import io.github.ilevs.p2pmusic.catalog.albumFiles
 import io.github.ilevs.p2pmusic.catalog.coverUrl
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
@@ -45,6 +47,9 @@ private const val STOPPED =
     "раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу"
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val PREFETCH_MS = 30_000L
+
+/** The catalog album of a queued track, in its [MediaMetadata.extras]. */
+const val ALBUM_ID = "album_id"
 
 // Shows in logcat under the tag "p2pmusic", as the catalog's release tries do.
 private val log = Logger.getLogger("p2pmusic")
@@ -223,6 +228,8 @@ class StreamController(
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
+                        // The player's heart likes the album of the track playing, which can be another one.
+                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name, ALBUM_ID to current.albumId))
                         .build(),
                 ).build()
         }
@@ -325,7 +332,7 @@ class StreamController(
                             restarts++
                             val playing = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                             log.info { "restart «${status.name()}» after: ${status.errorCode().message}" }
-                            withContext(io) { restart(handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
+                            withContext(io) { restart(engine, handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
                         }
                         val isWaiting = player.playbackState == Player.STATE_BUFFERING
                         mutableState.update {
