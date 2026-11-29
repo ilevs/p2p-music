@@ -44,6 +44,9 @@ class LyricsTest {
         val untimed = Lyrics(listOf(LyricLine(0, "one"), LyricLine(0, "two")), synced = false)
         assertEquals(untimed, pickLyrics(json, 190_000))
         assertNull(pickLyrics("[]", 1))
+        // lrclib.net sends records with no length, which must not break the pick.
+        val noLength = """[{"duration":null,"plainLyrics":null,"syncedLyrics":"[00:01.00]words"}]"""
+        assertEquals(Lyrics(listOf(LyricLine(0, "words")), synced = false), pickLyrics(noLength, 200_000))
     }
 
     @Test

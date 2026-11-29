@@ -69,7 +69,7 @@ internal fun pickLyrics(
     val synced =
         all
             .filter { it.text("syncedLyrics") != null }
-            .map { it to abs((it.optDouble("duration") * MS_PER_SECOND).roundToLong() - durationMs) }
+            .map { it to abs((it.optDouble("duration", 0.0) * MS_PER_SECOND).roundToLong() - durationMs) }
             .filter { (_, off) -> off <= SAME_RECORDING_MS }
             .minByOrNull { (_, off) -> off }
             ?.first
