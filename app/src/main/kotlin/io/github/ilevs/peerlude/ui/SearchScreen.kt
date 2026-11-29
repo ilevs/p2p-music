@@ -14,14 +14,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -70,10 +65,9 @@ fun SearchScreen(
     val search = {
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
-        when {
-            query.isBlank() -> Unit
-            showAlbums -> catalog.search(query.trim())
-            else -> controller.search(query.trim())
+        if (query.isNotBlank()) {
+            if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
+            controller.rememberQuery(query.trim())
         }
     }
     Column(
@@ -103,19 +97,42 @@ fun SearchScreen(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // An empty field brings back the liked albums and the history.
-        val showLibrary = showAlbums && (query.isBlank() || catalogState.albums.isEmpty())
-        SearchResults(
-            albums = if (showLibrary) catalogState.liked else catalogState.albums.takeIf { showAlbums },
-            history = if (showLibrary) catalogState.library else emptyList(),
-            liked = catalogState.liked.map { it.id }.toSet(),
-            showHeaders = showLibrary,
-            results = state.results,
-            onAlbum = onAlbum,
-            onLike = catalog::toggleLike,
-            onOpen = onOpen,
-            modifier = Modifier.weight(1f),
-        )
+        // An empty field shows what was searched for before; a tap searches it again.
+        if (query.isBlank()) {
+            RecentQueries(state.queries, onQuery = {
+                query = it
+                search()
+            }, modifier = Modifier.weight(1f))
+        } else {
+            SearchResults(
+                albums = catalogState.albums.takeIf { showAlbums },
+                liked = catalogState.liked.map { it.id }.toSet(),
+                results = state.results,
+                onAlbum = onAlbum,
+                onLike = catalog::toggleLike,
+                onOpen = onOpen,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentQueries(
+    queries: List<String>,
+    onQuery: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier = modifier) {
+        if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
+        items(queries) { query ->
+            Text(
+                text = query,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().clickable { onQuery(query) }.padding(vertical = 12.dp),
+            )
+        }
     }
 }
 
@@ -153,13 +170,11 @@ private fun SearchBar(
     }
 }
 
-/** [albums] with the [history] not [liked] under them (titled when [showHeaders]) when not null, else [results]. */
+/** [albums] when not null, else tracker [results]. */
 @Composable
 private fun SearchResults(
     albums: List<Album>?,
-    history: List<Album>,
     liked: Set<String>,
-    showHeaders: Boolean,
     results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
     onLike: (Album) -> Unit,
@@ -168,10 +183,7 @@ private fun SearchResults(
 ) {
     LazyColumn(modifier = modifier) {
         if (albums != null) {
-            if (showHeaders && albums.isNotEmpty()) item { Header(R.string.library) }
             albumItems(albums, liked, onAlbum, onLike)
-            if (history.any { it.id !in liked }) item { Header(R.string.history) }
-            albumItems(history.filterNot { it.id in liked }, liked, onAlbum, onLike)
         } else {
             items(results, key = { "${it.source}/${it.id}" }) { result ->
                 TwoLineRow(
@@ -191,34 +203,27 @@ private fun SearchResults(
     }
 }
 
-private fun LazyListScope.albumItems(
+internal fun LazyListScope.albumItems(
     albums: List<Album>,
     liked: Set<String>,
     onAlbum: (Album) -> Unit,
     onLike: (Album) -> Unit,
 ) {
     items(albums, key = { it.id }) { album ->
-        val isLiked = album.id in liked
-        val name = "${album.artist} — ${album.title}"
         TwoLineRow(
             title = album.title,
             details = listOf(album.artist, album.year).filter(String::isNotEmpty).joinToString(" · "),
             onClick = { onAlbum(album) },
             coverUrl = album.coverUrl,
         ) {
-            IconButton(onClick = { onLike(album) }) {
-                Icon(
-                    imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like, name),
-                )
-            }
+            LikeButton(album, album.id in liked, onLike)
         }
         HorizontalDivider()
     }
 }
 
 @Composable
-private fun Header(
+internal fun Header(
     @StringRes text: Int,
 ) {
     Text(

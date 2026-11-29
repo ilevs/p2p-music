@@ -70,6 +70,8 @@ class CatalogTest {
         val live = result("8", "Кино - Группа крови (Live at Wembley 1988 - 2023 Master)", seeds = 60)
         val remaster = result("9", "Кино - Группа крови (1988-2023 Remaster)", seeds = 3)
         assertEquals(listOf(remaster, hiRes, live), rankTorrents(album, listOf(live, hiRes, remaster)))
+        val surround = result("10", "Кино - Группа крови 5.1 (1988) FLAC", seeds = 50)
+        assertEquals(listOf(albumRelease, surround), rankTorrents(album, listOf(surround, albumRelease)))
         // "ё" and "е" are the same letter to a tracker.
         val yo = Album("2", "Чёрный альбом", "Кино", "1990")
         assertTrue(namesAlbum(yo, result("6", "Кино - Черный альбом (1990)", seeds = 1)))
