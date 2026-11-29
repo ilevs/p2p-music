@@ -461,7 +461,7 @@ for _ in $(seq 30); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'content-desc="В любимые исполнители: Pink Floyd' &&
-    adb shell cat /sdcard/ui.xml | grep -q 'text="Pink Floyd · ' && break
+    [ "$(adb shell cat /sdcard/ui.xml | grep -oE 'альбом(ы|ов): Pink Floyd — ' | wc -l)" -ge 2 ] && break
 done || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "A tap on the artist in the player does not open the artist's page"
@@ -624,9 +624,9 @@ for _ in $(seq 60); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
   # The new search's answer (its albums' prefetch starts with it), the name on top of the page, album rows of
-  # the band and no longer the artists list.
+  # the band (a heart each, besides the player bar's; Deezer and iTunes rows carry no year) and no artists list.
   adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
-    ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
+    ! grep -q 'text="Исполнитель"' ui.xml && [ "$(grep -oE 'альбом(ы|ов): Pink Floyd — ' ui.xml | wc -l)" -ge 2 ] && break
 done || {
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on the artist does not list the artist's albums"
