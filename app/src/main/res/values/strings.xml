@@ -54,6 +54,9 @@
   <string name="proxy_port">Порт</string>
   <string name="seeding">Раздавать скачанное</string>
   <string name="seeding_hint">Другие слушатели качают у вас, и раздачи живут дольше. Выключите, если трафик дорогой.</string>
+  <string name="crossfade">Кроссфейд между треками</string>
+  <string name="crossfade_off">Выключен</string>
+  <string name="crossfade_seconds">%1$d с</string>
   <string name="cache_downloaded">Кешировать скачанное</string>
   <string name="cache_downloaded_hint">Хранить то, что подкачано заранее: остаток альбома и начала треков, которые вы не слушали. Выключено: удаляется при следующем запуске.</string>
   <string name="cache_played">Кешировать воспроизводимое</string>
