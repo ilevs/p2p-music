@@ -13,6 +13,7 @@ import androidx.media3.session.MediaSession
 import io.github.ilevs.p2pmusic.LastPlayed
 import io.github.ilevs.p2pmusic.SavedAlbum
 import io.github.ilevs.p2pmusic.SettingsStore
+import io.github.ilevs.p2pmusic.cast.FILE_NAME_EXTRA
 import io.github.ilevs.p2pmusic.catalog.albumFiles
 import io.github.ilevs.p2pmusic.catalog.coverUrl
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
@@ -225,10 +226,10 @@ class StreamController(
                         .setAlbumTitle(current.torrentName)
                         // The notification and the car show it too.
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
-                        // The player's heart likes the album of the track playing, which can be another one.
-                        .setExtras(current.albumId?.let { id -> bundleOf(ALBUM_ID to id) })
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
+                        // The player's heart likes the album of the track playing, which can be another one.
+                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name, ALBUM_ID to current.albumId))
                         .build(),
                 ).build()
         }
@@ -331,7 +332,7 @@ class StreamController(
                             restarts++
                             val playing = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                             log.info { "restart «${status.name()}» after: ${status.errorCode().message}" }
-                            withContext(io) { restart(handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
+                            withContext(io) { restart(engine, handle, playing?.takeIf { it.hash == hash }?.fileIndex) }
                         }
                         val isWaiting = player.playbackState == Player.STATE_BUFFERING
                         mutableState.update {

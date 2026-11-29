@@ -142,7 +142,7 @@ private fun Tabs(
     }
 }
 
-/** The [top] screen over the tabs, or the [tab] when nothing is opened over it. */
+/** The [top] screen over the tabs, or the [tab] itself when nothing is open over it. */
 @Composable
 private fun ScreenContent(
     top: Screen?,
@@ -154,7 +154,7 @@ private fun ScreenContent(
 ) {
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, onClose = onBack, modifier = modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onClose = onBack, modifier = modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
@@ -194,7 +194,6 @@ private fun TabContent(
         Tab.Settings -> {
             SettingsScreen(
                 store = graph.settings,
-                search = graph.search,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
                 onDebug = { onScreen(Screen.Debug) },

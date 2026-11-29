@@ -63,10 +63,11 @@ internal data class Playback(
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
-/** The [player]'s track and position, polled: the position has no listener. */
+/** The [controller]'s track and position, polled: the position has no listener. */
 @Composable
-internal fun playbackState(player: Player): State<Playback> =
-    produceState(Playback(), player) {
+internal fun playbackState(controller: StreamController): State<Playback> =
+    produceState(Playback(), controller) {
+        val player = controller.player
         while (true) {
             val metadata = player.mediaMetadata
             value =
@@ -109,7 +110,7 @@ fun MiniPlayer(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playback by playbackState(controller.player)
+    val playback by playbackState(controller)
     if (!playback.hasTrack) return
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(playback.albumId)
