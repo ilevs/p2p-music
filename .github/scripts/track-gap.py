@@ -39,7 +39,7 @@ def tap_at(node, fraction):
 
 def tap(text):
     for node in nodes():
-        if text == node.get("text", "") + node.get("content-desc", ""):
+        if text in node.get("text", "") + node.get("content-desc", ""):
             tap_at(node, 0.5)
             return True
     return False
@@ -49,7 +49,10 @@ def slider(label=None):
     """The crossfade slider by its [label], scrolling to it, or else the widest slider: the player's position."""
     for _ in range(6):
         everything = nodes()
-        found = [n for n in everything if re.search("SeekBar|ProgressBar", n.get("class", ""))]
+        # The full player's slider, not the progress line of the bar under it.
+        found = [n for n in everything if "SeekBar" in n.get("class", "")] or [
+            n for n in everything if "ProgressBar" in n.get("class", "")
+        ]
         if label:
             found = [n for n in everything if n.get("content-desc", "") == label]
         if found:
@@ -74,8 +77,8 @@ def set_crossfade(seconds):
 
 
 def measure(name):
-    if not tap("Плеер"):
-        sys.exit("No player tab")
+    if not tap("Открыть плеер"):
+        sys.exit("No player bar")
     time.sleep(1)
     node = slider()
     if node is None:
@@ -85,13 +88,14 @@ def measure(name):
     deadline = time.time() + WAIT_S
     while time.time() < deadline:
         time.sleep(2)
-        log = adb("logcat", "-d", "-s", "p2pmusic:I")
+        log = adb("logcat", "-d", "-s", "peerlude:I")
         gap = re.search(r"track gap (\d+) ms", log)
         if gap:
             print("\n".join(line for line in log.splitlines() if "crossfade" in line or "track gap" in line))
             print(f"METRIC {name}={gap.group(1)}")
             if "crossfade" in name:
                 print(f"METRIC crossfade_done={0 if 'crossfade skipped' in log or 'crossfade from' not in log else 1}")
+            tap("Свернуть плеер")
             return
     sys.exit(f"No track change {WAIT_S} s after a seek to {SEEK_TO:.0%} of the track")
 

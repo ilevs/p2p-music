@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Android TV launcher's tile, 320x180 px at xhdpi: the app's note on its background. -->
+<!-- The Android TV launcher's tile, 320x180 px at xhdpi: the app's mark on its gradient. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
   <item
     android:width="160dp"
-    android:height="90dp">
-    <shape android:shape="rectangle">
-      <solid android:color="@color/ic_launcher_background" />
-    </shape>
-  </item>
+    android:height="90dp"
+    android:drawable="@drawable/ic_launcher_background" />
   <item
     android:width="90dp"
     android:height="90dp"
