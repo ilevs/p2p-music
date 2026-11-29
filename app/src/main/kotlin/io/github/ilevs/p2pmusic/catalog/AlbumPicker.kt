@@ -8,7 +8,7 @@ import io.github.ilevs.p2pmusic.search.SearchResult
 /**
  * The tracker releases that may hold [album], the likeliest first: each must name the artist and have seeds;
  * one that names the album comes before discographies and collections, those before the artist's other
- * releases (most of them other albums), and more seeds win inside each group.
+ * releases (most of them other albums); hi-res ones go after the rest of their group, and more seeds win inside each.
  */
 internal fun rankTorrents(
     album: Album,
@@ -20,6 +20,7 @@ internal fun rankTorrents(
         .sortedWith(
             compareByDescending<SearchResult> { namesAlbum(album, it) }
                 .thenByDescending { Collection.containsMatchIn(it.title) }
+                .thenBy { HiRes.containsMatchIn(it.title) }
                 .thenByDescending { it.seeds },
         )
 }
@@ -76,6 +77,9 @@ internal fun enoughToRace(
 ): Boolean = soulseekFolders(album, files).count { it[0].freeSlots > 0 } >= users
 
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
+
+// 24-bit FLAC needs about 5 Mbit/s: a swarm that starts it fast still stalls it (TV check of PR 66, 24/192).
+private val HiRes = Regex("24[ -]?(bit|бит)|24[/-](44|48|88|96|176|192)|hi-?res", RegexOption.IGNORE_CASE)
 
 // "Дискография", "Discography", "Сборник", "Collection", "Антология", "Все альбомы", or a span of years.
 private val Collection =
