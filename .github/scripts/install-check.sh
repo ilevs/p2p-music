@@ -185,7 +185,7 @@ next_tapped=$(date +%s)
 await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
@@ -226,15 +226,20 @@ await_tracks() {
     sleep 1
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null
     adb shell cat /sdcard/ui.xml > ui.xml
-    grep -q 'content-desc="Трек 1\. ' ui.xml && return 0
+    grep -qE 'content-desc="Трек [0-9]+\. ' ui.xml && return 0
     grep -q 'text="Ошибка: ' ui.xml && return 1
   done
   return 1
 }
+# The description of the album's first track that plays ("Трек N. title"): a catalog track the release lacks is
+# greyed out above it, described as "Трек N не найден в раздаче: title".
+first_track() {
+  grep -oE 'content-desc="Трек [0-9]+\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="//; s/"$//'
+}
 # Nothing of the tapped album plays until one of its tracks is tapped. $1 says whether a track played before the
 # album tap ("playing") or not ("silent"); that one must play on while the album opens.
 check_no_autoplay() {
-  title="$(grep -o 'content-desc="Трек 1\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="Трек 1\. //; s/"$//')"
+  title="$(first_track | sed -E 's/^Трек [0-9]+\. //')"
   sleep 5
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
@@ -249,8 +254,8 @@ check_no_autoplay() {
 }
 # Taps the opened album's first track and waits up to $1 s until that track plays, setting $track_tapped.
 play_first_track() {
-  title="$(grep -o 'content-desc="Трек 1\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="Трек 1\. //; s/"$//')"
-  python3 "$here/tap.py" "Трек 1. " > /dev/null || return 1
+  title="$(first_track | sed -E 's/^Трек [0-9]+\. //')"
+  python3 "$here/tap.py" "$(first_track)" > /dev/null || return 1
   track_tapped=$(date +%s)
   for _ in $(seq "$1"); do
     sleep 1
@@ -322,7 +327,7 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
 # setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
