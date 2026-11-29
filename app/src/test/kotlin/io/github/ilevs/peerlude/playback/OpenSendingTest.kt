@@ -1,7 +1,7 @@
-package io.github.ilevs.p2pmusic.playback
+package io.github.ilevs.peerlude.playback
 
-import io.github.ilevs.p2pmusic.engine.TorrentEngine
-import io.github.ilevs.p2pmusic.engine.TorrentRef
+import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.TorrentRef
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
