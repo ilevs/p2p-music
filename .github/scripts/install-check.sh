@@ -382,7 +382,7 @@ python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
   adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
   sleep 1
 done
