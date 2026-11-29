@@ -4,12 +4,11 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
-import androidx.media3.common.audio.AudioProcessor.AudioFormat
-import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -21,16 +20,19 @@ private const val FULL_SCALE = 32_768f
 private const val SAMPLE_STEP = 4
 
 /**
- * Passes the player's PCM through unchanged and keeps the loudness of each buffer, for the player's glow to pulse
- * with. Reads the decoded audio itself, so it needs no microphone permission, unlike android.media.audiofx.Visualizer.
+ * Keeps the loudness of each buffer of PCM the player's sink plays, for the player's glow to pulse with. Reads the
+ * decoded audio itself (see [MeteredRenderers]), so it needs no microphone permission, unlike Visualizer.
  */
-@OptIn(UnstableApi::class) // BaseAudioProcessor, the way to see the decoded audio
-class LoudnessMeter : BaseAudioProcessor() {
+@OptIn(UnstableApi::class) // AudioBufferSink, the way to see the decoded audio
+class LoudnessMeter : TeeAudioProcessor.AudioBufferSink {
     private val times = LongArray(HISTORY)
     private val levels = FloatArray(HISTORY)
 
     @Volatile
     private var next = 0
+
+    @Volatile
+    private var isPcm16 = false
 
     /**
      * The loudness (0 to 1) of the audio processed [agoMs] before now. The sink processes audio this far ahead of
@@ -45,12 +47,18 @@ class LoudnessMeter : BaseAudioProcessor() {
         } ?: 0f
     }
 
-    // Float output and other encodings pass by unmeasured: the meter then stays inactive.
-    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
-        if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
+    override fun flush(
+        sampleRateHz: Int,
+        channelCount: Int,
+        encoding: Int,
+    ) {
+        // Float output and other encodings stay unmeasured: the glow then stays still.
+        isPcm16 = encoding == C.ENCODING_PCM_16BIT
+    }
 
-    override fun queueInput(inputBuffer: ByteBuffer) {
-        val samples = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+    override fun handleBuffer(buffer: ByteBuffer) {
+        if (!isPcm16) return
+        val samples = buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         var sum = 0.0
         var count = 0
         for (i in 0 until samples.remaining() step SAMPLE_STEP) {
@@ -62,7 +70,6 @@ class LoudnessMeter : BaseAudioProcessor() {
         levels[slot] = if (count > 0) sqrt(sum / count).toFloat() else 0f
         times[slot] = SystemClock.elapsedRealtime()
         next = (slot + 1) % HISTORY
-        replaceOutputBuffer(inputBuffer.remaining()).put(inputBuffer).flip()
     }
 }
 
@@ -81,6 +88,6 @@ class MeteredRenderers(
             .Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(meter))
+            .setAudioProcessors(arrayOf(TeeAudioProcessor(meter)))
             .build()
 }
