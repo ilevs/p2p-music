@@ -97,6 +97,8 @@
   <string name="shuffle_off">Перемешивание выключено</string>
   <string name="show_lyrics">Текст</string>
   <string name="show_cover">Обложка</string>
+  <string name="expand_lyrics">Развернуть текст</string>
+  <string name="collapse_lyrics">Свернуть текст</string>
   <string name="lyrics_loading">Ищу текст…</string>
   <string name="lyrics_missing">Текста этой песни не нашлось</string>
   <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>
