@@ -109,7 +109,8 @@ private fun TrackList(
     val extra = state.files.filter { it.track == null }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName) } }
-        item { StatusText(state) }
+        // The release's name is on the source button above: ilia saw it twice, 2026-11-29.
+        item { StatusText(state, showName = false) }
         val focus = { file: AudioFile? ->
             if (file != null && file == state.files.firstOrNull()) Modifier.focusRequester(firstTrack) else Modifier
         }
@@ -231,7 +232,10 @@ private fun SourcePicker(
 }
 
 @Composable
-internal fun StatusText(state: StreamState) {
+internal fun StatusText(
+    state: StreamState,
+    showName: Boolean = true,
+) {
     val text =
         when {
             state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
@@ -239,7 +243,8 @@ internal fun StatusText(state: StreamState) {
             state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
-            else -> state.torrentName.orEmpty()
+            showName -> state.torrentName.orEmpty()
+            else -> ""
         }
-    Text(text = text, style = MaterialTheme.typography.titleMedium)
+    if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.titleMedium)
 }
