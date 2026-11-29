@@ -180,6 +180,16 @@ class SettingsStore(
             prefs.edit { putString(USES, json.toString()) }
         }
 
+    /** The cache key ([io.github.ilevs.peerlude.library.albumKey]) each catalog album last showed from, by album id. */
+    var albumKeys: Map<String, String>
+        get() {
+            val json = JSONObject(prefs.getString(ALBUM_KEYS, "{}").orEmpty())
+            return json.keys().asSequence().associateWith(json::getString)
+        }
+        set(value) {
+            prefs.edit { putString(ALBUM_KEYS, JSONObject(value).toString()) }
+        }
+
     // shortcut: one entry per distinct track ever played, never trimmed (about 60 bytes each); trim it to the
     // .torrent cache if it reaches tens of thousands.
 
@@ -248,6 +258,7 @@ class SettingsStore(
         const val DONE = "done"
         const val CACHE_LIMIT_GB = "cache_limit_gb"
         const val USES = "uses"
+        const val ALBUM_KEYS = "album_keys"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
         const val CROSSFADE = "crossfade_seconds"

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,18 +127,25 @@ internal fun TwoLineRow(
 
 /**
  * A track of a list, numbered. The one [playing] gets a lighter band across the row and the accent dot instead of
- * its number, as in the app ilia showed (2026-11-29).
+ * its number, as in the app ilia showed (2026-11-29). A catalog track with no file yet has no [onClick]: a spinner
+ * while the release is [searching], then greyed out.
  */
 @Composable
 internal fun TrackRow(
     number: Int,
     title: String,
     playing: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    searching: Boolean = false,
 ) {
     // The number tells a screen reader, and the install check, which track of the album this is.
-    val description = stringResource(R.string.track, number, title)
+    val description =
+        when {
+            onClick != null -> stringResource(R.string.track, number, title)
+            searching -> stringResource(R.string.track_searching, number, title)
+            else -> stringResource(R.string.track_missing, number, title)
+        }
     val playingNow = stringResource(R.string.playing_now)
     val colors = MaterialTheme.colorScheme
     Row(
@@ -148,7 +156,7 @@ internal fun TrackRow(
                 .semantics {
                     contentDescription = description
                     if (playing) stateDescription = playingNow
-                }.clickable(onClick = onClick)
+                }.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,7 +173,14 @@ internal fun TrackRow(
                 )
             }
         }
-        Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            text = title,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            color = if (onClick == null && !searching) colors.outline else Color.Unspecified,
+            modifier = Modifier.weight(1f),
+        )
+        if (onClick == null && searching) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
     }
 }
 
