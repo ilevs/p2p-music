@@ -40,12 +40,15 @@ fun evict(
     limitBytes: Long,
 ): List<String> {
     var total = albums.sumOf { it.bytes }
+    // A sequence, so each album's size is subtracted before the next one is checked.
     return albums
         .filterNot { it.pinned }
         .sortedBy { it.score }
-        .takeWhile { total > limitBytes && it.bytes > 0 }
+        .asSequence()
+        .takeWhile { total > limitBytes }
         .onEach { total -= it.bytes }
         .map { it.hash }
+        .toList()
 }
 
 /** Counts one use of torrent [hash]. Main thread only, so two uses never overwrite each other. */
