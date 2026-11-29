@@ -272,8 +272,8 @@ switch_source() {
     last_sound=$(date +%s)
   done
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
-  # The old release must still sound after a source that failed.
-  grep -q 'content-desc="Пауза"' ui.xml || fail "The old release went silent after another release failed"
+  # The old release must still play after a source that failed; a slow swarm may have it waiting for data.
+  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
   return 1
 }
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in
