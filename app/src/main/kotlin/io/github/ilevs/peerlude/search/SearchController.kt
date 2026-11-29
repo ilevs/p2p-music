@@ -5,6 +5,7 @@ import io.github.ilevs.peerlude.catalog.audioFolders
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.awaitBytes
 import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -31,6 +32,10 @@ private const val ENOUGH_FOLDERS = 10
 private const val MAX_FOLDERS = 30
 private const val ALBUM_TRACKS = 3
 private const val RACE_MS = 60_000L
+
+// What the winner of a folder race must send before its album replaces the one playing: a second or more of sound.
+private const val OPENING_BYTES = 1L shl 20
+private const val OPENING_MS = 30_000L
 
 // The releases a user is likely to tap: the top of the list, by seeds.
 private const val RELEASES_PREFETCHED = 6
@@ -160,6 +165,13 @@ internal fun openFolder(
             ?: throw IOException(
                 "$SOULSEEK: никто из ${twins.size} с папкой «$title» не начал отдавать, выберите другую",
             )
+    // The race proves only that some bytes came: the track before plays on until this one has its opening.
+    val first = files[0]
+    runCatching { soulseek.awaitBytes(first, minOf(first.size, OPENING_BYTES) - 1, OPENING_MS) }
+        .onFailure {
+            soulseek.failedUsers += first.user
+            soulseek.cancel(first)
+        }.getOrThrow()
     // In order: the user sends them one after another, so each next track is on disk before it is needed.
     files.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
