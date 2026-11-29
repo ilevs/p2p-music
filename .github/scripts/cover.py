@@ -27,6 +27,6 @@ if bar is None:
     sys.exit(1)
 x1, y1, x2, y2 = map(int, re.findall(r"\d+", bar.get("bounds")))
 raw = subprocess.run(["adb", "exec-out", "screencap"], check=True, capture_output=True).stdout
-# The bar is 48 dp high: 16 dp of padding, then the 40 dp cover centred 36 dp in; its middle half is cover only.
+# The bar is 48 dp high: 8 dp of padding, then the 40 dp cover from 8 to 48 dp; this 24 dp square is cover only.
 side = y2 - y1
 print(hashlib.sha1(square(raw, x1 + side // 2, y1 + side // 4, side // 2)).hexdigest())
