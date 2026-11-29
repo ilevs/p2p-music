@@ -74,6 +74,8 @@ internal fun DislikeButton(
 @Composable
 internal fun PlayModes(
     player: Player,
+    showLyrics: Boolean,
+    onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Only these buttons change the modes, so the player's value is read once.
@@ -100,6 +102,14 @@ internal fun PlayModes(
                     else -> R.drawable.ic_repeat to R.string.repeat_off
                 }
             Icon(painterResource(icon), stringResource(label))
+        }
+        // Swaps the cover for the playing track's lyrics; the label says what a tap shows.
+        FilledTonalIconToggleButton(
+            checked = showLyrics,
+            onCheckedChange = onLyrics,
+            modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
+        ) {
+            Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
         }
         FilledTonalIconToggleButton(
             checked = shuffle,
