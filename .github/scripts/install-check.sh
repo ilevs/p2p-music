@@ -574,6 +574,27 @@ sleep 1
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && fail "Мои альбомы still shows after the only like was taken back"
 adb shell cat /sdcard/ui.xml | grep -q 'text="История прослушивания"' || fail "No listening history"
+# Every row its own cover: on v0.1.53 the history showed one album's cover on several rows (ilia).
+for _ in $(seq 20); do
+  covers="$(python3 "$here/cover.py" "The Dark Side of the Moon" "Wish You Were Here")" &&
+    [ "$(echo "$covers" | sort -u | wc -l)" -eq 2 ] && break
+  sleep 1
+done || {
+  echo "$covers"
+  adb exec-out screencap -p > screen-history.png
+  fail "Two albums of the history show the same cover"
+}
+# The artists of the library, and a tap shows that artist's albums alone.
+python3 "$here/tap.py" "=Исполнители" || fail "No artists chip in the library"
+sleep 1
+python3 "$here/tap.py" "=Pink Floyd" || fail "The library lists no Pink Floyd among its artists"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml > ui.xml
+grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.xml && ! grep -q 'text="Исполнитель"' ui.xml || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "A tap on an artist in the library does not show that artist's albums alone"
+}
 # Which releases the three albums opened and how long each search and each try took.
 adb logcat -d -s p2pmusic:I | grep -E "search|open" | tail -30
 echo "::endgroup::"

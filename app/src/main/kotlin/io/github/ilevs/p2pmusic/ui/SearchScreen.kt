@@ -273,16 +273,7 @@ private fun SearchResults(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
-        items(artists, key = { "artist/${it.artist}" }) { album ->
-            TwoLineRow(
-                title = album.artist,
-                details = stringResource(R.string.artist),
-                onClick = { onArtist(album.artist) },
-                coverUrl = album.coverUrl,
-                coverShape = CircleShape,
-            )
-            HorizontalDivider()
-        }
+        artistItems(artists, onArtist)
         if (albums != null) {
             albumItems(albums, liked, onAlbum, onLike)
         } else {
@@ -301,6 +292,23 @@ private fun SearchResults(
                 HorizontalDivider()
             }
         }
+    }
+}
+
+/** Each artist of [albums] once, by the cover of the first album of theirs, round. */
+internal fun LazyListScope.artistItems(
+    albums: List<Album>,
+    onArtist: (String) -> Unit,
+) {
+    items(albums.distinctBy { it.artist }, key = { "artist/${it.artist}" }) { album ->
+        TwoLineRow(
+            title = album.artist,
+            details = stringResource(R.string.artist),
+            onClick = { onArtist(album.artist) },
+            coverUrl = album.coverUrl,
+            coverShape = CircleShape,
+        )
+        HorizontalDivider()
     }
 }
 
