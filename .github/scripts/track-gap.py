@@ -48,13 +48,16 @@ def tap(text):
 def slider(label=None):
     """The crossfade slider by its [label], scrolling to it, or else the widest slider: the player's position."""
     for _ in range(6):
-        found = [n for n in nodes() if re.search("SeekBar|ProgressBar", n.get("class", ""))]
+        everything = nodes()
+        found = [n for n in everything if re.search("SeekBar|ProgressBar", n.get("class", ""))]
         if label:
-            found = [n for n in found if n.get("content-desc", "") == label]
+            found = [n for n in everything if n.get("content-desc", "") == label]
         if found:
             return max(found, key=lambda n: bounds(n)[2] - bounds(n)[0])
         adb("shell", "input", "swipe", "160", "500", "160", "150", "300")
         time.sleep(1)
+    for n in everything:
+        print(n.get("class"), repr(n.get("content-desc")), repr(n.get("text")), n.get("bounds"))
     return None
 
 
