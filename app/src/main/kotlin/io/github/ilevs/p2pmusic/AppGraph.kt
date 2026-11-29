@@ -100,9 +100,9 @@ class AppGraph(
                 tracker,
                 Rutor(client = ::trackerClient),
                 TorrentsCsv(client = ::trackerClient),
-                Knaben(client = ::trackerClient),
             ),
-            fallback = listOf(NnmClub(client = ::trackerClient)),
+            // Knaben stays a fallback: as a main source it outranked Rutor with a one-file image+cue live release.
+            fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
     val search = SearchController(sources, tracker, soulseek, engine, settings, scope, io)

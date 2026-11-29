@@ -26,7 +26,7 @@ class SearchCoverageLiveTest {
         val csv = TorrentsCsv(client = { client })
         val nnm = NnmClub(client = { client })
         // "all" is the app's own setup: NNM-Club only when the others find nothing; "before" is the one before it.
-        val all = AllSources(listOf(rutor, csv, knaben), fallback = listOf(nnm))
+        val all = AllSources(listOf(rutor, csv), fallback = listOf(knaben, nnm))
         val before = AllSources(listOf(rutor), fallback = listOf(knaben, nnm))
         for (source in listOf(rutor, knaben, csv, nnm, all, before)) {
             val times = mutableListOf<Long>()
