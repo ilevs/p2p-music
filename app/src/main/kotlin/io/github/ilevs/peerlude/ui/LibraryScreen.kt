@@ -27,13 +27,13 @@ import io.github.ilevs.peerlude.catalog.CatalogController
 
 /**
  * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
- * artists, where a tap shows only that artist's albums ([onArtistSearch] searches those the library has none of).
+ * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of).
  */
 @Composable
 fun LibraryScreen(
     catalog: CatalogController,
     onAlbum: (Album) -> Unit,
-    onArtistSearch: (String) -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
@@ -45,12 +45,12 @@ fun LibraryScreen(
     val history = ofArtist(state.library.filterNot { it.id in liked })
     val likedArtists = state.likedArtists.map { it.artist }.toSet()
     val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
-    val onArtist = { name: String ->
+    val onArtistTap = { name: String ->
         if ((state.liked + state.library).any { it.artist == name }) {
             artist = name
             showArtists = false
         } else {
-            onArtistSearch(name)
+            onArtist(name)
         }
     }
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -61,11 +61,11 @@ fun LibraryScreen(
         LazyColumn {
             if (showArtists) {
                 val all = state.likedArtists + state.liked + state.library
-                artistItems(all, likedArtists, onArtist, onArtistLike)
+                artistItems(all, likedArtists, onArtistTap, onArtistLike)
             } else {
                 if (artist == null && state.likedArtists.isNotEmpty()) {
                     item { Header(R.string.liked_artists) }
-                    artistItems(state.likedArtists, likedArtists, onArtist, onArtistLike)
+                    artistItems(state.likedArtists, likedArtists, onArtistTap, onArtistLike)
                 }
                 if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
                 albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)

@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ fun PlayerScreen(
     cast: CastController,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -81,7 +83,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
                 PlayerCover(controller, playback, Modifier.fillMaxHeight())
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.weight(1f))
+                PlayerControls(controller, catalog, playback, onAlbum, onArtist, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -92,7 +94,7 @@ fun PlayerScreen(
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
                     PlayerCover(controller, playback)
                 }
-                PlayerControls(controller, catalog, playback, onAlbum, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, onAlbum, onArtist, Modifier.fillMaxWidth())
             }
         }
     }
@@ -117,6 +119,7 @@ private fun PlayerControls(
     catalog: CatalogController,
     playback: Playback,
     onAlbum: () -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -135,6 +138,8 @@ private fun PlayerControls(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // The artist's page; for several artists the catalog names the album's main one here.
+                    modifier = Modifier.clickable(enabled = album != null) { album?.let { onArtist(it.artist) } },
                 )
             }
             ShareButton(controller, listOfNotNull(playback.title, album?.artist).joinToString(" — "))

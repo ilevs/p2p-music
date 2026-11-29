@@ -341,6 +341,19 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
   fail "The full player does not show the album liked from the bar"
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
+# The artist under the track opens the artist's page (ilia, 2026-11-29); back returns to the player.
+python3 "$here/tap.py" "=Pink Floyd" || fail "No artist under the track in the player"
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="В любимые исполнители: Pink Floyd' &&
+    adb shell cat /sdcard/ui.xml | grep -q 'text="Pink Floyd · ' && break
+done || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "A tap on the artist in the player does not open the artist's page"
+}
+adb shell input keyevent 4
+await_desc "Свернуть плеер" 10 || fail "Back from the artist's page did not return to the player"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
@@ -477,7 +490,7 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
-# From the artists chip to the artist's own albums: a tap searches the name alone.
+# From the artists chip to the artist's page: a tap shows the artist's own albums under the name.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
 sleep 1
@@ -491,7 +504,7 @@ for _ in $(seq 60); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
+  # The new search's answer (its albums' prefetch starts with it), the name on top of the page, album rows of
   # the band and no longer the artists list.
   adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
     ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break

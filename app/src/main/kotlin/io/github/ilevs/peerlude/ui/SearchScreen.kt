@@ -31,11 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,11 +80,10 @@ fun SearchScreen(
     catalog: CatalogController,
     controller: SearchController,
     onAlbum: (Album) -> Unit,
+    onArtist: (String) -> Unit,
     onOpen: (SearchResult) -> Unit,
     cast: CastController,
     modifier: Modifier = Modifier,
-    artistQuery: String? = null,
-    onArtistQuery: () -> Unit = {},
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
@@ -104,15 +101,6 @@ fun SearchScreen(
             controller.rememberQuery(query.trim())
         }
     }
-    // An artist tapped here or in the library ([artistQuery], once): the artist's own albums, for the name alone.
-    val onSearched by rememberUpdatedState(onArtistQuery)
-    val searchArtist = { name: String ->
-        query = name
-        kind = Kind.Albums
-        search()
-        onSearched()
-    }
-    LaunchedEffect(artistQuery) { artistQuery?.let(searchArtist) }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -139,7 +127,7 @@ fun SearchScreen(
             SearchResults(
                 albums = catalogState.albums.takeIf { showAlbums && kind != Kind.Artists },
                 artists = artists(kind, catalogState.albums, query),
-                onArtist = searchArtist,
+                onArtist = onArtist,
                 catalog = catalog,
                 results = state.results,
                 onAlbum = onAlbum,

@@ -45,8 +45,8 @@ private enum class Tab(
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
-private enum class Screen { Album, Player, Debug }
+/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug screen. */
+private enum class Screen { Album, Player, Artist, Debug }
 
 /** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
 @Composable
@@ -58,8 +58,8 @@ fun MainScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
-    // An artist from the library to search for in the search tab, until it searches.
-    var artistQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    // The artist whose page is open.
+    var artist by rememberSaveable { mutableStateOf("") }
     val top = screens.lastOrNull()
     val open = { screen: Screen -> screens = screens.filterNot { it == screen } + screen }
     val select = { item: Tab ->
@@ -104,12 +104,11 @@ fun MainScreen(
                 graph,
                 onScreen = open,
                 onBack = { screens = screens.dropLast(1) },
-                artistQuery = artistQuery,
-                onArtistSearch = {
-                    artistQuery = it
-                    select(Tab.Search)
+                artist = artist,
+                onArtist = {
+                    artist = it
+                    open(Screen.Artist)
                 },
-                onArtistQuery = { artistQuery = null },
                 modifier = content,
             )
         }
@@ -141,17 +140,21 @@ private fun ScreenContent(
     graph: AppGraph,
     onScreen: (Screen) -> Unit,
     onBack: () -> Unit,
-    artistQuery: String?,
-    onArtistSearch: (String) -> Unit,
-    onArtistQuery: () -> Unit,
+    artist: String,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val toAlbum = { onScreen(Screen.Album) }
+    val openAlbum = { album: Album ->
+        graph.catalog.open(album)
+        onScreen(Screen.Album)
+    }
     when (top) {
-        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onBack, toAlbum, modifier)
+        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onBack, toAlbum, onArtist, modifier)
+        Screen.Artist -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
-        null -> TabContent(tab, graph, onScreen, artistQuery, onArtistSearch, onArtistQuery, modifier)
+        null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
     }
 }
 
@@ -159,19 +162,14 @@ private fun ScreenContent(
 private fun TabContent(
     tab: Tab,
     graph: AppGraph,
+    openAlbum: (Album) -> Unit,
     onScreen: (Screen) -> Unit,
-    artistQuery: String?,
-    onArtistSearch: (String) -> Unit,
-    onArtistQuery: () -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val openAlbum = { album: Album ->
-        graph.catalog.open(album)
-        onScreen(Screen.Album)
-    }
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, onAlbum = openAlbum, onArtistSearch = onArtistSearch, modifier = modifier)
+            LibraryScreen(graph.catalog, onAlbum = openAlbum, onArtist = onArtist, modifier = modifier)
         }
 
         Tab.Search -> {
@@ -179,14 +177,13 @@ private fun TabContent(
                 catalog = graph.catalog,
                 controller = graph.search,
                 onAlbum = openAlbum,
+                onArtist = onArtist,
                 onOpen = { result ->
                     graph.stream.openAlbum(null) { graph.search.open(result) }
                     onScreen(Screen.Album)
                 },
                 cast = graph.cast,
                 modifier = modifier,
-                artistQuery = artistQuery,
-                onArtistQuery = onArtistQuery,
             )
         }
 
