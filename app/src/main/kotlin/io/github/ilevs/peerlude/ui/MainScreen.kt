@@ -165,7 +165,6 @@ private fun TabContent(
                 catalog = graph.catalog,
                 controller = graph.search,
                 onAlbum = openAlbum,
-                cast = graph.cast,
                 modifier = modifier,
             )
         }

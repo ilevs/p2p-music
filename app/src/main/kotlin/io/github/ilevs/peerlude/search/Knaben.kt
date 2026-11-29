@@ -63,10 +63,16 @@ class Knaben(
     }
 }
 
-// A hit without a link cannot be opened; one without a hash still can, by its .torrent.
+// A hit without a link cannot be opened; one without a hash still can, by its .torrent. On Android optString gives
+// "null" for a null link, and every such hit had the same id.
 internal fun parseKnabenSearch(json: String): List<SearchResult> {
     val hits = JSONObject(json).optJSONArray("hits") ?: return emptyList()
-    return (0 until hits.length()).map(hits::getJSONObject).filter { it.optString("link").isNotEmpty() }.map { hit ->
+    val linked =
+        (0 until hits.length()).map(hits::getJSONObject).filter {
+            !it.isNull("link") &&
+                it.optString("link").isNotEmpty()
+        }
+    return linked.map { hit ->
         val hash = hit.optString("hash").takeUnless { hit.isNull("hash") }.orEmpty()
         SearchResult(
             id = hit.getString("link"),
