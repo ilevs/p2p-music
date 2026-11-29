@@ -48,11 +48,15 @@ private enum class Tab(
 /** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
 private enum class Screen { Album, Player, Debug }
 
-/** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
+/**
+ * The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album, and of
+ * [players] (taps on the system's media card or notification) the full player.
+ */
 @Composable
 fun MainScreen(
     graph: AppGraph,
     links: Int,
+    players: Int,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
@@ -65,6 +69,7 @@ fun MainScreen(
         screens = emptyList()
     }
     LaunchedEffect(links) { if (links > 0) open(Screen.Album) }
+    LaunchedEffect(players) { if (players > 0) open(Screen.Player) }
     BackHandler(enabled = top != null) { screens = screens.dropLast(1) }
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE

@@ -361,6 +361,27 @@ metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
 adb exec-out screencap -p > screen-album.png
+# ilia, 2026-11-29: a tap on the system's media card (the notification shade) opens the app on the full player.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml > ui.xml
+title="$(python3 -c 'import sys, xml.etree.ElementTree as ET; bar = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("content-desc") == "Открыть плеер"); print(next(n.get("text") for n in bar.iter("node") if n.get("text")))' ui.xml)" ||
+  fail "No track title on the player bar"
+adb shell cmd statusbar expand-notifications
+sleep 2
+python3 "$here/tap.py" "$title" || {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
+  adb shell cmd statusbar collapse
+  fail "No media card for «$title» in the notification shade"
+}
+carded=$(date +%s)
+await_desc "Свернуть плеер" 10 || {
+  adb exec-out screencap -p > screen-media-card.png
+  fail "A tap on the media card did not open the full player"
+}
+metric media_card_to_player_s "$carded"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Открыть плеер" 10 || fail "Collapsing the player did not return to the album"
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
