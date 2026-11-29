@@ -30,9 +30,9 @@ screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat 
 metric() {
   echo "METRIC $1=$(($(date +%s) - $2))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
-# The position line "m:ss / m:ss" in seconds.
+# The position "m:ss / m:ss", which the player bar's progress and the full player's seek bar describe, in seconds.
 position() {
-  screen | grep -o 'text="[0-9]*:[0-9]* / [^"]*"' | head -1 | sed -E 's/text="([0-9]+):([0-9]+) .*/\1 \2/' |
+  screen | grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' | head -1 | sed -E 's/content-desc="([0-9]+):([0-9]+) .*/\1 \2/' |
     awk '{ print $1 * 60 + $2 }'
 }
 playing() { screen | grep -q 'content-desc="Пауза"'; }
@@ -77,7 +77,7 @@ tapped=$(date +%s)
 echo "::endgroup::"
 
 echo "::group::Play a track with the remote"
-# The album opens the player with its tracks; OK on a track plays it.
+# The album opens its tracks; OK on a track plays it.
 for _ in $(seq 90); do
   sleep 1
   screen | grep -qiE 'text="[^"]*(Breathe|Time)' && break
@@ -94,7 +94,14 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-dpad "Пауза" UP 12 || fail "The pause button cannot be reached by remote"
+# Pause on the player bar under the tracks, beside the part that opens the full player. The button reads "Играть"
+# while the track rebuffers: reach it either way, then wait for the sound to pause it.
+dpad "Открыть плеер" DOWN 25 || fail "The player bar cannot be reached by remote"
+dpad "Пауза|Играть" RIGHT 3 || fail "The pause button cannot be reached by remote"
+for _ in $(seq 30); do
+  playing && break
+  sleep 1
+done || fail "The track does not play again after buffering"
 key CENTER
 sleep 2
 screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
@@ -104,7 +111,11 @@ sleep 3
 key CENTER
 sleep 2
 playing || fail "OK on the play button does not resume"
-dpad "class:android.widget.SeekBar" UP 3 || fail "The seek bar cannot be reached by remote"
+dpad "Открыть плеер" LEFT 3 || fail "The player bar cannot be reached by remote"
+key CENTER
+sleep 2
+screen | grep -q 'content-desc="Свернуть плеер"' || fail "OK on the player bar does not open the player"
+dpad "class:android.widget.SeekBar" DOWN 6 || fail "The seek bar cannot be reached by remote"
 before="$(position)"
 # shellcheck disable=SC2046  # one key per word
 key $(printf 'RIGHT %.0s' $(seq 10))
@@ -119,7 +130,10 @@ adb exec-out screencap -p > screen-tv-seek.png
 echo "::endgroup::"
 
 echo "::group::Settings with the remote"
-dpad "Настройки" LEFT 4 || dpad "Настройки" DOWN 4 || fail "The settings tab cannot be reached by remote"
+# Back collapses the full player to the album, under which are the tabs.
+key BACK
+screen | grep -q 'content-desc="Свернуть плеер"' && fail "Back does not collapse the player"
+dpad "Настройки" DOWN 20 || dpad "Настройки" RIGHT 4 || dpad "Настройки" LEFT 4 || fail "The settings tab cannot be reached by remote"
 key CENTER
 # The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
 # passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.

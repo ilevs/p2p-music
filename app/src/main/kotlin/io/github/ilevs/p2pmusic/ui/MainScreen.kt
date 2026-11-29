@@ -1,13 +1,14 @@
 package io.github.ilevs.p2pmusic.ui
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.p2pmusic.AppGraph
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.catalog.Album
 
 private val RAIL_WIDTH = 80.dp
 
@@ -37,10 +39,13 @@ private enum class Tab(
     @param:StringRes val title: Int,
     val icon: ImageVector,
 ) {
+    Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
-    Player(R.string.tab_player, Icons.Filled.PlayArrow),
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
+
+/** A screen over the tabs: the opened album's tracks, the full player, the debug screen of the settings. */
+private enum class Screen { Album, Player, Debug }
 
 @Composable
 fun MainScreen(
@@ -48,20 +53,30 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
+    var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
+    val top = screens.lastOrNull()
+    val open = { screen: Screen -> screens = screens.filterNot { it == screen } + screen }
+    val select = { item: Tab ->
+        tab = item
+        screens = emptyList()
+    }
+    BackHandler(enabled = top != null) { screens = screens.dropLast(1) }
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val showTabs = top != Screen.Player
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
             // Without the tab bar the mini-player is the lowest thing on screen and keeps off the system bar.
             Column(modifier = if (isWide) Modifier.navigationBarsPadding() else Modifier) {
-                if (tab != Tab.Player) MiniPlayer(graph.stream, onOpen = { tab = Tab.Player })
-                if (!isWide) {
+                if (showTabs) MiniPlayer(graph.stream, graph.catalog, onOpen = { open(Screen.Player) })
+                if (showTabs && !isWide) {
                     NavigationBar {
                         Tab.entries.forEach { item ->
                             NavigationBarItem(
                                 selected = item == tab,
-                                onClick = { tab = item },
+                                onClick = { select(item) },
                                 icon = { Icon(item.icon, contentDescription = null) },
                                 label = { Text(stringResource(item.title)) },
                             )
@@ -72,12 +87,12 @@ fun MainScreen(
         },
     ) { padding ->
         var content = Modifier.padding(padding)
-        if (isWide) {
+        if (isWide && showTabs) {
             NavigationRail(modifier = content) {
                 Tab.entries.forEach { item ->
                     NavigationRailItem(
                         selected = item == tab,
-                        onClick = { tab = item },
+                        onClick = { select(item) },
                         icon = { Icon(item.icon, contentDescription = null) },
                         label = { Text(stringResource(item.title)) },
                     )
@@ -85,11 +100,36 @@ fun MainScreen(
             }
             content = content.padding(start = RAIL_WIDTH)
         }
-        // Each tab keeps its state while away: back from the player, the search shows the same query and tab.
+        // Each screen keeps its state while away: back from an album, the search shows the same query and tab.
         val saved = rememberSaveableStateHolder()
-        saved.SaveableStateProvider(tab) {
-            TabContent(tab = tab, graph = graph, onTabChange = { tab = it }, modifier = content)
+        saved.SaveableStateProvider(top?.name ?: tab.name) {
+            ScreenContent(
+                top,
+                tab,
+                graph,
+                onScreen = open,
+                onBack = { screens = screens.dropLast(1) },
+                modifier = content,
+            )
         }
+    }
+}
+
+/** The [top] screen over the tabs, or the [tab] itself when nothing is open over it. */
+@Composable
+private fun ScreenContent(
+    top: Screen?,
+    tab: Tab,
+    graph: AppGraph,
+    onScreen: (Screen) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (top) {
+        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
+        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onClose = onBack, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
 }
 
@@ -97,28 +137,29 @@ fun MainScreen(
 private fun TabContent(
     tab: Tab,
     graph: AppGraph,
-    onTabChange: (Tab) -> Unit,
+    onScreen: (Screen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val openAlbum = { album: Album ->
+        graph.catalog.open(album)
+        onScreen(Screen.Album)
+    }
     when (tab) {
+        Tab.Library -> {
+            LibraryScreen(graph.catalog, onAlbum = openAlbum, modifier = modifier)
+        }
+
         Tab.Search -> {
             SearchScreen(
                 catalog = graph.catalog,
                 controller = graph.search,
-                onAlbum = { album ->
-                    graph.catalog.open(album)
-                    onTabChange(Tab.Player)
-                },
+                onAlbum = openAlbum,
                 onOpen = { result ->
                     graph.stream.openAlbum(null) { graph.search.open(result) }
-                    onTabChange(Tab.Player)
+                    onScreen(Screen.Album)
                 },
                 modifier = modifier,
             )
-        }
-
-        Tab.Player -> {
-            StreamScreen(graph.stream, modifier)
         }
 
         Tab.Settings -> {
@@ -126,6 +167,7 @@ private fun TabContent(
                 store = graph.settings,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
+                onDebug = { onScreen(Screen.Debug) },
                 modifier = modifier,
             )
         }

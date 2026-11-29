@@ -64,6 +64,14 @@ class CatalogTest {
             rankTorrents(album, listOf(hit, discography, albumRelease, dead, other)),
         )
         assertEquals(emptyList<SearchResult>(), rankTorrents(album, listOf(dead, other)))
+        val hiRes = result("7", "Кино - Группа крови - 1988 [FLAC 24-192]", seeds = 50)
+        assertEquals(listOf(albumRelease, hiRes), rankTorrents(album, listOf(hiRes, albumRelease)))
+        // The TV check of PR 66 opened a Wembley 1974 live set and a 24/192 remaster for The Dark Side of the Moon.
+        val live = result("8", "Кино - Группа крови (Live at Wembley 1988 - 2023 Master)", seeds = 60)
+        val remaster = result("9", "Кино - Группа крови (1988-2023 Remaster)", seeds = 3)
+        assertEquals(listOf(remaster, hiRes, live), rankTorrents(album, listOf(live, hiRes, remaster)))
+        val surround = result("10", "Кино - Группа крови 5.1 (1988) FLAC", seeds = 50)
+        assertEquals(listOf(albumRelease, surround), rankTorrents(album, listOf(surround, albumRelease)))
         // "ё" and "е" are the same letter to a tracker.
         val yo = Album("2", "Чёрный альбом", "Кино", "1990")
         assertTrue(namesAlbum(yo, result("6", "Кино - Черный альбом (1990)", seeds = 1)))

@@ -1,6 +1,7 @@
 package io.github.ilevs.p2pmusic
 
 import android.content.Context
+import android.net.nsd.NsdManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -10,8 +11,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import io.github.ilevs.p2pmusic.cast.CastController
+import io.github.ilevs.p2pmusic.cast.Discovery
+import io.github.ilevs.p2pmusic.cast.MediaServer
+import io.github.ilevs.p2pmusic.cast.openMedia
 import io.github.ilevs.p2pmusic.catalog.CatalogController
 import io.github.ilevs.p2pmusic.catalog.Deezer
+import io.github.ilevs.p2pmusic.catalog.Discogs
 import io.github.ilevs.p2pmusic.catalog.ITunes
 import io.github.ilevs.p2pmusic.catalog.MusicBrainz
 import io.github.ilevs.p2pmusic.engine.SoulseekEngine
@@ -26,6 +32,7 @@ import io.github.ilevs.p2pmusic.search.NnmClub
 import io.github.ilevs.p2pmusic.search.ProxySettings
 import io.github.ilevs.p2pmusic.search.Rutor
 import io.github.ilevs.p2pmusic.search.SearchController
+import io.github.ilevs.p2pmusic.search.TorrentsCsv
 import io.github.ilevs.p2pmusic.search.trackerHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +62,14 @@ class AppGraph(
 
     private val soulseek = SoulseekEngine(File(storage, "soulseek"))
 
+    // The phone's player and the TV's HTTP server read tracks through the same sources.
+    private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
+
     val player: ExoPlayer =
         ExoPlayer
             .Builder(context)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine)))
+                DefaultMediaSourceFactory(mediaSources)
                     .setLoadErrorHandlingPolicy(NoRetryOnStall),
             ).setLoadControl(
                 DefaultLoadControl
@@ -89,8 +99,17 @@ class AppGraph(
 
     private val sources =
         AllSources(
-            listOf(Rutor(client = ::trackerClient)),
+            listOf(Rutor(client = ::trackerClient), TorrentsCsv(client = ::trackerClient)),
+            // Knaben stays a fallback: as a main source it outranked Rutor with a one-file image+cue live release.
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
+        )
+
+    val cast =
+        CastController(
+            player,
+            MediaServer { uri, position -> openMedia(mediaSources, uri, position) },
+            Discovery(context.getSystemService(NsdManager::class.java), OkHttpClient(), io),
+            scope,
         )
 
     val search = SearchController(sources, soulseek, engine, settings, scope, io)
@@ -103,6 +122,7 @@ class AppGraph(
                 MusicBrainz(catalogClient)::searchAlbums,
                 ITunes(catalogClient)::searchAlbums,
                 Deezer(catalogClient)::searchAlbums,
+                Discogs(catalogClient)::searchAlbums,
             ),
             sources,
             stream,

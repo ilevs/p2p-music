@@ -8,35 +8,51 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import io.github.ilevs.p2pmusic.R
+import io.github.ilevs.p2pmusic.catalog.Album
+import io.github.ilevs.p2pmusic.catalog.CatalogController
+import io.github.ilevs.p2pmusic.catalog.CatalogState
+import io.github.ilevs.p2pmusic.playback.ALBUM_ID
 import io.github.ilevs.p2pmusic.playback.StreamController
 import kotlinx.coroutines.delay
 
 private const val TICK_MS = 500L
 private const val ICON_PART = 0.6f
+private const val MS_PER_SECOND = 1_000L
+private const val SECONDS_PER_MINUTE = 60
+private const val BYTES_PER_MB = 1_048_576f
 
 /** What the player shows about the current track. */
 internal data class Playback(
     val title: String = "",
     // The playing track's, which can be another album than the one opened in the track list.
     val coverUrl: String? = null,
+    val albumTitle: String? = null,
+    val albumId: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -47,18 +63,23 @@ internal data class Playback(
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
-/** The [player]'s track and position, polled: the position has no listener. */
+/** The [controller]'s track and position, polled: the position has no listener. */
 @Composable
-internal fun playbackState(player: Player): State<Playback> =
-    produceState(Playback(), player) {
+internal fun playbackState(controller: StreamController): State<Playback> =
+    produceState(Playback(), controller) {
+        val player = controller.player
         while (true) {
+            val metadata = player.mediaMetadata
             value =
                 Playback(
-                    title =
-                        player.mediaMetadata.title
-                            ?.toString()
-                            .orEmpty(),
-                    coverUrl = player.mediaMetadata.artworkUri?.toString(),
+                    title = metadata.title?.toString().orEmpty(),
+                    coverUrl = metadata.artworkUri?.toString(),
+                    albumTitle = metadata.albumTitle?.toString(),
+                    albumId =
+                        player.currentMediaItem
+                            ?.mediaMetadata
+                            ?.extras
+                            ?.getString(ALBUM_ID),
                     positionMs = player.currentPosition,
                     durationMs = player.duration.coerceAtLeast(0L),
                     isPlaying = player.isPlaying,
@@ -69,32 +90,107 @@ internal fun playbackState(player: Player): State<Playback> =
         }
     }
 
-/** The bar over the tabs while a track is loaded: what plays, pause, and a tap opens the player. */
+/** The catalog album [id] among the liked, played and found ones. */
+internal fun CatalogState.album(id: String?): Album? =
+    id?.let { (liked + library + albums).firstOrNull { album -> album.id == it } }
+
+/** "Played / length", which the screen reader, and the install check, read off the progress bar. */
+@Composable
+internal fun positionText(playback: Playback): String =
+    stringResource(R.string.position, formatTime(playback.positionMs), formatTime(playback.durationMs))
+
+/**
+ * The bar over the tabs while a track is loaded: what plays, the heart of its album, pause, and a tap opens the
+ * player. While the track waits for data it says so instead of the artist.
+ */
 @Composable
 fun MiniPlayer(
     controller: StreamController,
+    catalog: CatalogController,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playback by playbackState(controller.player)
+    val playback by playbackState(controller)
     if (!playback.hasTrack) return
-    Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    val catalogState by catalog.state.collectAsState()
+    val album = catalogState.album(playback.albumId)
+    val position = positionText(playback)
+    val openLabel = stringResource(R.string.open_player)
+    Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
         Column {
-            LinearProgressIndicator(progress = { playback.fraction }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = { playback.fraction },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = position },
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(end = 8.dp),
             ) {
-                playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
-                Text(
-                    text = playback.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                )
+                // The heart and pause stay outside the part that opens the player: a remote, a screen reader and
+                // the install check reach each on its own. Named, to tell it from the track's row in a list.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = openLabel }
+                            .clickable(onClick = onOpen)
+                            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
+                    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (playback.isBuffering) bufferingText(controller) else album?.artist.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                album?.let {
+                    LikeButton(
+                        it,
+                        catalogState.liked.any { liked ->
+                            liked.id == it.id
+                        },
+                        catalog::toggleLike,
+                    )
+                }
                 PlayPauseButton(controller.player, playback.isPlaying)
             }
         }
+    }
+}
+
+/** Why there is no sound yet: no peers, or they are slow. */
+@Composable
+internal fun bufferingText(controller: StreamController): String {
+    val state by controller.state.collectAsState()
+    return stringResource(
+        R.string.buffering,
+        state.peers,
+        stringResource(
+            R.string.speed,
+            state.downloadRate / BYTES_PER_MB,
+        ),
+    )
+}
+
+/** The heart that puts [album] in "Мои альбомы" or takes it out. */
+@Composable
+internal fun LikeButton(
+    album: Album,
+    isLiked: Boolean,
+    onLike: (Album) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val name = "${album.artist} — ${album.title}"
+    IconButton(onClick = { onLike(album) }, modifier = modifier) {
+        Icon(
+            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like, name),
+        )
     }
 }
 
@@ -122,4 +218,9 @@ internal fun PlayPauseButton(
             Icon(Icons.Filled.PlayArrow, stringResource(R.string.play), icon)
         }
     }
+}
+
+internal fun formatTime(ms: Long): String {
+    val seconds = ms / MS_PER_SECOND
+    return "%d:%02d".format(seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE)
 }
