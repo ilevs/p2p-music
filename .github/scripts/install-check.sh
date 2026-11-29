@@ -751,8 +751,13 @@ echo "::endgroup::"
 # The debug screen's release search with the trackers still failing: it must list Soulseek folders, and a tapped
 # folder must play. ilia moved the raw releases there from the search tab on 2026-11-29.
 echo "::group::Play a Soulseek folder from the debug screen's release search"
-python3 "$here/tap.py" "Пауза" > /dev/null
-python3 "$here/tap.py" "Настройки" || fail "No settings tab"
+# A fresh start: the settings list is left scrolled to the Soulseek fields, and "Отладка" was out of reach (API 36).
+adb shell am force-stop "$package"
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+for _ in $(seq 20); do
+  python3 "$here/tap.py" "Настройки" > /dev/null && break
+  sleep 1
+done || fail "No settings tab"
 tap_scrolling "Отладка" || fail "No debug button in the settings"
 sleep 1
 python3 "$here/tap.py" "Раздачи" || fail "No release search on the debug screen"
