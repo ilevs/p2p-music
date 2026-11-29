@@ -12,10 +12,14 @@ class Deezer(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl = "https://api.deezer.com/".toHttpUrl(),
 ) {
-    /** Albums for [query]; with [albumsFirst], full albums before singles and EPs of the same name. */
-    fun searchAlbums(
+    fun searchAlbums(query: String): List<Album> = search(query, albumsFirst = false)
+
+    /** Albums for [query], full albums before singles and EPs of the same name. */
+    fun searchAlbumsFirst(query: String): List<Album> = search(query, albumsFirst = true)
+
+    private fun search(
         query: String,
-        albumsFirst: Boolean = false,
+        albumsFirst: Boolean,
     ): List<Album> {
         val url =
             baseUrl
