@@ -75,6 +75,10 @@ class CatalogTest {
         // torrents-csv cut the "[24Bit-192Hz]" off a title: the size still tells.
         val cut = SearchResult("11", "Кино - Группа крови (1988) ", "", 1_900_000_000, seeds = 500, leeches = 0)
         assertEquals(listOf(albumRelease, cut), rankTorrents(album, listOf(cut, albumRelease)))
+        // Leeches count too, a seed as four of them: 9 seeds and 8 leeches beat 10 seeds alone.
+        val leeched = result("12", "Кино - Группа крови (1988) MP3", seeds = 9, leeches = 8)
+        val seeded = result("13", "Кино - Группа крови (1988) FLAC", seeds = 10)
+        assertEquals(listOf(leeched, seeded), rankTorrents(album, listOf(seeded, leeched)))
         // "ё" and "е" are the same letter to a tracker.
         val yo = Album("2", "Чёрный альбом", "Кино", "1990")
         assertTrue(namesAlbum(yo, result("6", "Кино - Черный альбом (1990)", seeds = 1)))
@@ -128,7 +132,8 @@ class CatalogTest {
         id: String,
         title: String,
         seeds: Int,
-    ) = SearchResult(id, title, "", 0, seeds, 0)
+        leeches: Int = 0,
+    ) = SearchResult(id, title, "", 0, seeds, leeches)
 
     private companion object {
         const val TIMEOUT_MS = 200L

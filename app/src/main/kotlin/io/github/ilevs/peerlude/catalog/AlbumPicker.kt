@@ -9,7 +9,7 @@ import io.github.ilevs.peerlude.search.SearchResult
  * The tracker releases that may hold [album], the likeliest first: each must name the artist and have seeds;
  * one that names the album comes before discographies and collections, those before the artist's other
  * releases (most of them other albums). A live recording of a studio album and a hi-res release go after the rest
- * of their group, and more seeds win inside each.
+ * of their group, and inside each the most peers win, a seed counting as four leeches.
  */
 internal fun rankTorrents(
     album: Album,
@@ -25,7 +25,9 @@ internal fun rankTorrents(
                 .thenByDescending { !namesAlbum(album, it) && Collection.containsMatchIn(it.title) }
                 .thenBy { studio && Live.containsMatchIn(it.title) }
                 .thenBy { HiRes.containsMatchIn(it.title) || namesAlbum(album, it) && it.sizeBytes > HI_RES_BYTES }
-                .thenByDescending { it.seeds },
+                // Leeches also hand out the pieces they have, the first tracks most of all, but less than seeds:
+                // shortcut: the 4:1 weight is a guess, calibrate it from logged races (sources/source-ranking-metric.md).
+                .thenByDescending { it.seeds * SEEDS_PER_LEECH + it.leeches },
         )
 }
 
@@ -83,6 +85,7 @@ internal fun enoughToRace(
 // One album in 16-bit FLAC is under 0.6 GB. torrents-csv cut "[24Bit-192Hz]" off a title on 2026-11-29, and the
 // 1.9 GB release was opened first.
 private const val HI_RES_BYTES = 1_000_000_000L
+private const val SEEDS_PER_LEECH = 4
 
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
 
