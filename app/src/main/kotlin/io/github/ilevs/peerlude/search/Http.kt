@@ -7,7 +7,6 @@ import java.net.InetSocketAddress
 import java.net.PasswordAuthentication
 import java.net.Proxy
 import java.net.URI
-import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 private const val TIMEOUT_SECONDS = 30L
@@ -26,35 +25,9 @@ data class ProxySettings(
     val type: ProxyType = ProxyType.SOCKS5,
 )
 
-/**
- * The proxy in a pasted link: socks5://user:pass@host:port, http://…, or Telegram's SOCKS5 share links
- * tg://socks?server=…&port=… and https://t.me/socks?…. Null for anything else, MTProto links included:
- * an MTProto proxy relays only to Telegram's servers, so it cannot reach a tracker.
- */
+/** The proxy in a pasted link: socks5://user:pass@host:port or http://…; null for anything else. */
 fun parseProxyLink(link: String): ProxySettings? {
     val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
-    val scheme = uri.scheme?.lowercase()
-    val isTgLink = scheme == "tg" && uri.authority == "socks"
-    val isWebLink = scheme == "https" && uri.host in setOf("t.me", "telegram.me") && uri.path == "/socks"
-    return if (isTgLink || isWebLink) telegramLink(uri) else urlLink(uri)
-}
-
-private fun telegramLink(uri: URI): ProxySettings? {
-    val query =
-        uri.rawQuery.orEmpty().split('&').associate {
-            val (key, value) = (it.split('=', limit = 2) + "").take(2)
-            key to URLDecoder.decode(value, "UTF-8")
-        }
-    val port = query["port"]?.toIntOrNull()?.takeIf { it in VALID_PORTS }
-    val server = query["server"]
-    return if (server.isNullOrBlank() || port == null) {
-        null
-    } else {
-        ProxySettings(server, port, query["user"].orEmpty(), query["pass"].orEmpty())
-    }
-}
-
-private fun urlLink(uri: URI): ProxySettings? {
     val type =
         when (uri.scheme?.lowercase()) {
             "socks5", "socks5h", "socks" -> ProxyType.SOCKS5

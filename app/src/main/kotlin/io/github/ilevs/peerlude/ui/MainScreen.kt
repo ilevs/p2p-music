@@ -183,7 +183,7 @@ private fun ScreenContent(
         }
 
         Screen.Debug -> {
-            DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+            DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
         }
 
         Screen.Artists -> {
@@ -218,10 +218,6 @@ private fun TabContent(
                 controller = graph.search,
                 recs = graph.recs,
                 onAlbum = openAlbum,
-                onOpen = { result ->
-                    graph.stream.openAlbum(null) { graph.search.open(result) }
-                    onScreen(Screen.Album)
-                },
                 onLink = { link ->
                     graph.stream.open(link)
                     onScreen(Screen.Album)

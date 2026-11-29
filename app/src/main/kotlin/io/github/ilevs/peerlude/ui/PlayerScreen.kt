@@ -68,6 +68,12 @@ fun PlayerScreen(
     // Fetched as the player opens, so the lyrics button shows them at once.
     val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
     val onLyrics = { show: Boolean -> showLyrics = show }
+    var fullLyrics by rememberSaveable { mutableStateOf(false) }
+    if (fullLyrics) {
+        LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)
+        return
+    }
+    val onExpand = { fullLyrics = true }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
@@ -93,7 +99,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
                 if (showLyrics) {
-                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxHeight())
+                    LyricsCard(controller, lyrics, onExpand, Modifier.fillMaxHeight().aspectRatio(1f))
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
@@ -105,10 +111,10 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f),
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
-                if (showLyrics) {
-                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxWidth())
-                } else {
-                    Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                    if (showLyrics) {
+                        LyricsCard(controller, lyrics, onExpand, Modifier.aspectRatio(1f))
+                    } else {
                         PlayerCover(controller, playback)
                     }
                 }

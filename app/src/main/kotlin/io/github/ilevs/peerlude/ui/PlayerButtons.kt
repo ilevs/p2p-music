@@ -1,15 +1,19 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.Intent
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -19,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -111,14 +116,7 @@ internal fun PlayModes(
                 }
             Icon(painterResource(icon), stringResource(label))
         }
-        // Swaps the cover for the playing track's lyrics; the label says what a tap shows.
-        FilledTonalIconToggleButton(
-            checked = showLyrics,
-            onCheckedChange = onLyrics,
-            modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
-        ) {
-            Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
-        }
+        LyricsToggle(showLyrics, onLyrics)
         // Karaoke shows the lyrics too; the label says what a tap does.
         FilledTonalIconToggleButton(
             checked = isKaraoke,
@@ -141,5 +139,35 @@ internal fun PlayModes(
             val label = if (shuffle) R.string.shuffle_on else R.string.shuffle_off
             Icon(painterResource(R.drawable.ic_shuffle), stringResource(label))
         }
+    }
+}
+
+/** Swaps the cover for the playing track's lyrics: outlined while they show; the label says what a tap shows. */
+@Composable
+private fun LyricsToggle(
+    showLyrics: Boolean,
+    onLyrics: (Boolean) -> Unit,
+) {
+    FilledTonalIconToggleButton(
+        checked = showLyrics,
+        onCheckedChange = onLyrics,
+        colors =
+            IconButtonDefaults.filledTonalIconToggleButtonColors(
+                checkedContainerColor = Color.Transparent,
+                checkedContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        modifier =
+            Modifier
+                .size(MODE_WIDTH, MODE_HEIGHT)
+                .then(
+                    if (showLyrics) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
+        val label = if (showLyrics) R.string.show_cover else R.string.show_lyrics
+        Icon(painterResource(R.drawable.ic_lyrics), stringResource(label))
     }
 }
