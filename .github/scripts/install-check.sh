@@ -723,12 +723,12 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "babangida"
 python3 "$here/tap.py" "Найти" || fail "No search button"
-for _ in $(seq 30); do
+# The rows of the search before stay until the answer: give the trackers and Soulseek their time.
+for _ in $(seq 15); do
   sleep 2
   adb shell pidof "$package" > /dev/null || break
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Soulseek' && break
 done
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 if ! adb shell pidof "$package" > /dev/null; then
   adb logcat -d -b crash
   adb logcat -d | grep -E "AndroidRuntime|$package" | tail -80
