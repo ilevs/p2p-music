@@ -76,6 +76,8 @@ data class CatalogState(
     val picked: SearchResult? = null,
     /** The files of each Soulseek folder among [sources], by its result id. */
     val folders: Map<String, List<SoulseekFile>> = emptyMap(),
+    /** The album whose Soulseek folders were searched for, or are being searched for. */
+    val foldersOf: String? = null,
 )
 
 /** The Soulseek choice among an album's [CatalogState.sources]. */
@@ -148,7 +150,7 @@ class CatalogController(
      * Soulseek only when the trackers have no release that holds the album, or fail.
      */
     fun open(album: Album) {
-        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null) }
+        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null) }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
@@ -199,11 +201,15 @@ class CatalogController(
      * Soulseek for the users' folders with it, which come after the automatic Soulseek choice.
      */
     fun findSources(albumId: String) {
-        if (state.value.sourcesOf == albumId) return
+        // Opening the album already listed its releases; its Soulseek folders are searched for at the first look.
+        if (state.value.sourcesOf == albumId && state.value.foldersOf == albumId) return
         val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        mutableState.update { it.copy(foldersOf = album.id) }
         scope.launch {
-            val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
-            mutableState.showSources(album, found.getOrDefault(emptyList()))
+            if (state.value.sourcesOf != album.id) {
+                val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
+                mutableState.showSources(album, found.getOrDefault(emptyList()))
+            }
             val shared = withContext(io) { runCatching { findFolders(stream.soulseek, settings.load(), album) } }
             val folders = shared.getOrDefault(emptyList())
             mutableState.update { state ->
