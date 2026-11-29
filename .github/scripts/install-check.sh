@@ -404,6 +404,8 @@ if [ -n "$playing" ]; then
 else
   echo "::warning::No other release of the album sent its track; the first one played on"
 fi
+# The first album's cover on the player bar, to see the second one's replace it.
+first_cover="$(python3 "$here/cover.py")" || fail "No cover on the player bar"
 # Then another album of the same artist: the player must leave the first and play the second. On ilia's phone
 # every album of an artist opened the same release on 2026-11-28. "Shine On You Crazy Diamond" opens the second.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
@@ -440,6 +442,11 @@ metric album_switch_to_sound_s "$switched"
 metric album_switch_silence_s "$track_tapped"
 # The first album used to stop at the album tap, so the silence was the whole switch.
 [ $(($(date +%s) - track_tapped)) -le 10 ] || fail "The second album's track took over 10 s to sound after its tap"
+# ilia, v0.1.51: the bar kept the first album's cover after the switch.
+for _ in $(seq 20); do
+  [ "$(python3 "$here/cover.py")" != "$first_cover" ] && break
+  sleep 1
+done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
