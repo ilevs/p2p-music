@@ -146,7 +146,6 @@ private fun TabContent(
         Tab.Settings -> {
             SettingsScreen(
                 store = graph.settings,
-                search = graph.search,
                 catalog = graph.catalog,
                 onSave = { graph.engine.setSeeding(it.seeding) },
                 onDebug = { onScreen(Screen.Debug) },

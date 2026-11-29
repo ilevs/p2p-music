@@ -133,9 +133,7 @@ key CENTER
 # The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
 # passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
 dpad "Логин" UP 20 || fail "The settings fields cannot be climbed by remote"
-# Save and check login share a row; down lands on either one.
-dpad "Проверить вход" DOWN 20 || dpad "Сохранить" DOWN 1 || fail "The settings buttons cannot be reached by remote"
-dpad "Сохранить" LEFT 2 || fail "The save button cannot be reached by remote"
+dpad "Сохранить" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"

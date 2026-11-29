@@ -41,12 +41,10 @@ data class SearchState(
 )
 
 /**
- * Search on the built-in trackers, and on Soulseek when they find nothing; the "check login" button of the
- * settings screen.
+ * Search on the built-in trackers, and on Soulseek when they find nothing.
  */
 class SearchController(
     private val source: TorrentSource,
-    private val tracker: RuTracker,
     private val soulseek: SoulseekEngine,
     private val engine: TorrentEngine,
     private val settings: SettingsStore,
@@ -99,13 +97,6 @@ class SearchController(
         // In order: the user sends them one after another, so each next track is on disk before it is needed.
         files.drop(1).forEach { runCatching { soulseek.download(it) } }
         return OpenedAlbum(null, result.title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
-    }
-
-    fun checkLogin() {
-        run {
-            tracker.login()
-            state.value.results to "Вход в ${tracker.name} выполнен"
-        }
     }
 
     // Folders that match [query] as results, and what Soulseek answered, for the message.

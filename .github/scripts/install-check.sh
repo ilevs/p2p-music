@@ -571,8 +571,8 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Настройки" || fail "No settings tab"
-type_into "Логин" "$user" 1
-type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}" 1
+type_into "Логин" "$user"
+type_into "Пароль" "${SOULSEEK_PASSWORD:-p2pmusic-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
 type_into "Порт" "9"
 tap_scrolling "Сохранить" || fail "No save button"
