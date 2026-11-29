@@ -72,13 +72,14 @@ fun MainScreen(
             modifier = modifier.safeDrawingPadding(),
         )
     } else {
-        Tabs(graph, modifier)
+        Tabs(graph, links, modifier)
     }
 }
 
 @Composable
 private fun Tabs(
     graph: AppGraph,
+    links: Int,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
