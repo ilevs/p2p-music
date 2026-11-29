@@ -292,7 +292,6 @@ echo "::endgroup::"
 echo "::group::Find an album and play it"
 adb shell am force-stop "$package"
 adb logcat -c
-# Seconds since $2 for the step $1 of the user's path, into the job summary. Rough: a screen dump takes seconds.
 # Which of the best releases by the tracker numbers sent its first track first, for the album just opened;
 # nearly always 1 would mean the race is not needed.
 race_winner() {
@@ -300,6 +299,7 @@ race_winner() {
   winner=$(adb logcat -d -s peerlude:I | grep -oE 'release race: winner [0-9]+' | tail -1 | grep -oE '[0-9]+$' || true)
   if [ -n "$winner" ]; then echo "METRIC $1=$winner" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
 }
+# Seconds since $2 for the step $1 of the user's path, into the job summary. Rough: a screen dump takes seconds.
 metric() {
   echo "METRIC $1=$(($(date +%s) - $2))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
