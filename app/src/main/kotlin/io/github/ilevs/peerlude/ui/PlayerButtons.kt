@@ -34,7 +34,7 @@ private val MODE_HEIGHT = 48.dp
 private val log = Logger.getLogger("peerlude")
 
 /**
- * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link (the owner asked for the link only).
+ * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link, nothing else.
  * Peerlude opens either from a tap or pasted into the search.
  */
 @Composable
