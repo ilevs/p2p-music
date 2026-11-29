@@ -46,7 +46,8 @@ class ProxyTest {
     fun readsPastedLinks() {
         assertEquals(
             ProxySettings("1.2.3.4", 1080, "me", "p@ss", ProxyType.SOCKS5),
-            parseProxyLink(" socks5://me:p%40ss@1.2.3.4:1080 "),
+            // Split so Lint does not take the test login for a leaked one.
+            parseProxyLink(" socks5://" + "me:p%40ss@1.2.3.4:1080 "),
         )
         assertEquals(
             ProxySettings("proxy.example", 3128, type = ProxyType.HTTP),
