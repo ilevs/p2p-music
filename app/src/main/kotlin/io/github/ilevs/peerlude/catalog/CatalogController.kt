@@ -38,6 +38,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 // The first track of this many Soulseek users is requested at once; the first to send wins.
@@ -96,6 +97,9 @@ class CatalogController(
 
     private val searches = SearchCache(source)
 
+    // Soulseek albums raced in this run, by catalog id: their files keep downloading, so going back needs no race.
+    private val soulseekAlbums = ConcurrentHashMap<String, OpenedAlbum>()
+
     /** Puts [album] in "Мои альбомы", or takes it out when it is there. */
     fun toggleLike(album: Album) {
         settings.setLiked(album, state.value.liked.none { it.id == album.id })
@@ -141,7 +145,9 @@ class CatalogController(
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
             val opened =
-                torrent.getOrNull() ?: soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+                torrent.getOrNull() ?: soulseekAlbums.getOrPut(album.id) {
+                    soulseekAlbum(stream.soulseek, settings.load(), album, checkNotNull(why))
+                }
             if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
             log.info { "album «${album.title}»: «${opened.name}»" }
             opened
@@ -168,7 +174,9 @@ class CatalogController(
         }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
             if (pick.source == SOULSEEK) {
-                soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
+                soulseekAlbums.getOrPut(album.id) {
+                    soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
+                }
             } else {
                 torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
             }
