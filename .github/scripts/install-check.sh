@@ -717,6 +717,24 @@ if ! python3 "$here/tap.py" "Раздачи"; then
   adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
   python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
 fi
+# ilia, 2026-11-29 (v0.1.60, Pixel): searching "babangida" on this tab closed the app.
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
+# shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward
+adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
+adb shell input text "babangida"
+python3 "$here/tap.py" "Найти" || fail "No search button"
+for _ in $(seq 30); do
+  sleep 2
+  adb shell pidof "$package" > /dev/null || break
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Soulseek' && break
+done
+if ! adb shell pidof "$package" > /dev/null; then
+  adb logcat -d -b crash
+  adb logcat -d | grep -E "AndroidRuntime|$package" | tail -80
+  fail "The app died searching releases for babangida"
+fi
+adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -12
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))

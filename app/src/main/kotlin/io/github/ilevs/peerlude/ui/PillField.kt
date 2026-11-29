@@ -38,7 +38,6 @@ internal fun PillField(
     @StringRes hint: Int,
     modifier: Modifier = Modifier,
     onSearch: (() -> Unit)? = null,
-    enabled: Boolean = true,
 ) {
     // Named apart from the hint, which goes once the field has text: the remote, a screen reader and the checks
     // find the field by it.
@@ -54,7 +53,7 @@ internal fun PillField(
                 Row {
                     IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) }
                     onSearch?.let {
-                        IconButton(onClick = it, enabled = enabled) {
+                        IconButton(onClick = it) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.search))
                         }
                     }

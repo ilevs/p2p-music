@@ -26,7 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +72,7 @@ fun SearchScreen(
     val showAlbums = kind != Kind.Releases
     val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
     val message = if (showAlbums) catalogState.message else state.message
-    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     // What the results are for, and where they come from: the catalog or the trackers.
     var searched by rememberSaveable { mutableStateOf("") }
     val find = {
@@ -87,19 +87,21 @@ fun SearchScreen(
         if (query.isNotBlank() && searched != "$showAlbums ${query.trim()}") find()
     }
     val search = {
-        // The keyboard stays up otherwise and covers the results, which the app draws under it. Hidden alone, it came
-        // back on the focused field as the results came and took the test's tap on a row (API 27, 37.1).
-        focus.clearFocus()
-        if (query.isNotBlank()) find().also { controller.rememberQuery(query.trim()) }
+        // The keyboard stays up otherwise and covers the results, which the app draws under it.
+        keyboard?.hide()
+        if (query.isNotBlank()) {
+            controller.rememberQuery(query.trim())
+            // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
+            if (searched != "$showAlbums ${query.trim()}" || message != null) find()
+        }
     }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchBar(query = query, onQuery = { query = it }, enabled = !isLoading, onSearch = search, cast = cast)
+        SearchBar(query = query, onQuery = { query = it }, onSearch = search, cast = cast)
         KindChips(kind, onKind = { kind = it })
-        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        message?.let { ErrorMessage(it) }
+        Status(isLoading, message)
         // An empty field shows what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             RecentQueries(state.queries, onQuery = {
@@ -195,13 +197,21 @@ private fun RecentQueries(
 
 // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
 @Composable
-private fun ErrorMessage(text: String) {
-    Text(
-        text = text,
-        color = MaterialTheme.colorScheme.error,
-        maxLines = MESSAGE_LINES,
-        overflow = TextOverflow.Ellipsis,
-    )
+private fun Status(
+    isLoading: Boolean,
+    message: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        message?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = MESSAGE_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 /** One rounded field with a magnifier, its arrow searches; casting beside it. */
@@ -209,7 +219,6 @@ private fun ErrorMessage(text: String) {
 private fun SearchBar(
     query: String,
     onQuery: (String) -> Unit,
-    enabled: Boolean,
     onSearch: () -> Unit,
     cast: CastController,
 ) {
@@ -220,7 +229,6 @@ private fun SearchBar(
             name = R.string.search_field,
             hint = R.string.search_hint,
             onSearch = onSearch,
-            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
         CastButton(cast)
