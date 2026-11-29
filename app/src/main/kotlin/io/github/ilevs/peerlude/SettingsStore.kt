@@ -3,6 +3,8 @@ package io.github.ilevs.peerlude
 import android.content.Context
 import androidx.core.content.edit
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.engine.TorrentRef
+import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.search.ProxySettings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +16,9 @@ data class UserSettings(
     val proxyUser: String = "",
     val proxyPassword: String = "",
     val seeding: Boolean = true,
+    // On by default: an album played or prefetched before starts at once, offline too.
+    val cacheDownloaded: Boolean = true,
+    val cachePlayed: Boolean = true,
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
 )
@@ -29,6 +34,17 @@ fun UserSettings.proxy(): ProxySettings? {
         ProxySettings(proxyHost.trim(), port, proxyUser, proxyPassword)
     }
 }
+
+/**
+ * Which torrent files of earlier sessions stay on disk, by infohash and file index: [played] tracks by
+ * [UserSettings.cachePlayed], everything else downloaded by [UserSettings.cacheDownloaded]. Null keeps all.
+ */
+fun UserSettings.keepFile(played: Set<String>): ((String, Int) -> Boolean)? =
+    if (cachePlayed && cacheDownloaded) {
+        null
+    } else {
+        { hash, index -> if (TorrentRef(hash, index).toUri() in played) cachePlayed else cacheDownloaded }
+    }
 
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
@@ -98,6 +114,8 @@ class SettingsStore(
             proxyUser = prefs.getString(PROXY_USER, "").orEmpty(),
             proxyPassword = prefs.getString(PROXY_PASSWORD, "").orEmpty(),
             seeding = prefs.getBoolean(SEEDING, true),
+            cacheDownloaded = prefs.getBoolean(CACHE_DOWNLOADED, true),
+            cachePlayed = prefs.getBoolean(CACHE_PLAYED, true),
             soulseekLogin = prefs.getString(SOULSEEK_LOGIN, "").orEmpty(),
             soulseekPassword = prefs.getString(SOULSEEK_PASSWORD, "").orEmpty(),
         )
@@ -112,6 +130,8 @@ class SettingsStore(
             putString(PROXY_USER, settings.proxyUser)
             putString(PROXY_PASSWORD, settings.proxyPassword)
             putBoolean(SEEDING, settings.seeding)
+            putBoolean(CACHE_DOWNLOADED, settings.cacheDownloaded)
+            putBoolean(CACHE_PLAYED, settings.cachePlayed)
             putString(SOULSEEK_LOGIN, settings.soulseekLogin)
             putString(SOULSEEK_PASSWORD, settings.soulseekPassword)
         }
@@ -129,6 +149,14 @@ class SettingsStore(
             putLong(LAST_POSITION, last.positionMs)
         }
     }
+
+    // shortcut: one entry per distinct track ever played, never trimmed (about 60 bytes each); trim it to the
+    // .torrent cache if it reaches tens of thousands.
+
+    /** Torrent tracks the user listened to, as media URIs: [keepFile] tells them from the rest. */
+    var played: Set<String>
+        get() = prefs.getStringSet(PLAYED, null).orEmpty()
+        set(value) = prefs.edit { putStringSet(PLAYED, value) }
 
     /** The listening history: played albums with their releases, newest first. */
     fun library(): List<SavedAlbum> = parseLibrary(prefs.getString(LIBRARY, "[]").orEmpty())
@@ -173,6 +201,9 @@ class SettingsStore(
         const val LIKED = "liked"
         const val QUERIES = "queries"
         const val SEEDING = "seeding"
+        const val CACHE_DOWNLOADED = "cache_downloaded"
+        const val CACHE_PLAYED = "cache_played"
+        const val PLAYED = "played"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
     }
