@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,27 +56,9 @@ fun DebugScreen(
     // One list, so the results scroll under the controls: on a small screen an error left them no room (API 27).
     LazyColumn(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = magnet,
-                    onValueChange = { magnet = it },
-                    label = { Text(stringResource(R.string.magnet_label)) },
-                    singleLine = true,
-                    modifier =
-                        Modifier.weight(1f).remoteKeys(
-                            LocalFocusManager.current,
-                            LocalSoftwareKeyboardController.current,
-                            LocalInputModeManager.current,
-                        ),
-                )
-                Button(
-                    onClick = {
-                        controller.open(magnet.trim())
-                        onOpen()
-                    },
-                    enabled = magnet.isNotBlank() && !state.isLoading,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text(stringResource(R.string.open)) }
+            FieldRow(magnet, { magnet = it }, R.string.magnet_label, R.string.open, !state.isLoading) {
+                controller.open(magnet.trim())
+                onOpen()
             }
         }
         item {
@@ -85,24 +68,8 @@ fun DebugScreen(
             Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.releases)) },
-                    singleLine = true,
-                    modifier =
-                        Modifier.weight(1f).remoteKeys(
-                            LocalFocusManager.current,
-                            LocalSoftwareKeyboardController.current,
-                            LocalInputModeManager.current,
-                        ),
-                )
-                Button(
-                    onClick = { search.search(query.trim()) },
-                    enabled = query.isNotBlank() && !found.isLoading,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text(stringResource(R.string.search)) }
+            FieldRow(query, { query = it }, R.string.releases, R.string.search, !found.isLoading) {
+                search.search(query.trim())
             }
         }
         item {
@@ -115,6 +82,38 @@ fun DebugScreen(
             controller.openAlbum(null) { search.open(result) }
             onOpen()
         }
+    }
+}
+
+/** A text field labelled [label] and the button [action] beside it, enabled once the field has text. */
+@Composable
+private fun FieldRow(
+    value: String,
+    onValue: (String) -> Unit,
+    @StringRes label: Int,
+    @StringRes action: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValue,
+            label = { Text(stringResource(label)) },
+            singleLine = true,
+            modifier =
+                Modifier.weight(1f).remoteKeys(
+                    LocalFocusManager.current,
+                    LocalSoftwareKeyboardController.current,
+                    LocalInputModeManager.current,
+                ),
+        )
+        Button(
+            onClick = onClick,
+            enabled = value.isNotBlank() && enabled,
+            modifier = Modifier.padding(start = 8.dp),
+        ) { Text(stringResource(action)) }
     }
 }
 
