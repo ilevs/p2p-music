@@ -17,6 +17,8 @@
   <string name="player_album">Альбом «%1$s»</string>
   <string name="back">Назад</string>
   <string name="track">Трек %1$d. %2$s</string>
+  <string name="track_searching">Трек %1$d ищется: %2$s</string>
+  <string name="track_missing">Трек %1$d не найден в раздаче: %2$s</string>
   <string name="playing_now">Играет</string>
   <string name="buffering">Загружаю трек… Пиры: %1$d · %2$s</string>
   <string name="position">%1$s / %2$s</string>

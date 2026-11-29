@@ -64,9 +64,15 @@ data class AudioFile(
     val size: Long,
     /** The media URI of a file outside a torrent (Soulseek); torrent files are addressed by [index]. */
     val uri: String? = null,
+    /** The catalog track this file holds, and [label], its version ("live") when not the original. */
+    val track: String? = null,
+    val label: String? = null,
 ) {
-    /** The file's name without its folders and extension. */
-    val title: String get() = name.substringAfterLast('/').substringBeforeLast('.')
+    /** The catalog track's name with its label, else the file's name without its folders and extension. */
+    val title: String
+        get() =
+            track?.let { listOfNotNull(it, label).joinToString(" · ") }
+                ?: name.substringAfterLast('/').substringBeforeLast('.')
 }
 
 /** An album ready to play: its torrent's [hash], or null for files outside a torrent, its [name] and [files]. */
