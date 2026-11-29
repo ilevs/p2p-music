@@ -23,6 +23,9 @@ import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.parseSoulseekUri
+import io.github.ilevs.peerlude.engine.parseTorrentUri
+import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
@@ -38,6 +41,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -52,13 +56,13 @@ private const val REBUFFER_MS = 1_000
 @OptIn(UnstableApi::class)
 class AppGraph(
     context: Context,
-    io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val settings = SettingsStore(context)
 
     private val storage = context.getExternalFilesDir(null) ?: context.filesDir
 
-    val engine = TorrentEngine(File(storage, "torrent"))
+    val engine = TorrentEngine(File(storage, "torrent"), keep = settings.load().keepFile(settings.played))
 
     private val soulseek = SoulseekEngine(File(storage, "soulseek"))
 
@@ -66,34 +70,36 @@ class AppGraph(
     private val mediaSources = SoulseekDataSource.Factory(soulseek, TorrentDataSource.Factory(engine))
 
     val player: ExoPlayer =
-        ExoPlayer
-            .Builder(context)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(mediaSources)
-                    .setLoadErrorHandlingPolicy(NoRetryOnStall),
-            ).setLoadControl(
-                DefaultLoadControl
-                    .Builder()
-                    .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
-                    .build(),
-            ).setAudioAttributes(
-                AudioAttributes
-                    .Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                true,
-            ).setHandleAudioBecomingNoisy(true)
+        playerBuilder(context)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+
+    // Plays the tail of the track that fades out; the audio focus and the session stay with [player].
+    private val fader = playerBuilder(context, handleAudioFocus = false).build()
 
     val scope = MainScope()
 
     init {
-        scope.launch(io) { engine.setSeeding(settings.load().seeding) }
+        scope.launch(io) {
+            val start = settings.load()
+            // shortcut: every Soulseek file counts as played (a lost race leaves a .part too); track them apart
+            // if those parts grow big.
+            if (!start.cachePlayed) {
+                soulseek.dir
+                    .listFiles()
+                    .orEmpty()
+                    .forEach { it.deleteRecursively() }
+            }
+            engine.setSeeding(start.seeding)
+        }
     }
 
     val stream = StreamController(engine, soulseek, settings, player, scope, io)
+
+    init {
+        Crossfader(player, fader, seconds = { settings.load().crossfadeSeconds }, scope)
+    }
 
     private var trackerClient: Pair<ProxySettings?, OkHttpClient>? = null
 
@@ -130,6 +136,43 @@ class AppGraph(
             scope,
             io,
         )
+
+    private fun playerBuilder(
+        context: Context,
+        handleAudioFocus: Boolean = true,
+    ) = ExoPlayer
+        .Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(mediaSources).setLoadErrorHandlingPolicy(NoRetryOnStall))
+        .setLoadControl(
+            DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
+                .build(),
+        ).setAudioAttributes(
+            AudioAttributes
+                .Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            handleAudioFocus,
+        )
+
+    /** Bytes of downloaded audio on the device, torrents and Soulseek. */
+    suspend fun cacheBytes(): Long =
+        withContext(io) {
+            listOf(engine.downloadsDir, soulseek.dir).sumOf { dir ->
+                dir.walk().filter { it.isFile }.sumOf { it.length() }
+            }
+        }
+
+    /** Deletes the downloaded audio, except the track playing and the rest of its album. */
+    suspend fun clearCache() {
+        val playing = player.currentMediaItem?.mediaId
+        withContext(io) {
+            engine.clear(setOfNotNull(playing?.let(::parseTorrentUri)?.hash))
+            soulseek.clear(playing?.let(::parseSoulseekUri)?.let(soulseek::target))
+        }
+    }
 
     // One client per proxy setting, so a changed proxy applies to the next request.
     @Synchronized

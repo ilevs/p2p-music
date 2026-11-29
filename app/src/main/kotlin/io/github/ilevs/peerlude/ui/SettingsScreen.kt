@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,19 +15,25 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -35,12 +42,19 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.catalog.CatalogController
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+// As in Spotify.
+private const val MAX_CROSSFADE_S = 12
 
 @Composable
 fun SettingsScreen(
     store: SettingsStore,
     catalog: CatalogController,
     onSave: (UserSettings) -> Unit,
+    cacheBytes: suspend () -> Long,
+    clearCache: suspend () -> Unit,
     onDebug: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,17 +82,97 @@ fun SettingsScreen(
         Credentials(settings.proxyUser, settings.proxyPassword, onChange = { login, password ->
             settings = settings.copy(proxyUser = login, proxyPassword = password)
         })
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.seeding), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.seeding_hint), style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = settings.seeding, onCheckedChange = { settings = settings.copy(seeding = it) })
-        }
+        Toggle(R.string.seeding, R.string.seeding_hint, settings.seeding, onChange = {
+            settings = settings.copy(seeding = it)
+        })
+        Toggle(R.string.cache_downloaded, R.string.cache_downloaded_hint, settings.cacheDownloaded, onChange = {
+            settings = settings.copy(cacheDownloaded = it)
+        })
+        Toggle(R.string.cache_played, R.string.cache_played_hint, settings.cachePlayed, onChange = {
+            settings = settings.copy(cachePlayed = it)
+        })
+        CrossfadeSlider(
+            seconds = settings.crossfadeSeconds,
+            onChange = { settings = settings.copy(crossfadeSeconds = it) },
+            // Applies at once, without the other fields' unsaved edits.
+            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
+        )
+        CacheSize(cacheBytes, clearCache)
         Button(onClick = save) { Text(stringResource(R.string.save)) }
         LibrarySync(catalog)
         // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.
         OutlinedButton(onClick = onDebug) { Text(stringResource(R.string.tab_debug)) }
+    }
+}
+
+@Composable
+private fun CrossfadeSlider(
+    seconds: Int,
+    onChange: (Int) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.crossfade)
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text =
+                if (seconds == 0) {
+                    stringResource(R.string.crossfade_off)
+                } else {
+                    stringResource(R.string.crossfade_seconds, seconds)
+                },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Slider(
+            value = seconds.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            onValueChangeFinished = onFinish,
+            valueRange = 0f..MAX_CROSSFADE_S.toFloat(),
+            steps = MAX_CROSSFADE_S - 1,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
+    }
+}
+
+@Composable
+private fun Toggle(
+    @StringRes title: Int,
+    @StringRes hint: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** The space the downloaded audio takes, and a button that frees it. */
+@Composable
+private fun CacheSize(
+    cacheBytes: suspend () -> Long,
+    clearCache: suspend () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(cacheBytes) { bytes = cacheBytes() }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        val size = bytes?.let { Formatter.formatShortFileSize(context, it) } ?: "…"
+        Text(stringResource(R.string.cache_size, size), modifier = Modifier.weight(1f))
+        OutlinedButton(onClick = {
+            scope.launch {
+                bytes = null
+                clearCache()
+                bytes = cacheBytes()
+            }
+        }, enabled = bytes != null) { Text(stringResource(R.string.cache_clear)) }
     }
 }
 

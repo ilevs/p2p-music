@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.TorrentHandle
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 private const val STATS_INTERVAL_MS = 1_000L
@@ -124,6 +125,9 @@ class StreamController(
     // The file a shared link points at, played as soon as its album opens.
     private var linkedFile: ((AudioFile) -> Boolean)? = null
 
+    // Torrent tracks that played in this run: their opening bytes are on disk, so switching back needs no wait.
+    private val sounded = ConcurrentHashMap.newKeySet<TorrentRef>()
+
     init {
         player.addListener(
             object : Player.Listener {
@@ -140,6 +144,7 @@ class StreamController(
                 val ref = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
                 if (player.isPlaying && ref != null) {
                     settings.saveLastPlayed(LastPlayed(ref.hash, ref.fileIndex, player.currentPosition))
+                    ref.toUri().takeIf { it !in settings.played }?.let { settings.played += it }
                 }
                 delay(SAVE_INTERVAL_MS)
             }
@@ -196,7 +201,9 @@ class StreamController(
         scope.launch {
             val result =
                 runCatching {
-                    withContext(io) { openSending(engine, playAt, { mine != opens }, open).also(onOpened) }
+                    withContext(io) {
+                        openSending(engine, playAt, { mine != opens }, sounded::contains, open).also(onOpened)
+                    }
                 }
             // A slower open of an album tapped earlier must not replace the one tapped after it.
             if (mine != opens) return@launch
@@ -296,6 +303,10 @@ class StreamController(
 
     // Not private: called from the listener object, and lint forbids synthetic accessors.
     internal fun onReady() {
+        player.currentMediaItem
+            ?.mediaId
+            ?.let(::parseTorrentUri)
+            ?.let(sounded::add)
         retriedTrack = null
         restarts = 0
         val now = SystemClock.elapsedRealtime()
@@ -396,14 +407,18 @@ internal fun prefetchTrack(
 }
 
 // The album [open] returns; with [playAt], only once that track can start, else an error: the track before plays on.
+// A track that already [sounded] from this torrent in this run starts at once: going back to a source is instant.
 internal fun openSending(
     engine: TorrentEngine,
     playAt: Int?,
     stop: () -> Boolean,
+    sounded: (TorrentRef) -> Boolean,
     open: () -> OpenedAlbum,
 ): OpenedAlbum {
     val album = open()
-    if (playAt != null && !prefetchTrack(engine, album, playAt, stop)) {
+    val track = playAt?.let { album.files.getOrNull(it) ?: album.files.firstOrNull() }
+    val isWarm = track != null && album.hash?.let { sounded(TorrentRef(it, track.index)) } == true
+    if (playAt != null && !isWarm && !prefetchTrack(engine, album, playAt, stop)) {
         throw IOException("«${album.name}» не отдаёт начало трека, играет прежний источник")
     }
     return album
