@@ -460,7 +460,7 @@ python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
   adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
   sleep 1
 done
@@ -469,6 +469,12 @@ adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
+# The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
+python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
+await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"
+adb exec-out screencap -p > screen-lyrics-full.png
+python3 "$here/tap.py" "Свернуть текст" || fail "No button that closes the whole-screen lyrics"
+await_desc "Развернуть текст" 5 || fail "Closing the whole-screen lyrics did not return to the player"
 python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
