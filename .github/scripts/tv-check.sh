@@ -52,14 +52,19 @@ done || fail "No search screen after launch"
 if screen | grep -q 'text="Кого вы слушаете'; then
   # The field may hold the focus with the keyboard up, which then takes the remote's keys; back closes it.
   adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
+  metric tv_launch_to_poll_s "$launched"
   dpad "Пропустить" DOWN 4 || fail "The taste poll's skip button cannot be reached by remote"
   key CENTER
+  skipped=$(date +%s)
   for _ in $(seq 10); do
     screen | grep -q 'text="Поиск"' && break
     sleep 1
   done
+  metric tv_poll_skip_to_ui_s "$skipped"
+else
+  # Without the poll; with it, the remote's presses through the poll would count as the app's time.
+  metric tv_launch_to_ui_s "$launched"
 fi
-metric tv_launch_to_ui_s "$launched"
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"

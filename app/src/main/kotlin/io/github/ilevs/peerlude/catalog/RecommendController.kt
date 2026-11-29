@@ -26,6 +26,7 @@ private const val SHOWN = 20
 private const val SIMILAR_IN_POLL = 6
 private const val ATTEMPTS = 3
 private const val RETRY_MS = 1_000L
+private const val MAX_AGE_MS = 6 * 60 * 60 * 1_000L
 
 // Shows in logcat under the tag "peerlude", next to the catalog's lines.
 private val log = Logger.getLogger("peerlude")
@@ -73,6 +74,11 @@ class RecommendController(
 
     /** Loads new recommendations for the [liked] albums and the favorites. */
     fun refresh(liked: List<Album>) {
+        // Each launch would cost about 26 requests, on a head unit's mobile data too: the kept answer is enough
+        // while the seeds are the same and the chart is fresh.
+        val seeds = (liked.map { it.id } + state.value.favorites.map { "${it.id}" }).joinToString(",")
+        val age = System.currentTimeMillis() - prefs.getLong(COMPUTED_AT, 0)
+        if (seeds == prefs.getString(SEEDS, null) && age in 0 until MAX_AGE_MS) return
         scope.launch {
             val answer = withContext(io) { runCatching { compute(liked) } }
             answer.onSuccess { (forYou, personal, popular) ->
@@ -80,6 +86,8 @@ class RecommendController(
                     putString(FOR_YOU, artistsJson(forYou))
                     putBoolean(PERSONAL, personal)
                     putString(POPULAR, JSONArray(popular.map { it.toJson() }).toString())
+                    putString(SEEDS, seeds)
+                    putLong(COMPUTED_AT, System.currentTimeMillis())
                 }
                 mutableState.update { it.copy(forYou = forYou, isPersonal = personal, popularAlbums = popular) }
             }
@@ -177,5 +185,7 @@ class RecommendController(
         const val POPULAR = "popular_albums"
         const val FAVORITES = "favorite_artists"
         const val POLLED = "taste_polled"
+        const val SEEDS = "for_you_seeds"
+        const val COMPUTED_AT = "for_you_at"
     }
 }
