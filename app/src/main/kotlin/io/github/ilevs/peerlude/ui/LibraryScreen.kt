@@ -72,15 +72,10 @@ fun LibraryScreen(
             hint = R.string.library_search_hint,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
-        LibraryChips(
-            showArtists = showArtists,
-            artist = artist,
-            onArtists = {
-                showArtists = it
-                artist = null
-            },
-            onAllArtists = { artist = null },
-        )
+        LibraryChips(showArtists, artist) {
+            showArtists = it
+            artist = null
+        }
         LazyColumn {
             if (showArtists) {
                 val all = ofArtist(state.likedArtists + state.liked + state.library)
@@ -108,7 +103,6 @@ private fun LibraryChips(
     showArtists: Boolean,
     artist: String?,
     onArtists: (Boolean) -> Unit,
-    onAllArtists: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
@@ -124,7 +118,7 @@ private fun LibraryChips(
         artist?.let {
             InputChip(
                 selected = true,
-                onClick = onAllArtists,
+                onClick = { onArtists(false) },
                 label = { Text(it) },
                 trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
             )
