@@ -92,4 +92,9 @@
   <string name="repeat_one">Повтор трека</string>
   <string name="shuffle_on">Перемешивание включено</string>
   <string name="shuffle_off">Перемешивание выключено</string>
+  <string name="show_lyrics">Текст</string>
+  <string name="show_cover">Обложка</string>
+  <string name="lyrics_loading">Ищу текст…</string>
+  <string name="lyrics_missing">Текста этой песни не нашлось</string>
+  <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>
 </resources>

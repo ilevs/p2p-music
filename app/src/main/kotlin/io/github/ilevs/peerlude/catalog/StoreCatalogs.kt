@@ -148,10 +148,18 @@ internal fun getText(
     name: String,
 ): String =
     try {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("$name: HTTP ${response.code}")
-            checkNotNull(response.body).string()
-        }
+        client
+            .newCall(
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build(),
+            ).execute()
+            .use { response ->
+                if (!response.isSuccessful) throw IOException("$name: HTTP ${response.code}")
+                checkNotNull(response.body).string()
+            }
     } catch (e: IOException) {
         // Network errors such as "timeout" say nothing about where they came from.
         if (e.message.orEmpty().startsWith(name)) throw e
