@@ -52,7 +52,7 @@ done || fail "No search screen after launch"
 if screen | grep -q 'text="Кого вы слушаете'; then
   # The field may hold the focus with the keyboard up, which then takes the remote's keys; back closes it.
   adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
-  dpad "Пропустить" DOWN 15 || fail "The taste poll's skip button cannot be reached by remote"
+  dpad "Пропустить" DOWN 4 || fail "The taste poll's skip button cannot be reached by remote"
   key CENTER
   for _ in $(seq 10); do
     screen | grep -q 'text="Поиск"' && break

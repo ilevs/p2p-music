@@ -84,6 +84,14 @@ fun ArtistPollScreen(
                     LocalInputModeManager.current,
                 ),
         )
+        // Above the artists, so a TV remote reaches them without passing the whole grid.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            if (state.needsPoll) TextButton(onClick = onFinish) { Text(stringResource(R.string.poll_skip)) }
+            Button(onClick = onFinish) { Text(stringResource(R.string.poll_done, picked.size)) }
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
             modifier = Modifier.weight(1f),
@@ -93,13 +101,6 @@ fun ArtistPollScreen(
             items(if (query.isBlank()) state.pollArtists else state.found, key = { it.id }) { artist ->
                 ArtistTile(artist, isPicked = artist.id in picked, onClick = { recs.toggle(artist) })
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            if (state.needsPoll) TextButton(onClick = onFinish) { Text(stringResource(R.string.poll_skip)) }
-            Button(onClick = onFinish) { Text(stringResource(R.string.poll_done, picked.size)) }
         }
     }
 }
