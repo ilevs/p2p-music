@@ -430,6 +430,7 @@ title="$(adb shell dumpsys media_session | grep -o 'description=[^,]*' | sed 's/
   adb shell dumpsys media_session | grep -iE 'metadata|description' | head -10
   fail "No track title in the media session"
 }
+echo "Media card title: $title"
 adb shell cmd statusbar expand-notifications
 sleep 2
 python3 "$here/tap.py" "$title" || {
