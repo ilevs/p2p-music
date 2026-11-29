@@ -1,7 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,57 +52,68 @@ fun DebugScreen(
     val found by search.state.collectAsState()
     var magnet by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
-    Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = magnet,
-                onValueChange = { magnet = it },
-                label = { Text(stringResource(R.string.magnet_label)) },
-                singleLine = true,
-                modifier =
-                    Modifier.weight(1f).remoteKeys(
-                        LocalFocusManager.current,
-                        LocalSoftwareKeyboardController.current,
-                        LocalInputModeManager.current,
-                    ),
-            )
-            Button(
-                onClick = {
-                    controller.open(magnet.trim())
-                    onOpen()
-                },
-                enabled = magnet.isNotBlank() && !state.isLoading,
-                modifier = Modifier.padding(start = 8.dp),
-            ) { Text(stringResource(R.string.open)) }
-        }
-        StatusText(state)
-        Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(stringResource(R.string.releases)) },
-                singleLine = true,
-                modifier =
-                    Modifier.weight(1f).remoteKeys(
-                        LocalFocusManager.current,
-                        LocalSoftwareKeyboardController.current,
-                        LocalInputModeManager.current,
-                    ),
-            )
-            Button(
-                onClick = { search.search(query.trim()) },
-                enabled = query.isNotBlank() && !found.isLoading,
-                modifier = Modifier.padding(start = 8.dp),
-            ) { Text(stringResource(R.string.search)) }
-        }
-        if (found.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        found.message?.let { Text(text = it, color = MaterialTheme.colorScheme.error, maxLines = MESSAGE_LINES) }
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            releaseItems(found.results) { result ->
-                controller.openAlbum(null) { search.open(result) }
-                onOpen()
+    // One list, so the results scroll under the controls: on a small screen an error left them no room (API 27).
+    LazyColumn(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = magnet,
+                    onValueChange = { magnet = it },
+                    label = { Text(stringResource(R.string.magnet_label)) },
+                    singleLine = true,
+                    modifier =
+                        Modifier.weight(1f).remoteKeys(
+                            LocalFocusManager.current,
+                            LocalSoftwareKeyboardController.current,
+                            LocalInputModeManager.current,
+                        ),
+                )
+                Button(
+                    onClick = {
+                        controller.open(magnet.trim())
+                        onOpen()
+                    },
+                    enabled = magnet.isNotBlank() && !state.isLoading,
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text(stringResource(R.string.open)) }
             }
+        }
+        item {
+            StatusText(state)
+        }
+        item {
+            Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.releases)) },
+                    singleLine = true,
+                    modifier =
+                        Modifier.weight(1f).remoteKeys(
+                            LocalFocusManager.current,
+                            LocalSoftwareKeyboardController.current,
+                            LocalInputModeManager.current,
+                        ),
+                )
+                Button(
+                    onClick = { search.search(query.trim()) },
+                    enabled = query.isNotBlank() && !found.isLoading,
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text(stringResource(R.string.search)) }
+            }
+        }
+        item {
+            if (found.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            found.message?.let { Text(text = it, color = MaterialTheme.colorScheme.error, maxLines = MESSAGE_LINES) }
+        }
+        releaseItems(found.results) { result ->
+            controller.openAlbum(null) { search.open(result) }
+            onOpen()
         }
     }
 }
