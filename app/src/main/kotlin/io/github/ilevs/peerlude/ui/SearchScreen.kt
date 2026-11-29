@@ -114,7 +114,14 @@ fun SearchScreen(
         KindChips(kind, onKind = { kind = it })
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         // A few lines at most: on a head unit's small screen long tracker errors left no room for the results.
-        message?.let { ErrorText(it) }
+        message?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = MESSAGE_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             Suggestions(recs, catalog, state.queries, onQuery = {
@@ -397,19 +404,4 @@ private fun TwoLineRow(
         }
         content()
     }
-}
-
-/** A few lines at most: on a head unit's small screen long tracker errors left no room for the results. */
-@Composable
-private fun ErrorText(
-    message: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = message,
-        color = MaterialTheme.colorScheme.error,
-        maxLines = MESSAGE_LINES,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
 }
