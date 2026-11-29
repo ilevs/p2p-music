@@ -26,13 +26,14 @@ import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 
 /**
- * "Мои альбомы", the liked albums, and under them the other albums opened before; or the artists of both, where a
- * tap shows only that artist's albums.
+ * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
+ * artists, where a tap shows only that artist's albums ([onArtistSearch] searches those the library has none of).
  */
 @Composable
 fun LibraryScreen(
     catalog: CatalogController,
     onAlbum: (Album) -> Unit,
+    onArtistSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
@@ -42,6 +43,15 @@ fun LibraryScreen(
     val ofArtist = { albums: List<Album> -> albums.filter { artist == null || it.artist == artist } }
     val likedAlbums = ofArtist(state.liked)
     val history = ofArtist(state.library.filterNot { it.id in liked })
+    val likedArtists = state.likedArtists.map { it.artist }.toSet()
+    val onArtist = { name: String ->
+        if ((state.liked + state.library).any { it.artist == name }) {
+            artist = name
+            showArtists = false
+        } else {
+            onArtistSearch(name)
+        }
+    }
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -69,17 +79,19 @@ fun LibraryScreen(
         }
         LazyColumn {
             if (showArtists) {
-                artistItems(state.liked + state.library) {
-                    artist = it
-                    showArtists = false
-                }
+                val all = state.likedArtists + state.liked + state.library
+                artistItems(all, likedArtists, onArtist, catalog::toggleArtistLike)
             } else {
+                if (artist == null && state.likedArtists.isNotEmpty()) {
+                    item { Header(R.string.liked_artists) }
+                    artistItems(state.likedArtists, likedArtists, onArtist, catalog::toggleArtistLike)
+                }
                 if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
                 albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
                 if (history.isNotEmpty()) item { Header(R.string.history) }
                 albumItems(history, liked, onAlbum, catalog::toggleLike)
             }
-            if (state.liked.isEmpty() && state.library.isEmpty()) {
+            if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
                 item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
             }
         }

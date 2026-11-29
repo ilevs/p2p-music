@@ -196,11 +196,30 @@ internal fun LikeButton(
     modifier: Modifier = Modifier,
 ) {
     val name = "${album.artist} — ${album.title}"
-    IconButton(onClick = { onLike(album) }, modifier = modifier) {
-        Icon(
-            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like, name),
-        )
+    Heart(isLiked, stringResource(if (isLiked) R.string.unlike else R.string.like, name), { onLike(album) }, modifier)
+}
+
+/** The heart that puts the artist of [album] in "Любимые исполнители" or takes them out. */
+@Composable
+internal fun ArtistLikeButton(
+    album: Album,
+    isLiked: Boolean,
+    onLike: (Album) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(if (isLiked) R.string.unlike_artist else R.string.like_artist, album.artist)
+    Heart(isLiked, description, { onLike(album) }, modifier)
+}
+
+@Composable
+private fun Heart(
+    isLiked: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, description)
     }
 }
 

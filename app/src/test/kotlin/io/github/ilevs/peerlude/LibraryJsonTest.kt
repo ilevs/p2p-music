@@ -33,6 +33,16 @@ class LibraryJsonTest {
     }
 
     @Test
+    fun aLikedArtistIsKeptOnceNewestFirst() {
+        val wall = Album("1", "The Wall", "Pink Floyd", "1979")
+        val kino = Album("2", "Группа крови", "Кино", "1988")
+        val animals = Album("3", "Animals", "Pink Floyd", "1977")
+        val liked = withLike(withLike(emptyList(), wall, true, Album::artist), kino, true, Album::artist)
+        assertEquals(listOf(animals, kino), withLike(liked, animals, true, Album::artist))
+        assertEquals(listOf(kino), withLike(liked, animals, false, Album::artist))
+    }
+
+    @Test
     fun likedAlbumsSurviveTheRoundTrip() {
         val albums = listOf(Album("1", "Группа крови", "Кино", "1988", "https://e/c.jpg"))
         assertEquals(albums, parseAlbums(JSONArray(albums.map { it.toJson() }).toString()))

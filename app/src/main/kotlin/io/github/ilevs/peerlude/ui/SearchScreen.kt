@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,8 @@ fun SearchScreen(
     onOpen: (SearchResult) -> Unit,
     cast: CastController,
     modifier: Modifier = Modifier,
+    artistQuery: String? = null,
+    onArtistQuery: () -> Unit = {},
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
@@ -99,6 +102,14 @@ fun SearchScreen(
             if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
             controller.rememberQuery(query.trim())
         }
+    }
+    // An artist tapped in the library with none of their albums there: their albums from the catalog.
+    LaunchedEffect(artistQuery) {
+        artistQuery ?: return@LaunchedEffect
+        query = artistQuery
+        kind = Kind.Albums
+        search()
+        onArtistQuery()
     }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -133,9 +144,11 @@ fun SearchScreen(
                     search()
                 },
                 liked = catalogState.liked.map { it.id }.toSet(),
+                likedArtists = catalogState.likedArtists.map { it.artist }.toSet(),
                 results = state.results,
                 onAlbum = onAlbum,
                 onLike = catalog::toggleLike,
+                onArtistLike = catalog::toggleArtistLike,
                 onOpen = onOpen,
                 modifier = Modifier.weight(1f),
             )
@@ -266,14 +279,16 @@ private fun SearchResults(
     artists: List<Album>,
     onArtist: (String) -> Unit,
     liked: Set<String>,
+    likedArtists: Set<String>,
     results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
     onLike: (Album) -> Unit,
+    onArtistLike: (Album) -> Unit,
     onOpen: (SearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
-        artistItems(artists, onArtist)
+        artistItems(artists, likedArtists, onArtist, onArtistLike)
         if (albums != null) {
             albumItems(albums, liked, onAlbum, onLike)
         } else {
@@ -295,10 +310,12 @@ private fun SearchResults(
     }
 }
 
-/** Each artist of [albums] once, by the cover of the first album of theirs, round. */
+/** Each artist of [albums] once, by the cover of the first album of theirs, round; a heart likes them. */
 internal fun LazyListScope.artistItems(
     albums: List<Album>,
+    liked: Set<String>,
     onArtist: (String) -> Unit,
+    onLike: (Album) -> Unit,
 ) {
     items(albums.distinctBy { it.artist }, key = { "artist/${it.artist}" }) { album ->
         TwoLineRow(
@@ -307,7 +324,9 @@ internal fun LazyListScope.artistItems(
             onClick = { onArtist(album.artist) },
             coverUrl = album.coverUrl,
             coverShape = CircleShape,
-        )
+        ) {
+            ArtistLikeButton(album, album.artist in liked, onLike)
+        }
         HorizontalDivider()
     }
 }

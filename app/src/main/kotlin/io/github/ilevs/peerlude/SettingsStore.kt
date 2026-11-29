@@ -99,6 +99,17 @@ internal fun parseAlbums(json: String): List<Album> {
     return (0 until array.length()).map { array.getJSONObject(it).toAlbum() }
 }
 
+/** [albums] with [album] first when [liked], else without it; [key] tells which entry is the same one. */
+internal fun withLike(
+    albums: List<Album>,
+    album: Album,
+    liked: Boolean,
+    key: (Album) -> String,
+): List<Album> {
+    val others = albums.filterNot { key(it) == key(album) }
+    return if (liked) listOf(album) + others else others
+}
+
 /** The newest [LIBRARY_SIZE] played albums, and every liked one older than that: it keeps its release. */
 internal fun trimHistory(
     history: List<SavedAlbum>,
@@ -203,9 +214,19 @@ class SettingsStore(
         album: Album,
         liked: Boolean,
     ) {
-        val others = liked().filterNot { it.id == album.id }
-        val albums = if (liked) listOf(album) + others else others
+        val albums = withLike(liked(), album, liked, Album::id)
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
+    }
+
+    /** "Любимые исполнители", newest first: each one by an album of theirs, for the name and the cover. */
+    fun likedArtists(): List<Album> = parseAlbums(prefs.getString(LIKED_ARTISTS, "[]").orEmpty())
+
+    fun setArtistLiked(
+        artist: Album,
+        liked: Boolean,
+    ) {
+        val artists = withLike(likedArtists(), artist, liked, Album::artist)
+        prefs.edit { putString(LIKED_ARTISTS, JSONArray(artists.map { it.toJson() }).toString()) }
     }
 
     /** The search history: what the user searched for, newest first. */
@@ -229,6 +250,7 @@ class SettingsStore(
         const val LAST_POSITION = "last_position"
         const val LIBRARY = "library"
         const val LIKED = "liked"
+        const val LIKED_ARTISTS = "liked_artists"
         const val QUERIES = "queries"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"

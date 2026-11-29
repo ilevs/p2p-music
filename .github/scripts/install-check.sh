@@ -481,6 +481,9 @@ adb exec-out screencap -p > screen-second-album.png
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
 sleep 1
+# The heart on the artist's row: the library shows them under "Любимые исполнители", checked after the restart.
+python3 "$here/tap.py" "В любимые исполнители: Pink Floyd" || fail "No like button on the artist row"
+await_desc "Убрать из любимых исполнителей: Pink Floyd" 5 || fail "The artist's heart did not like the artist"
 adb logcat -c
 python3 "$here/tap.py" "=Pink Floyd" || fail "The artists chip lists no Pink Floyd"
 artist_tapped=$(date +%s)
@@ -585,6 +588,9 @@ adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && adb she
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "The liked album is not in Мои альбомы after a restart"
 }
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Убрать из любимых исполнителей: Pink Floyd"' ||
+  fail "The liked artist is not in Любимые исполнители after a restart"
 adb exec-out screencap -p > screen-liked.png
 python3 "$here/tap.py" "=Wish You Were Here" || fail "No liked album row"
 tapped=$(date +%s)
@@ -600,6 +606,11 @@ python3 "$here/tap.py" "$liked" || fail "No unlike button on the liked album"
 sleep 1
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && fail "Мои альбомы still shows after the only like was taken back"
+python3 "$here/tap.py" "Убрать из любимых исполнителей: Pink Floyd" || fail "No unlike button on the liked artist"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  fail "Любимые исполнители still shows after the only artist like was taken back"
 adb shell cat /sdcard/ui.xml | grep -q 'text="История прослушивания"' || fail "No listening history"
 # Every row its own cover: on v0.1.53 the history showed one album's cover on several rows (ilia).
 for _ in $(seq 20); do

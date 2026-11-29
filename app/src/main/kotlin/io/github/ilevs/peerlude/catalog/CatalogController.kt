@@ -61,6 +61,8 @@ data class CatalogState(
     val albums: List<Album> = emptyList(),
     val library: List<Album> = emptyList(),
     val liked: List<Album> = emptyList(),
+    /** Each liked artist by an album of theirs. */
+    val likedArtists: List<Album> = emptyList(),
     val isLoading: Boolean = false,
     val message: String? = null,
     /** The album whose [sources] were found, or null while they are searched for. */
@@ -93,7 +95,13 @@ class CatalogController(
     private val io: CoroutineDispatcher,
 ) {
     private val mutableState =
-        MutableStateFlow(CatalogState(library = settings.library().map { it.album }, liked = settings.liked()))
+        MutableStateFlow(
+            CatalogState(
+                library = settings.library().map { it.album },
+                liked = settings.liked(),
+                likedArtists = settings.likedArtists(),
+            ),
+        )
     val state: StateFlow<CatalogState> = mutableState.asStateFlow()
 
     private val searches = SearchCache(source)
@@ -105,6 +113,12 @@ class CatalogController(
     fun toggleLike(album: Album) {
         settings.setLiked(album, state.value.liked.none { it.id == album.id })
         mutableState.update { it.copy(liked = settings.liked()) }
+    }
+
+    /** Puts the artist of [album] in "Любимые исполнители", or takes them out when they are there. */
+    fun toggleArtistLike(album: Album) {
+        settings.setArtistLiked(album, state.value.likedArtists.none { it.artist == album.artist })
+        mutableState.update { it.copy(likedArtists = settings.likedArtists()) }
     }
 
     /**
@@ -229,7 +243,10 @@ class CatalogController(
         return opened ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
     }
 
-    /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */
+    /**
+     * Writes the history with each album's .torrent, and the liked albums and artists, so another device plays them
+     * offline.
+     */
     fun exportLibrary(output: OutputStream) {
         run {
             val albums =
@@ -238,7 +255,9 @@ class CatalogController(
                     saved.toJson().put("torrent", torrent?.readBytes()?.let(Base64.getEncoder()::encodeToString))
                 }
             val liked = JSONArray(settings.liked().map { it.toJson() })
-            val file = JSONObject().put("albums", JSONArray(albums)).put("liked", liked)
+            val artists = JSONArray(settings.likedArtists().map { it.toJson() })
+            val file =
+                JSONObject().put("albums", JSONArray(albums)).put("liked", liked).put("liked_artists", artists)
             output.use { it.write(file.toString().toByteArray()) }
             "Сохранено альбомов: ${albums.size}"
         }
@@ -251,6 +270,8 @@ class CatalogController(
             // Files from before likes have no "liked".
             val liked = parseAlbums(file.optJSONArray("liked")?.toString() ?: "[]")
             liked.reversed().forEach { settings.setLiked(it, true) }
+            val artists = parseAlbums(file.optJSONArray("liked_artists")?.toString() ?: "[]")
+            artists.reversed().forEach { settings.setArtistLiked(it, true) }
             val albums = file.getJSONArray("albums")
             // Oldest first, so the file's order survives addToLibrary putting each one on top.
             for (i in albums.length() - 1 downTo 0) {
@@ -266,7 +287,9 @@ class CatalogController(
                 settings.addToLibrary(item.toSavedAlbum().let { if (hash != null) it.copy(hash = hash) else it })
             }
             val library = settings.library().map { it.album }
-            mutableState.update { it.copy(library = library, liked = settings.liked()) }
+            mutableState.update {
+                it.copy(library = library, liked = settings.liked(), likedArtists = settings.likedArtists())
+            }
             "Добавлено альбомов: ${albums.length()}"
         }
     }

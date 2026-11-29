@@ -58,6 +58,8 @@ fun MainScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
+    // An artist from the library to search for in the search tab, until it searches.
+    var artistQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val top = screens.lastOrNull()
     val open = { screen: Screen -> screens = screens.filterNot { it == screen } + screen }
     val select = { item: Tab ->
@@ -102,6 +104,12 @@ fun MainScreen(
                 graph,
                 onScreen = open,
                 onBack = { screens = screens.dropLast(1) },
+                artistQuery = artistQuery,
+                onArtistSearch = {
+                    artistQuery = it
+                    select(Tab.Search)
+                },
+                onArtistQuery = { artistQuery = null },
                 modifier = content,
             )
         }
@@ -133,6 +141,9 @@ private fun ScreenContent(
     graph: AppGraph,
     onScreen: (Screen) -> Unit,
     onBack: () -> Unit,
+    artistQuery: String?,
+    onArtistSearch: (String) -> Unit,
+    onArtistQuery: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val toAlbum = { onScreen(Screen.Album) }
@@ -140,7 +151,7 @@ private fun ScreenContent(
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
         Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onBack, toAlbum, modifier)
         Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
-        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
+        null -> TabContent(tab, graph, onScreen, artistQuery, onArtistSearch, onArtistQuery, modifier)
     }
 }
 
@@ -149,6 +160,9 @@ private fun TabContent(
     tab: Tab,
     graph: AppGraph,
     onScreen: (Screen) -> Unit,
+    artistQuery: String?,
+    onArtistSearch: (String) -> Unit,
+    onArtistQuery: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val openAlbum = { album: Album ->
@@ -157,7 +171,7 @@ private fun TabContent(
     }
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, onAlbum = openAlbum, modifier = modifier)
+            LibraryScreen(graph.catalog, onAlbum = openAlbum, onArtistSearch = onArtistSearch, modifier = modifier)
         }
 
         Tab.Search -> {
@@ -171,6 +185,8 @@ private fun TabContent(
                 },
                 cast = graph.cast,
                 modifier = modifier,
+                artistQuery = artistQuery,
+                onArtistQuery = onArtistQuery,
             )
         }
 

@@ -74,6 +74,7 @@ fun StreamScreen(
                     Text(text = it.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
             }
+            album?.let { LikeButton(it, catalogState.liked.any { liked -> liked.id == it.id }, catalog::toggleLike) }
         }
         TrackList(controller, catalog, state, Modifier.weight(1f).padding(top = 8.dp))
     }
