@@ -16,6 +16,8 @@
   <string name="player_album">Альбом «%1$s»</string>
   <string name="back">Назад</string>
   <string name="track">Трек %1$d. %2$s</string>
+  <string name="track_searching">Трек %1$d ищется: %2$s</string>
+  <string name="track_missing">Трек %1$d не найден в раздаче: %2$s</string>
   <string name="playing_now">Играет</string>
   <string name="buffering">Загружаю трек… Пиры: %1$d · %2$s</string>
   <string name="stats">Старт: %1$s · Перемотка: %2$s · Пиры: %3$d · Скорость: %4$s · Трекеры: %5$d из %6$d · DHT: %7$d</string>
@@ -105,6 +107,8 @@
   <string name="shuffle_off">Перемешивание выключено</string>
   <string name="show_lyrics">Текст</string>
   <string name="show_cover">Обложка</string>
+  <string name="expand_lyrics">Развернуть текст</string>
+  <string name="collapse_lyrics">Свернуть текст</string>
   <string name="lyrics_loading">Ищу текст…</string>
   <string name="lyrics_missing">Текста этой песни не нашлось</string>
   <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>

@@ -18,6 +18,8 @@
   <string name="player_album">Album “%1$s”</string>
   <string name="back">Back</string>
   <string name="track">Track %1$d. %2$s</string>
+  <string name="track_searching">Looking for track %1$d: %2$s</string>
+  <string name="track_missing">Track %1$d is not in the release: %2$s</string>
   <string name="playing_now">Playing</string>
   <string name="buffering">Loading the track… Peers: %1$d · %2$s</string>
   <string name="position" translatable="false">%1$s / %2$s</string>
@@ -110,6 +112,8 @@
   <string name="shuffle_off">Shuffle off</string>
   <string name="show_lyrics">Lyrics</string>
   <string name="show_cover">Cover</string>
+  <string name="expand_lyrics">Expand the lyrics</string>
+  <string name="collapse_lyrics">Collapse the lyrics</string>
   <string name="lyrics_loading">Looking for the lyrics…</string>
   <string name="lyrics_missing">No lyrics found for this song</string>
   <string name="lyrics_unsynced">Lyrics of another edition, not synced</string>
