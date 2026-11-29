@@ -43,6 +43,7 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.LrcLib
+import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.StreamController
 
 // The cover's share of its square; the glow shows in the rest.
@@ -55,6 +56,7 @@ fun PlayerScreen(
     catalog: CatalogController,
     cast: CastController,
     lrclib: LrcLib,
+    karaoke: Karaoke,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
@@ -95,7 +97,7 @@ fun PlayerScreen(
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
-                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.weight(1f))
+                PlayerControls(controller, catalog, karaoke, playback, showLyrics, onLyrics, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -110,7 +112,7 @@ fun PlayerScreen(
                         PlayerCover(controller, playback)
                     }
                 }
-                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, karaoke, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
             }
         }
     }
@@ -128,11 +130,12 @@ private fun PlayerCover(
     }
 }
 
-/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes. */
+/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes, karaoke. */
 @Composable
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
+    karaoke: Karaoke,
     playback: Playback,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
@@ -160,7 +163,8 @@ private fun PlayerControls(
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
-        PlayModes(controller.player, showLyrics, onLyrics)
+        PlayModes(controller.player, karaoke, showLyrics, onLyrics)
+        KaraokePanel(karaoke)
     }
 }
 

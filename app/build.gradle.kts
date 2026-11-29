@@ -132,6 +132,8 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // ONNX Runtime (karaoke) is 13-22 MB per ABI; 32-bit devices are too slow for the model, so they go without.
+        jniLibs.excludes += setOf("lib/armeabi-v7a/libonnxruntime*.so", "lib/x86/libonnxruntime*.so")
     }
 
     sourceSets {
@@ -236,6 +238,8 @@ dependencies {
     implementation(libs.libtorrent4j)
     implementation(libs.okhttp)
     implementation(libs.jsoup)
+    // Runs the karaoke's vocal separation model on the CPU.
+    implementation(libs.onnxruntime.android)
     // Native libtorrent for phones (arm64), older head units (arm) and Intel head units like Haval Jolion (x86).
     implementation(libs.libtorrent4j.android.arm)
     implementation(libs.libtorrent4j.android.arm64)

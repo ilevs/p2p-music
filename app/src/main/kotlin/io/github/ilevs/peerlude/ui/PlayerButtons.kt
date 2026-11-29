@@ -12,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,11 +25,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.playback.Karaoke
+import io.github.ilevs.peerlude.playback.KaraokeState
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.shareTarget
 import java.util.logging.Logger
 
-private val MODE_WIDTH = 80.dp
+// Four modes fit a 320 dp wide phone.
+private val MODE_WIDTH = 72.dp
 private val MODE_HEIGHT = 48.dp
 
 // Shows in logcat under the tag "peerlude"; the emulator check reads what was shared.
@@ -71,10 +75,11 @@ internal fun DislikeButton(
     }
 }
 
-/** Repeat (off, the queue, the track) and shuffle, under the transport buttons. */
+/** Repeat (off, the queue, the track), lyrics, karaoke and shuffle, under the transport buttons. */
 @Composable
 internal fun PlayModes(
     player: Player,
+    karaoke: Karaoke,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -82,6 +87,8 @@ internal fun PlayModes(
     // Only these buttons change the modes, so the player's value is read once.
     var repeat by remember { mutableIntStateOf(player.repeatMode) }
     var shuffle by remember { mutableStateOf(player.shuffleModeEnabled) }
+    val karaokeState by karaoke.state.collectAsState()
+    val isKaraoke = karaokeState != KaraokeState.Off && karaokeState !is KaraokeState.Failed
     Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = modifier.fillMaxWidth()) {
         FilledTonalIconToggleButton(
             checked = repeat != Player.REPEAT_MODE_OFF,
@@ -111,6 +118,19 @@ internal fun PlayModes(
             modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
         ) {
             Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
+        }
+        // Karaoke shows the lyrics too; the label says what a tap does.
+        if (karaoke.isSupported) {
+            FilledTonalIconToggleButton(
+                checked = isKaraoke,
+                onCheckedChange = {
+                    karaoke.setOn(it)
+                    if (it) onLyrics(true)
+                },
+                modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
+            ) {
+                Text(stringResource(if (isKaraoke) R.string.karaoke_off else R.string.karaoke))
+            }
         }
         FilledTonalIconToggleButton(
             checked = shuffle,
