@@ -343,7 +343,7 @@ internal fun Header(
 }
 
 @Composable
-private fun TwoLineRow(
+internal fun TwoLineRow(
     title: String,
     details: String,
     onClick: () -> Unit,

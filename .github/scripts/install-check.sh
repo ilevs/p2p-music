@@ -218,6 +218,35 @@ echo "METRIC shared_link_to_sound_s=$(($(date +%s) - link_opened))" | tee -a "${
 adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Трек 2. ' || fail "A shared link did not show its album's tracks"
 echo "::endgroup::"
 
+echo "::group::Play a track from the tracks on the device"
+# The seeder stops, so no byte can come from a peer: the tracks downloaded whole above must show in the library
+# after a restart, filter as the user types, and play from the disk.
+kill %1 2>/dev/null
+adb shell am force-stop "$package"
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+for _ in $(seq 20); do
+  python3 "$here/tap.py" "Библиотека" > /dev/null && break
+  sleep 1
+done || fail "No library tab"
+python3 "$here/tap.py" "На устройстве" || fail "No chip for the tracks on the device"
+await_desc "Поиск по трекам на устройстве" 10 || fail "No search field over the tracks on the device"
+for _ in $(seq 10); do
+  sleep 1
+  python3 "$here/tap.py" "01 Тишина" > /dev/null && break
+done || fail "The tracks on the device do not list a track downloaded whole"
+python3 "$here/tap.py" "Поиск по трекам на устройстве" || fail "No search field over the tracks on the device"
+adb shell input text "02"
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -q 'text="01 Тишина"' && fail "Typing in the search did not filter the tracks"
+adb exec-out screencap -p > screen-cached.png
+cached_tapped=$(date +%s)
+python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
+await_length "1:30" "A track on the device does not play offline"
+echo "METRIC cached_track_tap_to_sound_s=$(($(date +%s) - cached_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "::endgroup::"
+
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
 # file list (an ISO, no audio) appears only after peers sent it; then the stats line counts the peers.
 # A free music torrent with real peers was not found: archive.org albums have only web seeds.
