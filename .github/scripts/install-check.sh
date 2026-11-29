@@ -168,6 +168,10 @@ sleep 30
 switch_track "Ветер" "1:30"
 switch_track "Дождь" "2:00"
 adb exec-out screencap -p > screen-third.png
+# The album with its third track highlighted as playing, in the log too.
+if command -v convert > /dev/null; then
+  echo "SCREEN third.jpg base64: $(convert screen-third.png -resize 360x -quality 70 jpg:- | base64 -w0)"
+fi
 # Pause and play from the bar under the album, then the full player from the bar: previous and next track,
 # and back to the album. The torrent is on disk by now, so the next track's time is the app's own.
 python3 "$here/tap.py" "Пауза" || fail "No pause button on the player bar"
