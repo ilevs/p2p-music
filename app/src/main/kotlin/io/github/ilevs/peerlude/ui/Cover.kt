@@ -36,7 +36,9 @@ fun Cover(
 ) {
     val dir = File(LocalContext.current.cacheDir, "covers")
     val image by produceState(memory[url], url) {
-        value = value ?: withContext(Dispatchers.IO) { runCatching { loadCover(url, dir) }.getOrNull() }
+        // Not the kept value: it is the last url's cover when this one replaces it (ilia, v0.1.51).
+        value = memory[url]
+        if (value == null) value = withContext(Dispatchers.IO) { runCatching { loadCover(url, dir) }.getOrNull() }
         value?.let { memory.put(url, it) }
     }
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {

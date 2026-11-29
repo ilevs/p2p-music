@@ -45,7 +45,7 @@ adb logcat -c
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LEANBACK_LAUNCHER 1
 for _ in $(seq 20); do
-  screen | grep -q 'text="Поиск"' && break
+  screen | grep -qE 'text="(Поиск|Кого вы слушаете\?)"' && break
   sleep 1
 done || fail "No search screen after launch"
 # The first launch asks for the user's taste: its grid and buttons must be reachable by remote too.
@@ -68,7 +68,7 @@ fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Артист, альбом" DOWN 6 || dpad "Артист, альбом" RIGHT 4 || fail "The search field cannot be reached by remote"
+dpad "Строка поиска" DOWN 6 || dpad "Строка поиска" RIGHT 4 || fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
