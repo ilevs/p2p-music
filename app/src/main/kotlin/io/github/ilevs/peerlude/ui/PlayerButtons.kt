@@ -34,9 +34,13 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.shareLink
 import io.github.ilevs.peerlude.playback.shareTarget
+import java.util.logging.Logger
 
 private val MODE_WIDTH = 80.dp
 private val MODE_HEIGHT = 48.dp
+
+// Shows in logcat under the tag "peerlude"; the emulator check reads what was shared.
+private val log = Logger.getLogger("peerlude")
 
 /**
  * Shares the track playing: its title, the link that opens it in Peerlude (see playback/ShareLink.kt), and the
@@ -52,7 +56,9 @@ internal fun ShareButton(
     val title = stringResource(R.string.share)
     IconButton(
         onClick = {
-            val target = controller.shareTarget() ?: return@IconButton
+            val target = controller.shareTarget()
+            log.info { "share: $target" }
+            if (target == null) return@IconButton
             val text = "$name\n${shareLink(target)}\n\n$target"
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
             context.startActivity(Intent.createChooser(send, title))

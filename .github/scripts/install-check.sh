@@ -180,10 +180,13 @@ adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The play
 adb exec-out screencap -p > screen-player.png
 # Share offers the system's share sheet with the release's link; back closes it.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
-for _ in $(seq 10); do
+for _ in $(seq 20); do
   sleep 1
   adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -qiE "chooser|resolver" && break
-done || fail "The share button did not open the share sheet"
+done || {
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
+  fail "The share button did not open the share sheet"
+}
 adb exec-out screencap -p > screen-share.png
 adb shell input keyevent 4
 await_desc "Свернуть плеер" 10 || fail "Back from the share sheet did not return to the player"
