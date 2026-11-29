@@ -72,6 +72,9 @@ class CatalogTest {
         assertEquals(listOf(remaster, hiRes, live), rankTorrents(album, listOf(live, hiRes, remaster)))
         val surround = result("10", "Кино - Группа крови 5.1 (1988) FLAC", seeds = 50)
         assertEquals(listOf(albumRelease, surround), rankTorrents(album, listOf(surround, albumRelease)))
+        // torrents-csv cut the "[24Bit-192Hz]" off a title: the size still tells.
+        val cut = SearchResult("11", "Кино - Группа крови (1988) ", "", 1_900_000_000, seeds = 500, leeches = 0)
+        assertEquals(listOf(albumRelease, cut), rankTorrents(album, listOf(cut, albumRelease)))
         // "ё" and "е" are the same letter to a tracker.
         val yo = Album("2", "Чёрный альбом", "Кино", "1990")
         assertTrue(namesAlbum(yo, result("6", "Кино - Черный альбом (1990)", seeds = 1)))
