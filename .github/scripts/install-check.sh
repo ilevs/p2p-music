@@ -297,8 +297,14 @@ for _ in $(seq 10); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && break
 done || fail "The tracks on the device do not list a track downloaded whole"
-python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
-adb shell input text "02"
+# A slow emulator drops keys typed before the field has focus (API 37.0): tap and type again until it shows.
+for _ in 1 2 3; do
+  python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
+  sleep 2
+  adb shell input text "02"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="02"' && break
+done
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
 sleep 2
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
