@@ -76,7 +76,7 @@ fun MainScreen(
             modifier = modifier.safeDrawingPadding(),
         )
     } else {
-        Tabs(graph, links, modifier)
+        Tabs(graph, links, players, modifier)
     }
 }
 
@@ -84,6 +84,7 @@ fun MainScreen(
 private fun Tabs(
     graph: AppGraph,
     links: Int,
+    players: Int,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
