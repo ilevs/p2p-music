@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ fun SettingsScreen(
     store: SettingsStore,
     catalog: CatalogController,
     onSave: (UserSettings) -> Unit,
+    onDebug: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var settings by remember { mutableStateOf(store.load()) }
@@ -75,6 +77,8 @@ fun SettingsScreen(
         }
         Button(onClick = save) { Text(stringResource(R.string.save)) }
         LibrarySync(catalog)
+        // Opening a magnet by hand and the torrent's peers and trackers: for checking, not for listening.
+        OutlinedButton(onClick = onDebug) { Text(stringResource(R.string.tab_debug)) }
     }
 }
 

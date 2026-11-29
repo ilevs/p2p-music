@@ -82,15 +82,22 @@ internal fun enoughToRace(
 
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
 
-// 24-bit FLAC needs about 5 Mbit/s: a swarm that starts it fast still stalls it (TV check of PR 66, 24/192).
 private val Live = Regex("\\blive\\b|концерт", RegexOption.IGNORE_CASE)
-
-private val HiRes = Regex("24[ -]?(bit|бит)|24[/-](44|48|88|96|176|192)|hi-?res", RegexOption.IGNORE_CASE)
 
 // "Дискография", "Discography", "Сборник", "Collection", "Антология", "Все альбомы", or a span of years.
 private val Collection =
     Regex(
         "дискограф|discograph|сборник|collection|антолог|antholog|альбомы|albums|\\d{4}\\s*[-–]\\s*\\d{4}",
+        RegexOption.IGNORE_CASE,
+    )
+
+// 24-bit and multichannel files take 3-6 times the bytes per second: on 2026-11-28 CI a 24-bit FLAC release
+// streamed at 0.5 MB/s stopped to load after 11 s, and a 5.1 one stalled the next steps, where the 16-bit stereo
+// release of the same album played on.
+// 24-bit FLAC needs about 5 Mbit/s: a swarm that starts it fast still stalls it (TV check of PR 66, 24/192).
+private val HiRes =
+    Regex(
+        "24[ -]?(bit|бит)|24[/-](44|48|88|96|176|192)|hi-?res|\\bdsd|sacd|\\b5\\.1\\b|surround|quadro",
         RegexOption.IGNORE_CASE,
     )
 

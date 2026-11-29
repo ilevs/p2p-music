@@ -35,7 +35,14 @@ class LibraryJsonTest {
         assertEquals(albums, parseAlbums(JSONArray(albums.map { it.toJson() }).toString()))
     }
 
+    @Test
+    fun searchHistoryPutsTheQueryFirstOnce() {
+        assertEquals(listOf("Pink Floyd", "кино"), recentQueries(listOf("кино", "pink floyd"), "Pink Floyd"))
+        assertEquals(QUERIES_LIMIT, recentQueries((1..QUERIES_LIMIT).map { "$it" }, "new").size)
+    }
+
     private companion object {
+        const val QUERIES_LIMIT = 10
         const val LIBRARY_LIMIT = 100
         const val HASH_LENGTH = 40
     }
