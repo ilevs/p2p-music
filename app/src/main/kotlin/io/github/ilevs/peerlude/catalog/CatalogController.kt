@@ -20,8 +20,10 @@ import io.github.ilevs.peerlude.search.open
 import io.github.ilevs.peerlude.search.prefetch
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -126,11 +128,15 @@ class CatalogController(
         mutableState.update { it.copy(liked = settings.liked(), likedArtists = settings.likedArtists) }
     }
 
+    // The search under way: a newer one, typed on, replaces it, so a slow older answer never covers a newer one.
+    private var searching: Job? = null
+
     /**
      * Asks all catalogs at once and shows their albums together; fails only when every catalog fails. Then, while
      * the user looks at them, makes the search a tap would and fetches the metadata.
      */
     fun search(query: String) {
+        searching?.cancel()
         run {
             val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
@@ -150,7 +156,7 @@ class CatalogController(
                 }
             }
             null
-        }
+        }.let { searching = it }
     }
 
     /**
@@ -300,10 +306,12 @@ class CatalogController(
     }
 
     // The block returns a message for the user, or null.
-    private fun run(block: suspend () -> String?) {
+    private fun run(block: suspend () -> String?): Job {
         mutableState.update { it.copy(isLoading = true, message = null) }
-        scope.launch {
+        return scope.launch {
             val result = runCatching { withContext(io) { block() } }
+            // Replaced by a newer search, which shows its own answer.
+            if (result.exceptionOrNull() is CancellationException) return@launch
             val message = result.getOrElse { it.message ?: it.toString() }
             mutableState.update { it.copy(isLoading = false, message = message) }
         }

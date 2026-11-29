@@ -182,7 +182,6 @@ private fun TabContent(
                     graph.stream.openAlbum(null) { graph.search.open(result) }
                     onScreen(Screen.Album)
                 },
-                cast = graph.cast,
                 modifier = modifier,
             )
         }
