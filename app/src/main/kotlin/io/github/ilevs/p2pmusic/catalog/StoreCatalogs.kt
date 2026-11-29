@@ -46,6 +46,47 @@ class ITunes(
 }
 
 /**
+ * Album search on discogs.com: no key or account, about 25 requests a minute. It knows the underground best
+ * (13 of 14 albums of the 2026-11-29 underground set, against 6 on MusicBrainz).
+ */
+class Discogs(
+    private val client: OkHttpClient,
+    private val baseUrl: HttpUrl = "https://api.discogs.com/".toHttpUrl(),
+) {
+    fun searchAlbums(query: String): List<Album> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegments("database/search")
+                .addQueryParameter("q", query)
+                .addQueryParameter("type", "master")
+                .addQueryParameter("per_page", PAGE_SIZE)
+                .build()
+        return parseDiscogsAlbums(getText(client, url, "Discogs"))
+    }
+}
+
+// Discogs tells same-named artists apart as "Burial (2)".
+private val ArtistNumber = Regex("""\s\(\d+\)$""")
+
+internal fun parseDiscogsAlbums(json: String): List<Album> {
+    val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
+    return (0 until results.length()).map(results::getJSONObject).map { master ->
+        // "Artist - Album"; the album's own name may hold " - " too.
+        val parts = master.optString("title").split(" - ", limit = 2)
+        val artist = parts[0]
+        val title = parts.getOrElse(1) { artist }
+        Album(
+            id = "discogs:${master.getLong("id")}",
+            title = storeTitle(title),
+            artist = artist.replace(ArtistNumber, ""),
+            year = master.optString("year"),
+            cover = master.optString("cover_image"),
+        )
+    }
+}
+
+/**
  * The albums of all catalogs in one list: the first of each, then the second of each, and so on, so one catalog's
  * tributes and compilations do not push another's album off the screen. An album that several have is shown once,
  * where the first of them stands.

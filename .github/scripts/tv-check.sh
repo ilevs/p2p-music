@@ -94,9 +94,14 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-# Pause on the player bar under the tracks, beside the part that opens the full player.
+# Pause on the player bar under the tracks, beside the part that opens the full player. The button reads "Играть"
+# while the track rebuffers: reach it either way, then wait for the sound to pause it.
 dpad "Открыть плеер" DOWN 25 || fail "The player bar cannot be reached by remote"
-dpad "Пауза" RIGHT 3 || fail "The pause button cannot be reached by remote"
+dpad "Пауза|Играть" RIGHT 3 || fail "The pause button cannot be reached by remote"
+for _ in $(seq 30); do
+  playing && break
+  sleep 1
+done || fail "The track does not play again after buffering"
 key CENTER
 sleep 2
 screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
