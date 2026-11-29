@@ -39,7 +39,7 @@ class HttpProxyTestServer(
         val head = generateSequence { input.line() }.takeWhile { it.isNotEmpty() }.toList()
         if (head.isEmpty()) return
         if ("Proxy-Authorization: $authorization" !in head) {
-            output.write("HTTP/1.1 407 Login\r\nProxy-Authenticate: Basic\r\nContent-Length: 0\r\n\r\n".toByteArray())
+            output.write("HTTP/1.1 407 Login\r\nProxy-Authenticate: Basic\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray())
             return
         }
         val (method, target) = head.first().split(' ')
