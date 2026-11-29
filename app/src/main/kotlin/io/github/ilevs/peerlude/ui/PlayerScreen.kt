@@ -84,21 +84,7 @@ fun PlayerScreen(
     val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
     val onLyrics = { show: Boolean -> showLyrics = show }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.close_player))
-            }
-            Text(
-                text = stringResource(R.string.player_album, album?.title ?: playback.albumTitle.orEmpty()),
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            // Where it plays: this device or a TV.
-            CastButton(cast)
-        }
+        PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose)
         // Landscape head units are short: the cover goes beside the controls instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(
@@ -147,6 +133,29 @@ fun PlayerScreen(
                 )
             }
         }
+    }
+}
+
+/** Collapse, the album's title, and where it plays: this device or a TV. */
+@Composable
+private fun PlayerHeader(
+    albumTitle: String,
+    cast: CastController,
+    onClose: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.close_player))
+        }
+        Text(
+            text = stringResource(R.string.player_album, albumTitle),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        CastButton(cast)
     }
 }
 
