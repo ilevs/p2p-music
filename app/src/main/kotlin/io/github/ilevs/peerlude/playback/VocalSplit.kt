@@ -2,6 +2,7 @@ package io.github.ilevs.peerlude.playback
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 // The shape the MDX-Net model (UVR_MDXNET_KARA_2) was trained on: 44.1 kHz stereo, a 4096-point STFT.
@@ -15,13 +16,10 @@ internal const val DIM_F = 2048
 internal const val DIM_T = 256
 
 /** Samples per channel in one model call. */
-internal const val CHUNK = HOP * (DIM_T - 1)
+private const val CHUNK = HOP * (DIM_T - 1)
 
 /** Samples at each end of a chunk the model gets as context only, its output there is dropped. */
-internal const val TRIM = N_FFT / 2
-
-/** Samples per channel each model call adds to the instrumental. */
-internal const val GEN = CHUNK - 2 * TRIM
+private const val TRIM = N_FFT / 2
 
 /** Floats in the model's input and output: [1, 4, DIM_F, DIM_T], channels left re, left im, right re, right im. */
 internal const val SPECTRUM_SIZE = 4 * DIM_F * DIM_T
@@ -34,11 +32,11 @@ private val windowSum =
         for (t in 0 until DIM_T) for (n in 0 until N_FFT) sum[t * HOP + n] += window[n] * window[n]
     }
 
-/**
- * The instrumental of one stereo chunk ([CHUNK] samples per channel): STFT, [model] (a spectrum of [SPECTRUM_SIZE]
- * floats in, the instrumental's spectrum out), inverse STFT. Only the middle [GEN] samples after [TRIM] are good.
- */
-internal fun instrumental(
+/** MDX-Net: [model] maps a spectrum of [SPECTRUM_SIZE] floats to the instrumental's. */
+fun mdxSeparator(model: (FloatArray) -> FloatArray) = Separator(CHUNK, TRIM) { l, r -> instrumental(l, r, model) }
+
+// The instrumental of one stereo chunk: STFT, the model, inverse STFT.
+private fun instrumental(
     left: FloatArray,
     right: FloatArray,
     model: (FloatArray) -> FloatArray,
@@ -99,6 +97,84 @@ private fun istft(
         for (n in 0 until N_FFT) sum[t * HOP + n] += re[n] / N_FFT * window[n]
     }
     return FloatArray(CHUNK) { sum[it + N_FFT / 2] / windowSum[it + N_FFT / 2] }
+}
+
+// Spleeter 2stems: magnitudes of a plain (not centered) STFT, 512 frames by 1024 bins (up to 11 kHz).
+private const val SPLEETER_T = 512
+private const val SPLEETER_F = 1024
+
+/** Floats in Spleeter's input and in each of its outputs: [2, 1, 512, 1024], channel, split, frame, bin. */
+internal const val SPLEETER_SIZE = 2 * SPLEETER_T * SPLEETER_F
+private const val SPLEETER_CHUNK = HOP * (SPLEETER_T - 1) + N_FFT
+private const val EPSILON = 1e-10f
+
+private val spleeterWindowSum =
+    FloatArray(SPLEETER_CHUNK).also { sum ->
+        for (t in 0 until SPLEETER_T) for (n in 0 until N_FFT) sum[t * HOP + n] += window[n] * window[n]
+    }
+
+/**
+ * Spleeter: [vocals] and [accompaniment] map the mix's magnitudes ([SPLEETER_SIZE] floats) to their own. The vocals
+ * get a ratio mask of the two, and the instrumental is the mix minus them, so it keeps the bins over 11 kHz.
+ */
+fun spleeterSeparator(
+    vocals: (FloatArray) -> FloatArray,
+    accompaniment: (FloatArray) -> FloatArray,
+) = Separator(SPLEETER_CHUNK, N_FFT) { left, right ->
+    val channels = listOf(left, right)
+    val re = Array(2) { FloatArray(SPLEETER_T * N_FFT) }
+    val im = Array(2) { FloatArray(SPLEETER_T * N_FFT) }
+    val magnitudes = FloatArray(SPLEETER_SIZE)
+    val frameRe = FloatArray(N_FFT)
+    val frameIm = FloatArray(N_FFT)
+    for (c in 0..1) {
+        for (t in 0 until SPLEETER_T) {
+            for (n in 0 until N_FFT) {
+                frameRe[n] = channels[c][t * HOP + n] * window[n]
+                frameIm[n] = 0f
+            }
+            fft(frameRe, frameIm, inverse = false)
+            frameRe.copyInto(re[c], t * N_FFT)
+            frameIm.copyInto(im[c], t * N_FFT)
+            for (f in 0 until SPLEETER_F) {
+                magnitudes[(c * SPLEETER_T + t) * SPLEETER_F + f] = hypot(frameRe[f], frameIm[f])
+            }
+        }
+    }
+    val v = vocals(magnitudes)
+    val a = accompaniment(magnitudes)
+    val mask = FloatArray(SPLEETER_SIZE) { (v[it] * v[it] + EPSILON / 2) / (v[it] * v[it] + a[it] * a[it] + EPSILON) }
+    val out = channels.indices.map { c -> spleeterInstrumental(channels[c], re[c], im[c], c, mask) }
+    out[0] to out[1]
+}
+
+// The mix minus the masked vocals, by the inverse STFT of one channel's spectrum [re], [im] (frame by frame).
+private fun spleeterInstrumental(
+    mix: FloatArray,
+    re: FloatArray,
+    im: FloatArray,
+    channel: Int,
+    vocalMask: FloatArray,
+): FloatArray {
+    val sum = FloatArray(SPLEETER_CHUNK)
+    val frameRe = FloatArray(N_FFT)
+    val frameIm = FloatArray(N_FFT)
+    for (t in 0 until SPLEETER_T) {
+        frameRe.fill(0f)
+        frameIm.fill(0f)
+        for (f in 0 until SPLEETER_F) {
+            val mask = vocalMask[(channel * SPLEETER_T + t) * SPLEETER_F + f]
+            frameRe[f] = re[t * N_FFT + f] * mask
+            frameIm[f] = im[t * N_FFT + f] * mask
+            if (f > 0) {
+                frameRe[N_FFT - f] = frameRe[f]
+                frameIm[N_FFT - f] = -frameIm[f]
+            }
+        }
+        fft(frameRe, frameIm, inverse = true)
+        for (n in 0 until N_FFT) sum[t * HOP + n] += frameRe[n] / N_FFT * window[n]
+    }
+    return FloatArray(SPLEETER_CHUNK) { mix[it] - sum[it] / maxOf(spleeterWindowSum[it], EPSILON) }
 }
 
 private val bitReversed =

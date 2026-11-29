@@ -4,8 +4,21 @@ import java.nio.ByteBuffer
 
 private const val FULL_SCALE = 32_767f
 
-// The decoded audio taken in ahead of the speaker, waiting for the model or played from its output: about 17 s.
-private const val MAX_AHEAD = 3 * GEN
+// The decoded audio taken in ahead of the speaker, waiting for the model or played from its output, in chunks.
+private const val CHUNKS_AHEAD = 3
+
+/**
+ * A separation model over fixed chunks of [chunk] samples per channel: [instrumental] maps the left and right
+ * channel of a chunk to its instrumental; only its middle, without [trim] samples at each end, is good.
+ */
+class Separator(
+    val chunk: Int,
+    val trim: Int,
+    val instrumental: (FloatArray, FloatArray) -> Pair<FloatArray, FloatArray>,
+) {
+    /** Samples per channel each chunk adds. */
+    val gen = chunk - 2 * trim
+}
 
 /** What a [Split] reports: the time of each model call and the first sound. */
 interface SplitEvents {
@@ -22,11 +35,10 @@ interface SplitEvents {
 /**
  * One run of the model over a stream from a flush on: takes stereo PCM in, separates it on its own thread chunk by
  * chunk and gives back the instrumental mixed with [voice] (0 to 1) of the vocals, which are the original minus it.
- * [model] maps a spectrum of [SPECTRUM_SIZE] floats to the instrumental's.
  */
 class Split(
     private val sampleRate: Int,
-    private val model: (FloatArray) -> FloatArray,
+    private val model: Separator,
     private val voice: () -> Float,
     private val events: SplitEvents,
 ) {
@@ -41,10 +53,13 @@ class Split(
 
     private val lock = Object()
 
-    // The input on a timeline that starts TRIM samples of silence early, so the first chunk has context too.
-    private val left = FloatArray(TRIM + MAX_AHEAD)
-    private val right = FloatArray(TRIM + MAX_AHEAD)
-    private var size = TRIM
+    private val trim = model.trim
+    private val maxAhead = CHUNKS_AHEAD * model.gen
+
+    // The input on a timeline that starts [trim] samples of silence early, so the first chunk has context too.
+    private val left = FloatArray(trim + maxAhead)
+    private val right = FloatArray(trim + maxAhead)
+    private var size = trim
     private val blocks = ArrayDeque<Block>()
     private var outFrames = 0
     private var isInputEnded = false
@@ -65,7 +80,7 @@ class Split(
         buffer: ByteBuffer,
         channels: Int,
     ) = synchronized(lock) {
-        val room = MAX_AHEAD - (size - TRIM) - outFrames
+        val room = maxAhead - (size - trim) - outFrames
         val frames = minOf(buffer.remaining() / (2 * channels), room)
         repeat(frames) {
             val l = buffer.getShort() / FULL_SCALE
@@ -130,10 +145,10 @@ class Split(
             events.onChunk((System.nanoTime() - started) / NS_PER_MS, valid * MS_PER_S / sampleRate)
             val block =
                 Block(
-                    outLeft.copyOfRange(TRIM, TRIM + valid),
-                    outRight.copyOfRange(TRIM, TRIM + valid),
-                    inLeft.copyOfRange(TRIM, TRIM + valid),
-                    inRight.copyOfRange(TRIM, TRIM + valid),
+                    outLeft.copyOfRange(trim, trim + valid),
+                    outRight.copyOfRange(trim, trim + valid),
+                    inLeft.copyOfRange(trim, trim + valid),
+                    inRight.copyOfRange(trim, trim + valid),
                 )
             synchronized(lock) {
                 if (isStopped) return
@@ -151,13 +166,14 @@ class Split(
     // end of the stream, and how many of its middle frames are real.
     private fun nextChunk(): Triple<FloatArray, FloatArray, Int>? =
         synchronized(lock) {
-            while (!isStopped && size < CHUNK && !isInputEnded) lock.wait()
-            if (isStopped || size <= TRIM) return null
-            val frames = minOf(size, CHUNK)
+            val chunk = model.chunk
+            while (!isStopped && size < chunk && !isInputEnded) lock.wait()
+            if (isStopped || size <= trim) return null
+            val frames = minOf(size, chunk)
             Triple(
-                left.copyOf(CHUNK).also { it.fill(0f, frames) },
-                right.copyOf(CHUNK).also { it.fill(0f, frames) },
-                minOf(GEN, size - TRIM),
+                left.copyOf(chunk).also { it.fill(0f, frames) },
+                right.copyOf(chunk).also { it.fill(0f, frames) },
+                minOf(model.gen, size - trim),
             )
         }
 
@@ -168,7 +184,7 @@ class Split(
     ): Pair<FloatArray, FloatArray> {
         if (!isModelBroken) {
             try {
-                return instrumental(inLeft, inRight, model)
+                return model.instrumental(inLeft, inRight)
             } catch (e: IllegalStateException) {
                 isModelBroken = true
                 events.onModelFailed(e)

@@ -120,17 +120,15 @@ internal fun PlayModes(
             Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
         }
         // Karaoke shows the lyrics too; the label says what a tap does.
-        if (karaoke.isSupported) {
-            FilledTonalIconToggleButton(
-                checked = isKaraoke,
-                onCheckedChange = {
-                    karaoke.setOn(it)
-                    if (it) onLyrics(true)
-                },
-                modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
-            ) {
-                Text(stringResource(if (isKaraoke) R.string.karaoke_off else R.string.karaoke))
-            }
+        FilledTonalIconToggleButton(
+            checked = isKaraoke,
+            onCheckedChange = {
+                karaoke.setOn(it)
+                if (it) onLyrics(true)
+            },
+            modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
+        ) {
+            Text(stringResource(if (isKaraoke) R.string.karaoke_off else R.string.karaoke))
         }
         FilledTonalIconToggleButton(
             checked = shuffle,

@@ -1,0 +1,35 @@
+name: Karaoke models
+
+# Mirrors the Spleeter model files into the release "karaoke-models", unpacked: sherpa-onnx ships them as a .tar.bz2,
+# which Android cannot unpack. The app checks each file by its SHA-256 (Karaoke.kt).
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/models.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download, check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -sSfL -o spleeter.tar.bz2 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2
+          tar xjf spleeter.tar.bz2
+          cd sherpa-onnx-spleeter-2stems-fp16
+          sha256sum -c <<'SUMS'
+          24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668  vocals.fp16.onnx
+          d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0  accompaniment.fp16.onnx
+          SUMS
+          gh release view karaoke-models --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create karaoke-models --repo "$GITHUB_REPOSITORY" --latest=false --target "$GITHUB_SHA" \
+              --title "Karaoke models" \
+              --notes "Spleeter 2stems (Deezer, MIT) as fp16 ONNX from sherpa-onnx, for karaoke on 32-bit devices."
+          gh release upload karaoke-models vocals.fp16.onnx accompaniment.fp16.onnx --repo "$GITHUB_REPOSITORY" --clobber

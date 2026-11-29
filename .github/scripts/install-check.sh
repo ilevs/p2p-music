@@ -449,7 +449,7 @@ adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
-# Karaoke: the model downloads once (53 MB), then the vocals are removed on the device ahead of playback.
+# Karaoke: the model downloads once (MDX-Net 53 MB here, the 64-bit one), then the vocals are removed on the device ahead of playback.
 karaoke_tapped=$(date +%s)
 python3 "$here/tap.py" "=Караоке" || fail "No karaoke button in the player"
 await_desc "Громкость голоса: 0 %" 5 || fail "Karaoke shows no voice slider"

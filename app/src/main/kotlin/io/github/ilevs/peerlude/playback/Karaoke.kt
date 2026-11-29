@@ -23,18 +23,46 @@ import java.nio.FloatBuffer
 import java.security.MessageDigest
 import java.util.logging.Logger
 
+private class ModelFile(
+    val url: String,
+    val sha256: String,
+    val bytes: Long,
+) {
+    val name get() = url.substringAfterLast('/')
+}
+
 // UVR_MDXNET_KARA_2 from Ultimate Vocal Remover (MIT), as ONNX in sherpa-onnx's model release; checked by its hash.
-private const val MODEL_URL =
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_KARA_2.onnx"
-private const val MODEL_SHA256 = "c05b3b7a3ab73362c85511dd0386ad173f28570e23ce1d8d3f87391396a85c08"
-private const val MODEL_BYTES = 52_787_030L
+private val MDX =
+    ModelFile(
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_KARA_2.onnx",
+        "c05b3b7a3ab73362c85511dd0386ad173f28570e23ce1d8d3f87391396a85c08",
+        52_787_030L,
+    )
+
+// Deezer's Spleeter 2stems (MIT) as fp16 ONNX from sherpa-onnx, unpacked into this repository's release by
+// .github/workflows/models.yml, as Android cannot unpack its .tar.bz2.
+private const val MODELS_RELEASE = "https://github.com/ilevs/p2p-music/releases/download/karaoke-models"
+private val SPLEETER =
+    listOf(
+        ModelFile(
+            "$MODELS_RELEASE/vocals.fp16.onnx",
+            "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
+            19_681_017L,
+        ),
+        ModelFile(
+            "$MODELS_RELEASE/accompaniment.fp16.onnx",
+            "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
+            19_681_024L,
+        ),
+    )
 private const val PERCENT = 100
 private const val COPY_BUFFER = 64 * 1024
 
 // The model was trained at 44.1 kHz. shortcut: 48 kHz runs through it as is, its bins land 9 % higher; resample
 // if the karaoke of 48 kHz releases sounds worse.
 private val SAMPLE_RATES = setOf(44_100, 48_000)
-private val SHAPE = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
+private val MDX_SHAPE = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
+private val SPLEETER_SHAPE = longArrayOf(2, 1, 512, 1024)
 
 // Shows in logcat under the tag "peerlude"; the emulator check reads the karaoke metrics from it.
 private val log = Logger.getLogger("peerlude")
@@ -57,9 +85,10 @@ sealed interface KaraokeState {
 }
 
 /**
- * Karaoke: the vocals of what the player plays removed on the device by an MDX-Net model, downloaded once on the first
- * use. [voice] keeps that much of the vocals (0 to 1). [restart] makes the player flush its audio (a seek to where it
- * is), the moment a [KaraokeProcessor] picks the change up.
+ * Karaoke: the vocals of what the player plays removed on the device, downloaded once on the first use: by MDX-Net on
+ * 64-bit devices, by the lighter Spleeter on 32-bit ones (older head units), which would not keep up with MDX-Net.
+ * [voice] keeps that much of the vocals (0 to 1). [restart] makes the player flush its audio (a seek to where it is),
+ * the moment a [KaraokeProcessor] picks the change up.
  */
 class Karaoke(
     private val dir: File,
@@ -71,14 +100,13 @@ class Karaoke(
     private val mutableState = MutableStateFlow<KaraokeState>(KaraokeState.Off)
     val state: StateFlow<KaraokeState> = mutableState.asStateFlow()
 
-    /** ONNX Runtime ships for the 64-bit ABIs only; 32-bit head units would not keep up anyway. */
-    val isSupported: Boolean = Process.is64Bit()
+    private val is64Bit = Process.is64Bit()
 
     @Volatile
     var voice = 0f
 
     @Volatile
-    private var session: OrtSession? = null
+    private var separator: Separator? = null
 
     @Volatile
     private var isOn = false
@@ -131,29 +159,55 @@ class Karaoke(
 
     // Downloads the model if it is not there yet, and opens it. Blocking.
     private fun load() {
-        if (session != null) return
-        val file = File(dir, "UVR_MDXNET_KARA_2.onnx")
-        if (!file.exists()) download(file)
+        if (separator != null) return
+        val files = if (is64Bit) listOf(MDX) else SPLEETER
+        files.forEachIndexed { i, model ->
+            val file = File(dir, model.name)
+            if (!file.exists()) download(file, model) { percent -> (i * PERCENT + percent) / files.size }
+        }
         val started = SystemClock.elapsedRealtime()
-        session = OrtEnvironment.getEnvironment().createSession(file.path, OrtSession.SessionOptions())
+        val env = OrtEnvironment.getEnvironment()
+        val sessions = files.map { env.createSession(File(dir, it.name).path, OrtSession.SessionOptions()) }
+        separator =
+            if (is64Bit) {
+                mdxSeparator { run(sessions[0], it, MDX_SHAPE) }
+            } else {
+                spleeterSeparator({ run(sessions[0], it, SPLEETER_SHAPE) }, { run(sessions[1], it, SPLEETER_SHAPE) })
+            }
         log.info { "karaoke model: loaded in ${SystemClock.elapsedRealtime() - started} ms" }
     }
 
-    private fun download(file: File) {
+    // [overall] turns this file's percent into the percent of all files.
+    private fun download(
+        file: File,
+        model: ModelFile,
+        overall: (Int) -> Int,
+    ) {
         val started = SystemClock.elapsedRealtime()
         mutableState.value = KaraokeState.Downloading(0)
         dir.mkdirs()
         val part = File(dir, "${file.name}.part")
         val digest = MessageDigest.getInstance("SHA-256")
-        client.newCall(Request.Builder().url(MODEL_URL).build()).execute().use { response ->
+        client.newCall(Request.Builder().url(model.url).build()).execute().use { response ->
             val body = response.body?.takeIf { response.isSuccessful }
             ensure(body != null) { "модель не скачалась: HTTP ${response.code}" }
-            part.outputStream().use { out -> body?.byteStream()?.use { copy(it, out, digest) } }
+            part.outputStream().use { out ->
+                body?.byteStream()?.use {
+                    copy(it, out, digest) { n ->
+                        overall(
+                            (
+                                n * PERCENT /
+                                    model.bytes
+                            ).toInt(),
+                        )
+                    }
+                }
+            }
         }
         ensure(isOn) { "караоке выключено" }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        if (hash != MODEL_SHA256) part.delete()
-        ensure(hash == MODEL_SHA256) { "модель скачалась с ошибкой, попробуйте ещё раз" }
+        if (hash != model.sha256) part.delete()
+        ensure(hash == model.sha256) { "модель скачалась с ошибкой, попробуйте ещё раз" }
         ensure(part.renameTo(file)) { "модель не сохранилась" }
         log.info { "karaoke model: downloaded in ${SystemClock.elapsedRealtime() - started} ms" }
     }
@@ -163,6 +217,7 @@ class Karaoke(
         input: InputStream,
         out: OutputStream,
         digest: MessageDigest,
+        percent: (Long) -> Int,
     ) {
         val buffer = ByteArray(COPY_BUFFER)
         var total = 0L
@@ -172,7 +227,7 @@ class Karaoke(
             out.write(buffer, 0, n)
             digest.update(buffer, 0, n)
             total += n
-            mutableState.value = KaraokeState.Downloading((total * PERCENT / MODEL_BYTES).toInt())
+            mutableState.value = KaraokeState.Downloading(percent(total))
         }
     }
 
@@ -198,7 +253,7 @@ class Karaoke(
 
             else -> {
                 if (state.value == KaraokeState.On) mutableState.value = KaraokeState.Preparing
-                Split(sampleRate, { run(session, it) }, { voice }, Events())
+                Split(sampleRate, separator, { voice }, Events())
             }
         }
     }
@@ -206,12 +261,13 @@ class Karaoke(
     private fun run(
         session: OrtSession,
         spectrum: FloatArray,
+        shape: LongArray,
     ): FloatArray {
         val env = OrtEnvironment.getEnvironment()
         try {
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(spectrum), SHAPE).use { input ->
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(spectrum), shape).use { input ->
                 session.run(mapOf(session.inputNames.first() to input)).use { result ->
-                    val out = FloatArray(SPECTRUM_SIZE)
+                    val out = FloatArray(spectrum.size)
                     (result[0] as OnnxTensor).floatBuffer.get(out)
                     return out
                 }
