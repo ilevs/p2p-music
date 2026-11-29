@@ -14,8 +14,8 @@ Search an artist, open an album, tap a track: it plays while it downloads.</p>
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
 
 <img src="docs/screenshots/library.png" width="200" alt="Library: liked albums and listening history">
-<img src="docs/screenshots/album.png" width="200" alt="An album playing while it streams">
-<img src="docs/screenshots/tracks.png" width="200" alt="Track list of an album found on a tracker">
+<img src="docs/screenshots/album.png" width="200" alt="An album's track list with the playing track highlighted">
+<img src="docs/screenshots/player.png" width="200" alt="Full player">
 <img src="docs/screenshots/soulseek.png" width="200" alt="An album streamed from Soulseek">
 
 </div>
