@@ -170,7 +170,7 @@ class Karaoke(
     }
 
     // On the split's thread: MDX-Net cannot keep up on this device, so Spleeter takes over, now and from now on.
-    private fun fallBack() {
+    internal fun fallBack() {
         log.warning { "karaoke: MDX-Net is too slow here, switching to Spleeter" }
         isMdx = false
         separator = null
