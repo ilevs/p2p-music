@@ -13,9 +13,9 @@ Search an artist, open an album, tap a track: it plays while it downloads.</p>
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
 
+<img src="docs/screenshots/discover.png" width="200" alt="Search home: artists for you and popular albums">
 <img src="docs/screenshots/library.png" width="200" alt="Library: liked albums and listening history">
 <img src="docs/screenshots/album.png" width="200" alt="An album's track list with the playing track highlighted">
-<img src="docs/screenshots/player.png" width="200" alt="Full player">
 <img src="docs/screenshots/soulseek.png" width="200" alt="An album streamed from Soulseek">
 
 </div>
