@@ -223,20 +223,8 @@ internal fun LikeButton(
     Heart(isLiked, stringResource(if (isLiked) R.string.unlike else R.string.like, name), { onLike(album) }, modifier)
 }
 
-/** The heart that puts the artist of [album] in "Любимые исполнители" or takes them out. */
 @Composable
-internal fun ArtistLikeButton(
-    album: Album,
-    isLiked: Boolean,
-    onLike: (Album) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(if (isLiked) R.string.unlike_artist else R.string.like_artist, album.artist)
-    Heart(isLiked, description, { onLike(album) }, modifier)
-}
-
-@Composable
-private fun Heart(
+internal fun Heart(
     isLiked: Boolean,
     description: String,
     onClick: () -> Unit,
