@@ -22,6 +22,17 @@ class Deezer(
                 .build()
         return parseDeezerAlbums(getText(client, url, "Deezer"))
     }
+
+    /** The track names of Deezer's album [id], in order. */
+    fun tracks(id: String): List<String> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegments("album/$id/tracks")
+                .addQueryParameter("limit", MAX_TRACKS)
+                .build()
+        return parseDeezerTracks(getText(client, url, "Deezer"))
+    }
 }
 
 /** Album search in the iTunes Store (Apple Music's catalog): free, no key or account. */
@@ -42,6 +53,20 @@ class ITunes(
                 .addQueryParameter("limit", PAGE_SIZE)
                 .build()
         return parseITunesAlbums(getText(client, url, "iTunes"))
+    }
+
+    /** The track names of the store's album [id], in order. */
+    fun tracks(id: String): List<String> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegment("lookup")
+                .addQueryParameter("id", id)
+                .addQueryParameter("country", "RU")
+                .addQueryParameter("entity", "song")
+                .addQueryParameter("limit", MAX_TRACKS)
+                .build()
+        return parseITunesTracks(getText(client, url, "iTunes"))
     }
 }
 
@@ -64,6 +89,40 @@ class Discogs(
                 .build()
         return parseDiscogsAlbums(getText(client, url, "Discogs"))
     }
+
+    /** The track names of the master release [id], in order. */
+    fun tracks(id: String): List<String> =
+        parseDiscogsTracks(getText(client, baseUrl.newBuilder().addPathSegments("masters/$id").build(), "Discogs"))
+}
+
+private const val MAX_TRACKS = "200"
+
+internal fun parseDeezerTracks(json: String): List<String> {
+    val root = JSONObject(json)
+    root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
+    val data = root.getJSONArray("data")
+    return (0 until data.length())
+        .map(data::getJSONObject)
+        .sortedWith(compareBy({ it.optInt("disk_number") }, { it.optInt("track_position") }))
+        .map { it.optString("title") }
+}
+
+internal fun parseITunesTracks(json: String): List<String> {
+    val results = JSONObject(json).getJSONArray("results")
+    return (0 until results.length())
+        .map(results::getJSONObject)
+        .filter { it.optString("wrapperType") == "track" }
+        .sortedWith(compareBy({ it.optInt("discNumber") }, { it.optInt("trackNumber") }))
+        .map { it.optString("trackName") }
+}
+
+// A master's tracklist also holds headings ("Side A") and index tracks that group others.
+internal fun parseDiscogsTracks(json: String): List<String> {
+    val tracks = JSONObject(json).optJSONArray("tracklist") ?: return emptyList()
+    return (0 until tracks.length())
+        .map(tracks::getJSONObject)
+        .filter { it.optString("type_", "track") == "track" }
+        .map { it.optString("title") }
 }
 
 // Discogs tells same-named artists apart as "Burial (2)".

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.SoulseekSource
+import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
 
@@ -95,25 +98,67 @@ private fun TrackList(
         withFrameNanos {} // the list lays its rows out in the next frame
         runCatching { firstTrack.requestFocus() }
     }
+    val catalogState by catalog.state.collectAsState()
+    // The catalog's tracks show at once, before a release is found; a release none of whose files matched them
+    // lists its own files, as before catalogs had track lists.
+    val tracks =
+        catalogState.tracks[state.albumId]
+            .orEmpty()
+            .takeIf { state.files.isEmpty() || state.files.any { it.track != null } }
+            .orEmpty()
+    val extra = state.files.filter { it.track == null }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName) } }
         item { StatusText(state) }
-        itemsIndexed(state.files, key = { _, file -> file.index }) { i, file ->
-            // The number tells a screen reader, and the install check, which track of the album this is.
-            val description = stringResource(R.string.track, i + 1, file.title)
-            Text(
-                text = file.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = description }
-                        .then(if (i == 0) Modifier.focusRequester(firstTrack) else Modifier)
-                        .clickable { controller.play(file) }
-                        .padding(vertical = 12.dp),
-            )
+        val focus = { file: AudioFile? ->
+            if (file != null && file == state.files.firstOrNull()) Modifier.focusRequester(firstTrack) else Modifier
         }
+        itemsIndexed(tracks, key = { i, _ -> "track/$i" }) { i, track ->
+            val file = state.files.firstOrNull { it.track == track }
+            TrackRow(i + 1, track, file, state.isLoading, controller::play, focus(file))
+        }
+        itemsIndexed(extra, key = { _, file -> "file/${file.index}" }) { i, file ->
+            TrackRow(tracks.size + i + 1, file.title, file, state.isLoading, controller::play, focus(file))
+        }
+    }
+}
+
+/** Track [number] of the album: its [file] plays on a tap; without one a spinner while the release is [searching],
+ * then greyed out. */
+@Composable
+private fun TrackRow(
+    number: Int,
+    title: String,
+    file: AudioFile?,
+    searching: Boolean,
+    onPlay: (AudioFile) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The number tells a screen reader, and the install check, which track of the album this is.
+    val description =
+        when {
+            file != null -> stringResource(R.string.track, number, file.title)
+            searching -> stringResource(R.string.track_searching, number, title)
+            else -> stringResource(R.string.track_missing, number, title)
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description }
+                .then(if (file != null) Modifier.clickable { onPlay(file) } else Modifier)
+                .padding(vertical = 12.dp),
+    ) {
+        Text(
+            text = file?.title ?: title,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            color = if (file == null && !searching) MaterialTheme.colorScheme.outline else Color.Unspecified,
+            modifier = Modifier.weight(1f),
+        )
+        if (file == null && searching) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
     }
 }
 

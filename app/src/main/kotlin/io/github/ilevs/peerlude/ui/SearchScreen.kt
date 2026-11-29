@@ -63,24 +63,22 @@ import io.github.ilevs.peerlude.search.SearchResult
 private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
 
-/** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
- * trackers' releases. */
+/** What the results show: the artists named in the query and then albums, the albums alone, or their artists. The
+ * trackers' raw releases are on the debug screen. */
 private enum class Kind(
     @param:StringRes val title: Int,
 ) {
     Top(R.string.top),
     Albums(R.string.albums),
     Artists(R.string.artists),
-    Releases(R.string.releases),
 }
 
-/** Albums from the catalog (the app picks the release), or raw releases from the tracker. */
+/** Albums from the catalog; the app picks the release. */
 @Composable
 fun SearchScreen(
     catalog: CatalogController,
     controller: SearchController,
     onAlbum: (Album) -> Unit,
-    onOpen: (SearchResult) -> Unit,
     cast: CastController,
     modifier: Modifier = Modifier,
 ) {
@@ -88,15 +86,14 @@ fun SearchScreen(
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.Top) }
-    val showAlbums = kind != Kind.Releases
-    val isLoading = if (showAlbums) catalogState.isLoading else state.isLoading
-    val message = if (showAlbums) catalogState.message else state.message
+    val isLoading = catalogState.isLoading
+    val message = catalogState.message
     val keyboard = LocalSoftwareKeyboardController.current
     val search = {
         // The keyboard stays up otherwise and covers the results, which the app draws under it.
         keyboard?.hide()
         if (query.isNotBlank()) {
-            if (showAlbums) catalog.search(query.trim()) else controller.search(query.trim())
+            catalog.search(query.trim())
             controller.rememberQuery(query.trim())
         }
     }
@@ -124,7 +121,7 @@ fun SearchScreen(
             }, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
-                albums = catalogState.albums.takeIf { showAlbums && kind != Kind.Artists },
+                albums = catalogState.albums.takeIf { kind != Kind.Artists }.orEmpty(),
                 artists = artists(kind, catalogState.albums, query),
                 onArtist = {
                     // The artist's own albums: search for the name alone.
@@ -133,10 +130,8 @@ fun SearchScreen(
                     search()
                 },
                 liked = catalogState.liked.map { it.id }.toSet(),
-                results = state.results,
                 onAlbum = onAlbum,
                 onLike = catalog::toggleLike,
-                onOpen = onOpen,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -180,7 +175,7 @@ private fun artists(
                 .take(1)
         }
 
-        else -> {
+        Kind.Albums -> {
             emptyList()
         }
     }
@@ -259,39 +254,35 @@ private fun SearchBar(
     }
 }
 
-/** [albums] when not null, else tracker [results]. */
 @Composable
 private fun SearchResults(
-    albums: List<Album>?,
+    albums: List<Album>,
     artists: List<Album>,
     onArtist: (String) -> Unit,
     liked: Set<String>,
-    results: List<SearchResult>,
     onAlbum: (Album) -> Unit,
     onLike: (Album) -> Unit,
-    onOpen: (SearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
         artistItems(artists, onArtist)
-        if (albums != null) {
-            albumItems(albums, liked, onAlbum, onLike)
-        } else {
-            items(results, key = { "${it.source}/${it.id}" }) { result ->
-                TwoLineRow(
-                    title = result.title,
-                    details =
-                        stringResource(
-                            R.string.result_details,
-                            result.category,
-                            result.sizeBytes / BYTES_PER_MB,
-                            result.seeds,
-                        ),
-                    onClick = { onOpen(result) },
-                )
-                HorizontalDivider()
-            }
-        }
+        albumItems(albums, liked, onAlbum, onLike)
+    }
+}
+
+/** The trackers' and Soulseek's raw [results]; a tap opens one as is. */
+internal fun LazyListScope.releaseItems(
+    results: List<SearchResult>,
+    onOpen: (SearchResult) -> Unit,
+) {
+    items(results, key = { "${it.source}/${it.id}" }) { result ->
+        TwoLineRow(
+            title = result.title,
+            details =
+                stringResource(R.string.result_details, result.category, result.sizeBytes / BYTES_PER_MB, result.seeds),
+            onClick = { onOpen(result) },
+        )
+        HorizontalDivider()
     }
 }
 

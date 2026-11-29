@@ -20,6 +20,7 @@ import io.github.ilevs.peerlude.catalog.Deezer
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
 import io.github.ilevs.peerlude.catalog.MusicBrainz
+import io.github.ilevs.peerlude.catalog.Tracklists
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -122,14 +123,14 @@ class AppGraph(
 
     // The catalog is not blocked anywhere, so it goes direct, without the tracker proxy.
     private val catalogClient = OkHttpClient()
+    private val musicBrainz = MusicBrainz(catalogClient)
+    private val itunes = ITunes(catalogClient)
+    private val deezer = Deezer(catalogClient)
+    private val discogs = Discogs(catalogClient)
     val catalog =
         CatalogController(
-            listOf(
-                MusicBrainz(catalogClient)::searchAlbums,
-                ITunes(catalogClient)::searchAlbums,
-                Deezer(catalogClient)::searchAlbums,
-                Discogs(catalogClient)::searchAlbums,
-            ),
+            listOf(musicBrainz::searchAlbums, itunes::searchAlbums, deezer::searchAlbums, discogs::searchAlbums),
+            Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             sources,
             stream,
             settings,

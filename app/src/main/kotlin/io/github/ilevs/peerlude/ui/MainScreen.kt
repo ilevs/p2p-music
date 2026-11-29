@@ -128,7 +128,7 @@ private fun ScreenContent(
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
         Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, onClose = onBack, modifier = modifier)
-        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, graph.search, { onScreen(Screen.Album) }, modifier = modifier)
         null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
 }
@@ -154,10 +154,6 @@ private fun TabContent(
                 catalog = graph.catalog,
                 controller = graph.search,
                 onAlbum = openAlbum,
-                onOpen = { result ->
-                    graph.stream.openAlbum(null) { graph.search.open(result) }
-                    onScreen(Screen.Album)
-                },
                 cast = graph.cast,
                 modifier = modifier,
             )

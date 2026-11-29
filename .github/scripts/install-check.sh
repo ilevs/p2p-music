@@ -281,6 +281,8 @@ done || fail "The catalog shows no Pink Floyd album of 1973"
 metric search_to_albums_s "$searched"
 tapped=$(date +%s)
 playing=
+# The catalog's track list shows before a release is found: its first row, playable, still searched or missing.
+await_desc "Трек 1" 30 && metric album_tap_to_list_s "$tapped"
 if await_tracks 90; then
   metric album_tap_to_tracks_s "$tapped"
   check_no_autoplay silent
@@ -295,6 +297,14 @@ fi
 metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
+# How many of the catalog's tracks the opened release matched, and how long matching took.
+match="$(adb logcat -d -s peerlude:I | grep -oE 'match .*: [0-9]+/[0-9]+ in [0-9]+ ms' | tail -1)"
+echo "$match"
+if [ -n "$match" ]; then
+  echo "METRIC album_tracks_matched=$(echo "$match" | sed -E 's|.*: ([0-9]+)/.*|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "METRIC album_tracks_total=$(echo "$match" | sed -E 's|.*/([0-9]+) in.*|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "METRIC track_match_ms=$(echo "$match" | sed -E 's|.* in ([0-9]+) ms|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
 adb exec-out screencap -p > screen-album.png
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
@@ -686,25 +696,19 @@ adb exec-out screencap -p > screen-soulseek.png
 adb shell pidof "$package" > /dev/null || fail "The app died while playing from Soulseek"
 echo "::endgroup::"
 
-# The releases tab with the trackers still failing: it must list Soulseek folders, and a tapped folder must play.
-echo "::group::Play a Soulseek folder from the releases tab"
+# The debug screen's release search with the trackers still failing: it must list Soulseek folders, and a tapped
+# folder must play. ilia moved the raw releases there from the search tab on 2026-11-29.
+echo "::group::Play a Soulseek folder from the debug screen's release search"
 python3 "$here/tap.py" "Пауза" > /dev/null
-python3 "$here/tap.py" "Поиск" || fail "No search tab"
-# The chips scroll sideways on a narrow screen: the last one can be past the edge.
-if ! python3 "$here/tap.py" "Раздачи"; then
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml > ui.xml
-  y="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text") == "Альбомы"][0]; print((b[1] + b[3]) // 2)' ui.xml)" ||
-    fail "No albums chip"
-  width="$(adb shell wm size | grep -o '[0-9]*x' | tail -1 | tr -d x)"
-  adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
-  python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
-fi
-python3 "$here/tap.py" "Строка поиска" || fail "No search field"
-# shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
-adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
+python3 "$here/tap.py" "Настройки" || fail "No settings tab"
+tap_scrolling "Отладка" || fail "No debug button in the settings"
+sleep 1
+python3 "$here/tap.py" "Раздачи" || fail "No release search on the debug screen"
+sleep 2
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
-python3 "$here/tap.py" "Найти" || fail "No search button"
+# Back hides the keyboard; without a keyboard it would leave the screen.
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+python3 "$here/tap.py" "=Найти" || fail "No search button on the debug screen"
 searched=$(date +%s)
 for _ in $(seq 30); do
   sleep 2
@@ -715,7 +719,7 @@ for _ in $(seq 30); do
 done
 adb shell cat /sdcard/ui.xml | grep -q 'text="Soulseek · ' || {
   adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -30
-  fail "The releases tab lists no Soulseek folder"
+  fail "The debug screen's release search lists no Soulseek folder"
 }
 metric soulseek_releases_search_s "$searched"
 # A folder's users can all be busy, and then the app says so and asks for another, as it should; the check does
@@ -745,7 +749,8 @@ for attempt in 1 2 3 4; do
   fi
   [ -n "$playing" ] && break
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
-  python3 "$here/tap.py" "Поиск" > /dev/null
+  # Back from the folder's tracks to the debug screen's results.
+  adb shell input keyevent 4
   sleep 2
 done
 echo "METRIC soulseek_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -760,7 +765,7 @@ fi
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-soulseek-folder.png
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60
-  fail "The Soulseek folder from the releases tab does not play"
+  fail "The Soulseek folder from the debug screen does not play"
 fi
 adb exec-out screencap -p > screen-soulseek-folder.png
 adb shell pidof "$package" > /dev/null || fail "The app died while playing a Soulseek folder"

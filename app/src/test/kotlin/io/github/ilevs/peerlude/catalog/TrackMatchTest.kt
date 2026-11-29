@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.catalog
 
 import io.github.ilevs.peerlude.playback.AudioFile
+import io.github.ilevs.peerlude.playback.OpenedAlbum
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -61,6 +62,26 @@ class TrackMatchTest {
         assertEquals(TrackMatch(live[0], "live"), matchTrack("Сплин", "Выхода нет", "Сплин", live))
         val both = live + files("Сплин/2001 - 25-й кадр/03. Выхода нет.mp3")
         assertEquals(TrackMatch(both[1]), matchTrack("Сплин", "Выхода нет", "Сплин", both))
+    }
+
+    @Test
+    fun servesAStoreRemasterWithTheOriginalFile() {
+        val files = files("Pink Floyd/1973 - The Dark Side of the Moon/03. Time.flac")
+        assertEquals(TrackMatch(files[0]), matchTrack("Pink Floyd", "Time (2023 Remaster)", "Pink Floyd", files))
+    }
+
+    @Test
+    fun listsTheCatalogsTracksInItsOrderThenTheRestOfTheRelease() {
+        val album = Album("deezer:1", "25-й кадр", "Сплин", "")
+        val opened =
+            OpenedAlbum(
+                "hash",
+                "Сплин - 25-й кадр",
+                files("25-й кадр/01. Мое сердце.mp3", "25-й кадр/02. Бонус.mp3", "25-й кадр/03. Выхода нет (Live).mp3"),
+            )
+        val shown = withTracks(album, listOf("Выхода нет", "Моё сердце", "Нет такого"), opened).files
+        assertEquals(listOf(2, 0, 1), shown.map { it.index })
+        assertEquals(listOf("Выхода нет · live", "Моё сердце", "02. Бонус"), shown.map { it.title })
     }
 
     @Test

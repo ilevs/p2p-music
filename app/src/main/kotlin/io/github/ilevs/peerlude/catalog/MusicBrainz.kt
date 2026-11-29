@@ -32,16 +32,7 @@ class MusicBrainz(
     private val baseUrl: HttpUrl = "https://musicbrainz.org/ws/2/".toHttpUrl(),
     private val retryDelayMs: Long = 1_500,
 ) {
-    fun searchAlbums(query: String): List<Album> =
-        try {
-            fetchAlbums(query)
-        } catch (e: IOException) {
-            // Network errors such as "timeout" say nothing about where they came from.
-            if (e.message.orEmpty().startsWith("MusicBrainz")) throw e
-            throw IOException("MusicBrainz: ${e.message ?: e}", e)
-        }
-
-    private fun fetchAlbums(query: String): List<Album> {
+    fun searchAlbums(query: String): List<Album> {
         val url =
             baseUrl
                 .newBuilder()
@@ -50,6 +41,24 @@ class MusicBrainz(
                 .addQueryParameter("limit", PAGE_SIZE)
                 .addQueryParameter("fmt", "json")
                 .build()
+        return parseReleaseGroups(fetch(url))
+    }
+
+    /** The track names of the first release of the release group [id], in order. */
+    fun tracks(id: String): List<String> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegment("release")
+                .addQueryParameter("release-group", id)
+                .addQueryParameter("inc", "recordings")
+                .addQueryParameter("limit", "1")
+                .addQueryParameter("fmt", "json")
+                .build()
+        return parseReleaseTracks(fetch(url))
+    }
+
+    private fun fetch(url: HttpUrl): String {
         val request =
             Request
                 .Builder()
@@ -63,9 +72,11 @@ class MusicBrainz(
             // Each wait is longer: three tries 1.5 s apart still ended in "HTTP 503" on a CI emulator.
             Thread.sleep(retryDelayMs * (attempt - 1))
             try {
-                return parseReleaseGroups(get(request))
+                return get(request)
             } catch (e: IOException) {
-                failure = e
+                // Network errors such as "timeout" say nothing about where they came from.
+                val named = e.message.orEmpty().startsWith("MusicBrainz")
+                failure = if (named) e else IOException("MusicBrainz: ${e.message ?: e}", e)
             }
         }
         throw failure
@@ -94,5 +105,14 @@ internal fun parseReleaseGroups(json: String): List<Album> {
             artist = artist,
             year = group.optString("first-release-date").take(YEAR_LENGTH),
         )
+    }
+}
+
+internal fun parseReleaseTracks(json: String): List<String> {
+    val release = JSONObject(json).getJSONArray("releases").optJSONObject(0) ?: return emptyList()
+    val media = release.optJSONArray("media") ?: JSONArray()
+    return (0 until media.length()).flatMap { m ->
+        val tracks = media.getJSONObject(m).optJSONArray("tracks") ?: JSONArray()
+        (0 until tracks.length()).map { tracks.getJSONObject(it).optString("title") }
     }
 }

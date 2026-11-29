@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,19 +28,27 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
+import io.github.ilevs.peerlude.search.SearchController
 
 private const val MS_PER_SECOND = 1_000f
 private const val BYTES_PER_MB = 1_048_576f
+private const val MESSAGE_LINES = 3
 
-/** Opens a given magnet, then its tracks; shows what the torrent in the player does: peers, trackers, DHT, timings. */
+/**
+ * Opens a given magnet, or a release the trackers or Soulseek found as is, then its tracks; shows what the torrent
+ * in the player does: peers, trackers, DHT, timings.
+ */
 @Composable
 fun DebugScreen(
     controller: StreamController,
+    search: SearchController,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
+    val found by search.state.collectAsState()
     var magnet by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -63,6 +74,33 @@ fun DebugScreen(
         }
         StatusText(state)
         Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.releases)) },
+                singleLine = true,
+                modifier =
+                    Modifier.weight(1f).remoteKeys(
+                        LocalFocusManager.current,
+                        LocalSoftwareKeyboardController.current,
+                        LocalInputModeManager.current,
+                    ),
+            )
+            Button(
+                onClick = { search.search(query.trim()) },
+                enabled = query.isNotBlank() && !found.isLoading,
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text(stringResource(R.string.search)) }
+        }
+        if (found.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        found.message?.let { Text(text = it, color = MaterialTheme.colorScheme.error, maxLines = MESSAGE_LINES) }
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            releaseItems(found.results) { result ->
+                controller.openAlbum(null) { search.open(result) }
+                onOpen()
+            }
+        }
     }
 }
 
