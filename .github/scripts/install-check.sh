@@ -9,6 +9,7 @@ activity="$package/.MainActivity"
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
 adb shell getconf PAGE_SIZE
+[ "${NIGHT:-}" = yes ] && adb shell cmd uimode night yes
 
 if [ -n "$published" ] && [ -f "$published" ]; then
   echo "::group::Published APK"
@@ -300,10 +301,14 @@ done || fail "The tracks on the device do not list a track downloaded whole"
 python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
 adb shell input text "02"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-sleep 2
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-# Not track 1: the player bar names the track last played.
-adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && fail "Typing in the search did not filter the tracks"
+# Not track 1: the player bar names the track last played. Polled: the 16 KB-page emulator filters slower than 2 s.
+filtered=
+for _ in $(seq 10); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' || { filtered=1; break; }
+done
+[ -n "$filtered" ] || fail "Typing in the search did not filter the tracks"
 adb exec-out screencap -p > screen-cached.png
 cached_tapped=$(date +%s)
 python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
