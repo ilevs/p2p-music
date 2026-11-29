@@ -1,6 +1,5 @@
 package io.github.ilevs.peerlude.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.core.graphics.scale
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,7 +107,7 @@ internal fun AmbientGlow(
         val bitmap = image?.asAndroidBitmap() ?: return@produceState
         value =
             withContext(Dispatchers.Default) {
-                val small = Bitmap.createScaledBitmap(bitmap, SAMPLE_SIDE, SAMPLE_SIDE, true)
+                val small = bitmap.scale(SAMPLE_SIDE, SAMPLE_SIDE)
                 val pixels = IntArray(SAMPLE_SIDE * SAMPLE_SIDE)
                 small.getPixels(pixels, 0, SAMPLE_SIDE, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE)
                 dominantColors(pixels).take(GLOWS).map(::Color)
