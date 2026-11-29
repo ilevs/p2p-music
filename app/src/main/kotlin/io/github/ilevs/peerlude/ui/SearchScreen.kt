@@ -58,9 +58,7 @@ import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.search.SearchController
-import io.github.ilevs.peerlude.search.SearchResult
 
-private const val BYTES_PER_MB = 1_048_576f
 private const val MESSAGE_LINES = 3
 
 /** What the results show: the artists named in the query and then albums, the albums alone, or their artists. The
@@ -270,22 +268,6 @@ private fun SearchResults(
     }
 }
 
-/** The trackers' and Soulseek's raw [results]; a tap opens one as is. */
-internal fun LazyListScope.releaseItems(
-    results: List<SearchResult>,
-    onOpen: (SearchResult) -> Unit,
-) {
-    items(results, key = { "${it.source}/${it.id}" }) { result ->
-        TwoLineRow(
-            title = result.title,
-            details =
-                stringResource(R.string.result_details, result.category, result.sizeBytes / BYTES_PER_MB, result.seeds),
-            onClick = { onOpen(result) },
-        )
-        HorizontalDivider()
-    }
-}
-
 /** Each artist of [albums] once, by the cover of the first album of theirs, round. */
 internal fun LazyListScope.artistItems(
     albums: List<Album>,
@@ -334,7 +316,7 @@ internal fun Header(
 }
 
 @Composable
-private fun TwoLineRow(
+internal fun TwoLineRow(
     title: String,
     details: String,
     onClick: () -> Unit,

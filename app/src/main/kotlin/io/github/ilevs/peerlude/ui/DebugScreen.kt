@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +32,7 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
 import io.github.ilevs.peerlude.search.SearchController
+import io.github.ilevs.peerlude.search.SearchResult
 
 private const val MS_PER_SECOND = 1_000f
 private const val BYTES_PER_MB = 1_048_576f
@@ -120,4 +124,20 @@ private fun statsText(state: StreamState): String {
         state.trackers,
         state.dhtNodes,
     )
+}
+
+/** The trackers' and Soulseek's raw [results]; a tap opens one as is. */
+internal fun LazyListScope.releaseItems(
+    results: List<SearchResult>,
+    onOpen: (SearchResult) -> Unit,
+) {
+    items(results, key = { "${it.source}/${it.id}" }) { result ->
+        TwoLineRow(
+            title = result.title,
+            details =
+                stringResource(R.string.result_details, result.category, result.sizeBytes / BYTES_PER_MB, result.seeds),
+            onClick = { onOpen(result) },
+        )
+        HorizontalDivider()
+    }
 }
