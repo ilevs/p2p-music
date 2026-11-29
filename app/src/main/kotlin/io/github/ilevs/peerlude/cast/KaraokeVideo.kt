@@ -48,6 +48,7 @@ private const val PERCENT = 100
 
 // The encoder stops this long after the last request: the TV went away.
 private const val IDLE_MS = 20_000L
+private const val FIRST_SEGMENT_MS = 10_000L
 private const val REPORT_MS = 10_000L
 
 // The decoded audio reaches the encoder this much before the phone's own position: the sink's buffer.
@@ -135,7 +136,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         val segment = synchronized(lock) { segments.firstOrNull { it.first == number }?.second }
         when {
             path == tsPath -> streamTs(out)
-            path == hlsPath -> respond(out, "application/vnd.apple.mpegurl", playlist().toByteArray())
+            path == hlsPath -> respond(out, "application/vnd.apple.mpegurl", awaitPlaylist().toByteArray())
             path.startsWith(segmentPrefix) && segment != null -> respond(out, "video/mp2t", segment)
             else -> return false
         }
@@ -173,6 +174,16 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         )
         out.write(body)
         out.flush()
+    }
+
+    // A TV asks for the playlist before the encoder runs: it waits for the first segment rather than give up.
+    private fun awaitPlaylist(): String {
+        val deadline = SystemClock.elapsedRealtime() + FIRST_SEGMENT_MS
+        while (synchronized(lock) { segments.isEmpty() } && SystemClock.elapsedRealtime() < deadline) {
+            requestedAt = SystemClock.elapsedRealtime()
+            Thread.sleep(POLL_MS)
+        }
+        return playlist()
     }
 
     private fun playlist(): String =
