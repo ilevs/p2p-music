@@ -43,6 +43,7 @@ fn peer_files(count: usize) -> SearchResult {
             .collect(),
         slots: 1,
         speed: 0,
+        queue: 0,
         username: "bob".to_string(),
     }
 }

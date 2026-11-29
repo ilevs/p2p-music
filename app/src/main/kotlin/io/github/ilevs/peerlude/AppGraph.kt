@@ -17,10 +17,12 @@ import io.github.ilevs.peerlude.cast.MediaServer
 import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.Deezer
+import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.MusicBrainz
+import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -30,9 +32,11 @@ import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.library.CachedAlbum
+import io.github.ilevs.peerlude.library.albumKey
 import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
 import io.github.ilevs.peerlude.library.evict
+import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.playback.Crossfader
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import io.github.ilevs.peerlude.playback.MeteredRenderers
@@ -116,7 +120,7 @@ class AppGraph(
 
     val stream =
         StreamController(engine, soulseek, settings, player, scope, io, meter, onShown = { shown ->
-            val keep = setOfNotNull(shown, playingHash())
+            val keep = setOfNotNull(shown, playingKey())
             scope.launch(io) { evictCache(keep) }
         })
 
@@ -161,6 +165,14 @@ class AppGraph(
         )
     val lyrics = LrcLib(catalogClient)
 
+    val recs =
+        RecommendController(
+            DeezerArtists(catalogClient),
+            context.getSharedPreferences("recommendations", Context.MODE_PRIVATE),
+            scope,
+            io,
+        )
+
     private fun playerBuilder(
         context: Context,
         handleAudioFocus: Boolean = true,
@@ -199,15 +211,11 @@ class AppGraph(
     }
 
     // Main thread only: the player lives there.
-    private fun playingHash(): String? =
-        player.currentMediaItem
-            ?.mediaId
-            ?.let(::parseTorrentUri)
-            ?.hash
+    private fun playingKey(): String? = player.currentMediaItem?.mediaId?.let(soulseek::albumKey)
 
     /**
-     * Deletes the least used torrents over the cache limit; [keep] and the liked albums stay. Blocking.
-     * shortcut: Soulseek files are not counted; add them if Soulseek becomes the main source.
+     * Deletes the least used albums, torrents and Soulseek folders, over the cache limit; [keep] and the liked
+     * albums stay. Blocking. shortcut: a liked Soulseek album is not pinned, the history keeps no key for it.
      */
     private fun evictCache(keep: Set<String>) {
         val limit = settings.load().cacheLimitBytes() ?: return
@@ -215,11 +223,14 @@ class AppGraph(
         val pinned = keep + settings.library().filter { it.album.id in liked }.map { it.hash }
         val uses = settings.uses
         val now = System.currentTimeMillis()
-        val albums =
-            engine.cachedHashes.map { hash ->
-                CachedAlbum(hash, engine.downloadedBytes(hash), uses[hash]?.at(now) ?: 0.0, hash in pinned)
-            }
-        remove(evict(albums, limit))
+        val folders = soulseek.folders
+        val sizes =
+            engine.cachedHashes.associateWith { engine.downloadedBytes(it) } +
+                folders.mapValues { (_, folder) -> folder.walk().filter { it.isFile }.sumOf { it.length() } }
+        val albums = sizes.map { (key, bytes) -> CachedAlbum(key, bytes, uses[key]?.at(now) ?: 0.0, key in pinned) }
+        val (inSoulseek, torrents) = evict(albums, limit).partition { it in folders }
+        remove(torrents)
+        inSoulseek.forEach { soulseek.clear(keep = null, under = folders.getValue(it)) }
     }
 
     // Deletes [hashes] and forgets that their tracks were downloaded. Blocking.

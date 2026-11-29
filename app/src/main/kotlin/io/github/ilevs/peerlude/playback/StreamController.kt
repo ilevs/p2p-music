@@ -26,6 +26,7 @@ import io.github.ilevs.peerlude.engine.prefetchStart
 import io.github.ilevs.peerlude.engine.restart
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.engine.trackerCounts
+import io.github.ilevs.peerlude.library.albumKey
 import io.github.ilevs.peerlude.library.use
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -109,7 +110,7 @@ class StreamController(
     private val io: CoroutineDispatcher,
     /** The loudness of what [player] plays; the app's player feeds it, see [MeteredRenderers]. */
     val meter: LoudnessMeter = LoudnessMeter(),
-    /** Called on the main thread with the infohash of each album shown. */
+    /** Called on the main thread with the [albumKey] of each album shown. */
     private val onShown: (String) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(StreamState())
@@ -147,11 +148,14 @@ class StreamController(
         scope.launch {
             var counted: String? = null
             while (isActive) {
-                val ref = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)
+                val mediaId = player.currentMediaItem?.mediaId
+                // Each track played counts once as a use of its album, from a torrent or Soulseek.
+                if (player.isPlaying && mediaId != null && mediaId != counted) {
+                    soulseek.albumKey(mediaId)?.let { settings.use(it, System.currentTimeMillis()) }
+                    counted = mediaId
+                }
+                val ref = mediaId?.let(::parseTorrentUri)
                 if (player.isPlaying && ref != null) {
-                    // Each track played counts once as a use of its album.
-                    if (ref.toUri() != counted) settings.use(ref.hash, System.currentTimeMillis())
-                    counted = ref.toUri()
                     settings.saveLastPlayed(LastPlayed(ref.hash, ref.fileIndex, player.currentPosition))
                     ref.toUri().takeIf { it !in settings.played }?.let { settings.played += it }
                 }
@@ -221,7 +225,7 @@ class StreamController(
                 .onSuccess { album ->
                     log.info { "shows «${album.name}»" }
                     hash = album.hash
-                    album.hash?.let {
+                    (album.hash ?: album.files.firstNotNullOfOrNull { it.uri }?.let(soulseek::albumKey))?.let {
                         settings.use(it, System.currentTimeMillis())
                         onShown(it)
                     }
