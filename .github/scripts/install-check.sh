@@ -448,6 +448,26 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
+# From the artists chip to the artist's own albums: a tap searches the name alone.
+python3 "$here/tap.py" "Поиск" || fail "No search tab"
+python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
+sleep 1
+adb logcat -c
+python3 "$here/tap.py" "=Pink Floyd" || fail "The artists chip lists no Pink Floyd"
+artist_tapped=$(date +%s)
+for _ in $(seq 60); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
+  # the band and no longer the artists list.
+  adb logcat -d -s p2pmusic:I peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
+    ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
+done || {
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "A tap on the artist does not list the artist's albums"
+}
+metric artist_tap_to_albums_s "$artist_tapped"
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
