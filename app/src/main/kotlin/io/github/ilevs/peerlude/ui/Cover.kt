@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -34,11 +35,7 @@ fun Cover(
     url: String,
     modifier: Modifier = Modifier,
 ) {
-    val dir = File(LocalContext.current.cacheDir, "covers")
-    val image by produceState(memory[url], url) {
-        value = value ?: withContext(Dispatchers.IO) { runCatching { loadCover(url, dir) }.getOrNull() }
-        value?.let { memory.put(url, it) }
-    }
+    val image by coverImage(url)
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         image?.let {
             Image(
@@ -48,6 +45,19 @@ fun Cover(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+/** The cover at [url], from memory, the disk or the network; null while it loads, or without one. */
+@Composable
+internal fun coverImage(url: String?): State<ImageBitmap?> {
+    val dir = File(LocalContext.current.cacheDir, "covers")
+    return produceState(url?.let { memory[it] }, url) {
+        // Not the kept value: it is the last url's cover when this one replaces it (ilia, v0.1.51).
+        value = url?.let { memory[it] }
+        if (url == null || value != null) return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { loadCover(url, dir) }.getOrNull() }
+        value?.let { memory.put(url, it) }
     }
 }
 

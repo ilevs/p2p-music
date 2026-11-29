@@ -3,7 +3,11 @@ package io.github.ilevs.peerlude
 import android.content.Context
 import androidx.core.content.edit
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.engine.TorrentRef
+import io.github.ilevs.peerlude.engine.toUri
+import io.github.ilevs.peerlude.library.Use
 import io.github.ilevs.peerlude.search.ProxySettings
+import io.github.ilevs.peerlude.search.ProxyType
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,9 +17,17 @@ data class UserSettings(
     val proxyPort: String = "",
     val proxyUser: String = "",
     val proxyPassword: String = "",
+    val proxyType: ProxyType = ProxyType.SOCKS5,
     val seeding: Boolean = true,
+    // On by default: an album played or prefetched before starts at once, offline too.
+    val cacheDownloaded: Boolean = true,
+    val cachePlayed: Boolean = true,
+    // Gigabytes of downloaded torrents to keep; blank keeps all.
+    val cacheLimitGb: String = DEFAULT_CACHE_LIMIT_GB,
     val soulseekLogin: String = "",
     val soulseekPassword: String = "",
+    // 0 is off: tracks of a gapless album must join without a mix.
+    val crossfadeSeconds: Int = 0,
 )
 
 /** Null when the proxy is not filled in, so requests go direct. */
@@ -26,10 +38,23 @@ fun UserSettings.proxy(): ProxySettings? {
     ) {
         null
     } else {
-        ProxySettings(proxyHost.trim(), port, proxyUser, proxyPassword)
+        ProxySettings(proxyHost.trim(), port, proxyUser, proxyPassword, proxyType)
     }
 }
 
+/**
+ * Which torrent files of earlier sessions stay on disk, by infohash and file index: [played] tracks by
+ * [UserSettings.cachePlayed], everything else downloaded by [UserSettings.cacheDownloaded]. Null keeps all.
+ */
+fun UserSettings.keepFile(played: Set<String>): ((String, Int) -> Boolean)? =
+    if (cachePlayed && cacheDownloaded) {
+        null
+    } else {
+        { hash, index -> if (TorrentRef(hash, index).toUri() in played) cachePlayed else cacheDownloaded }
+    }
+
+// Fits next to the system on a 32 GB head unit, and holds about 300 MP3 albums or 30 hi-res ones.
+private const val DEFAULT_CACHE_LIMIT_GB = "10"
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
 private const val QUERIES_SIZE = 10
@@ -97,9 +122,15 @@ class SettingsStore(
             proxyPort = prefs.getString(PROXY_PORT, "").orEmpty(),
             proxyUser = prefs.getString(PROXY_USER, "").orEmpty(),
             proxyPassword = prefs.getString(PROXY_PASSWORD, "").orEmpty(),
+            // Settings saved before the choice existed had only SOCKS5.
+            proxyType = ProxyType.entries.find { it.name == prefs.getString(PROXY_TYPE, null) } ?: ProxyType.SOCKS5,
             seeding = prefs.getBoolean(SEEDING, true),
+            cacheDownloaded = prefs.getBoolean(CACHE_DOWNLOADED, true),
+            cachePlayed = prefs.getBoolean(CACHE_PLAYED, true),
+            cacheLimitGb = prefs.getString(CACHE_LIMIT_GB, DEFAULT_CACHE_LIMIT_GB).orEmpty(),
             soulseekLogin = prefs.getString(SOULSEEK_LOGIN, "").orEmpty(),
             soulseekPassword = prefs.getString(SOULSEEK_PASSWORD, "").orEmpty(),
+            crossfadeSeconds = prefs.getInt(CROSSFADE, 0),
         )
 
     fun save(settings: UserSettings) {
@@ -111,9 +142,14 @@ class SettingsStore(
             putString(PROXY_PORT, settings.proxyPort)
             putString(PROXY_USER, settings.proxyUser)
             putString(PROXY_PASSWORD, settings.proxyPassword)
+            putString(PROXY_TYPE, settings.proxyType.name)
             putBoolean(SEEDING, settings.seeding)
+            putBoolean(CACHE_DOWNLOADED, settings.cacheDownloaded)
+            putBoolean(CACHE_PLAYED, settings.cachePlayed)
+            putString(CACHE_LIMIT_GB, settings.cacheLimitGb)
             putString(SOULSEEK_LOGIN, settings.soulseekLogin)
             putString(SOULSEEK_PASSWORD, settings.soulseekPassword)
+            putInt(CROSSFADE, settings.crossfadeSeconds)
         }
     }
 
@@ -129,6 +165,27 @@ class SettingsStore(
             putLong(LAST_POSITION, last.positionMs)
         }
     }
+
+    /** How much each torrent was used, by infohash: what the cache limit deletes last. */
+    var uses: Map<String, Use>
+        get() {
+            val json = JSONObject(prefs.getString(USES, "{}").orEmpty())
+            return json.keys().asSequence().associateWith {
+                json.getJSONArray(it).let { use -> Use(use.getDouble(0), use.getLong(1)) }
+            }
+        }
+        set(value) {
+            val json = JSONObject(value.mapValues { (_, use) -> JSONArray().put(use.score).put(use.atMs) })
+            prefs.edit { putString(USES, json.toString()) }
+        }
+
+    // shortcut: one entry per distinct track ever played, never trimmed (about 60 bytes each); trim it to the
+    // .torrent cache if it reaches tens of thousands.
+
+    /** Torrent tracks the user listened to, as media URIs: [keepFile] tells them from the rest. */
+    var played: Set<String>
+        get() = prefs.getStringSet(PLAYED, null).orEmpty()
+        set(value) = prefs.edit { putStringSet(PLAYED, value) }
 
     /** The listening history: played albums with their releases, newest first. */
     fun library(): List<SavedAlbum> = parseLibrary(prefs.getString(LIBRARY, "[]").orEmpty())
@@ -166,6 +223,7 @@ class SettingsStore(
         const val PROXY_PORT = "proxy_port"
         const val PROXY_USER = "proxy_user"
         const val PROXY_PASSWORD = "proxy_password"
+        const val PROXY_TYPE = "proxy_type"
         const val LAST_HASH = "last_hash"
         const val LAST_FILE = "last_file"
         const val LAST_POSITION = "last_position"
@@ -173,7 +231,13 @@ class SettingsStore(
         const val LIKED = "liked"
         const val QUERIES = "queries"
         const val SEEDING = "seeding"
+        const val CACHE_DOWNLOADED = "cache_downloaded"
+        const val CACHE_PLAYED = "cache_played"
+        const val PLAYED = "played"
+        const val CACHE_LIMIT_GB = "cache_limit_gb"
+        const val USES = "uses"
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
+        const val CROSSFADE = "crossfade_seconds"
     }
 }

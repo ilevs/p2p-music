@@ -42,6 +42,19 @@
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="magnet" />
+        <data android:scheme="slsk" />
+      </intent-filter>
+      <!-- Shared links (playback/ShareLink.kt). Not verified App Links: Android 12+ opens them in the browser unless
+        the user allows the app to open them, and the page then opens the app. The second path survives a rename
+        of the repository to peerlude. Verifying needs ilevs.github.io/.well-known/assetlinks.json, a separate repo. -->
+      <intent-filter android:autoVerify="false">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" />
+        <data android:host="ilevs.github.io" />
+        <data android:pathPrefix="/p2p-music/open" />
+        <data android:pathPrefix="/peerlude/open" />
       </intent-filter>
       <!-- "Play <artist>" by voice; the query itself reaches the media session. -->
       <intent-filter>

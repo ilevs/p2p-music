@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.parseAlbums
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -384,7 +385,7 @@ internal fun findFolders(
     return soulseekFolders(album, files).sortedBy { it[0].user in soulseek.failedUsers }.take(FOLDERS_LISTED)
 }
 
-private fun connectSoulseek(
+internal fun connectSoulseek(
     soulseek: SoulseekEngine,
     user: UserSettings,
     why: String,

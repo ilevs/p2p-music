@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -36,8 +37,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.cast.CastController
+import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.playback.StreamController
+
+// The cover's share of its square; the glow shows in the rest.
+private const val COVER_PART = 0.82f
 
 /** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
 @Composable
@@ -46,6 +51,7 @@ fun PlayerScreen(
     catalog: CatalogController,
     cast: CastController,
     onClose: () -> Unit,
+    onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -74,8 +80,8 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                PlayerCover(playback.coverUrl, Modifier.fillMaxHeight())
-                PlayerControls(controller, catalog, playback, Modifier.weight(1f))
+                PlayerCover(controller, playback, Modifier.fillMaxHeight())
+                PlayerControls(controller, catalog, playback, onAlbum, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -84,28 +90,33 @@ fun PlayerScreen(
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    PlayerCover(playback.coverUrl)
+                    PlayerCover(controller, playback)
                 }
-                PlayerControls(controller, catalog, playback, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, onAlbum, Modifier.fillMaxWidth())
             }
         }
     }
 }
 
+/** The cover, a little inside its square, over a glow in its colours that pulses with the music. */
 @Composable
 private fun PlayerCover(
-    url: String?,
+    controller: StreamController,
+    playback: Playback,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.aspectRatio(1f)) { url?.let { Cover(it, Modifier.fillMaxSize()) } }
+    AmbientGlow(playback.coverUrl, controller.meter, playback.isPlaying, modifier.aspectRatio(1f)) {
+        playback.coverUrl?.let { Cover(it, Modifier.fillMaxSize(COVER_PART).clip(MaterialTheme.shapes.medium)) }
+    }
 }
 
-/** The track and its artist, the album's heart, seeking, and the buttons. */
+/** The track and its artist with sharing and a menu, seeking, the buttons with the album's heart, play modes. */
 @Composable
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
     playback: Playback,
+    onAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -126,10 +137,12 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            album?.let { LikeButton(it, catalogState.liked.any { liked -> liked.id == it.id }, catalog::toggleLike) }
+            ShareButton(controller, listOfNotNull(playback.title, album?.artist).joinToString(" — "))
+            PlayerMenu(controller, onAlbum)
         }
         Seek(controller, playback)
-        Transport(controller, playback)
+        Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
+        PlayModes(controller.player)
     }
 }
 
@@ -167,19 +180,27 @@ private fun Seek(
 private fun Transport(
     controller: StreamController,
     playback: Playback,
+    album: Album?,
+    isLiked: Boolean,
+    onLike: (Album) -> Unit,
 ) {
     val player = controller.player
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        DislikeButton(player)
         IconButton(onClick = player::seekToPreviousMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }
         PlayPauseButton(player, playback.isPlaying, Modifier.size(72.dp))
         IconButton(onClick = player::seekToNextMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
+        }
+        // The heart's place stays when the track has no catalog album, so the buttons do not shift.
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            album?.let { LikeButton(it, isLiked, onLike) }
         }
     }
 }
