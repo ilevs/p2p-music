@@ -178,18 +178,23 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
-# Share offers the system's share sheet with the release's link; back closes it.
+# Share hands the release's link to the system: its share sheet, or straight to the only app that takes text
+# (Messaging on the emulator). Back returns to the player.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
 for _ in $(seq 20); do
   sleep 1
-  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -qiE "chooser|resolver" && break
+  adb shell dumpsys window | grep "mCurrentFocus" | grep -v "$package" | grep -q "Window{" && break
 done || {
   adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
   fail "The share button did not open the share sheet"
 }
 adb exec-out screencap -p > screen-share.png
+adb shell logcat -d -s peerlude:I | grep -q "share: magnet:?xt=urn:btih:$hash" || fail "Share did not send the release's magnet"
 adb shell input keyevent 4
-await_desc "Свернуть плеер" 10 || fail "Back from the share sheet did not return to the player"
+await_desc "Свернуть плеер" 10 || {
+  adb shell input keyevent 4
+  await_desc "Свернуть плеер" 10
+} || fail "Back from the share sheet did not return to the player"
 python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
 await_length "1:30" "The previous track does not play from the player"
 python3 "$here/tap.py" "Следующий трек" || fail "No next button in the player"
