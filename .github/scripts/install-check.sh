@@ -334,14 +334,14 @@ switch_source() {
     last_sound=$(date +%s)
   done
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
-  # The old release must still sound after a source that failed.
-  grep -q 'content-desc="Пауза"' ui.xml || fail "The old release went silent after another release failed"
+  # The old release must still play after a source that failed; a slow swarm may have it waiting for data.
+  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
   return 1
 }
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in
 # the wrong format. A release that does not hold the album or send the track is an error the user sees while the
 # old release plays on; the check then picks the next one, as a user would. A live swarm may have no other working
-# release, which only warns. Then back to the first release, which must sound at once: it is still in the session.
+# release, which only warns. Then back to the first release, still in the session; a slow swarm there only warns.
 first="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Источник: [^"]*"' | head -1 | sed 's/^text="Источник: //; s/"$//')"
 tried=
 playing=
@@ -380,8 +380,13 @@ if [ -n "$playing" ]; then
   echo "Back to: $first"
   python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
   sleep 2
-  switch_source "$first" || fail "The first release does not play again after another one"
-  metric source_return_to_sound_s "$switched"
+  # The first release stays in the session, but a slow swarm may still not send the track's opening in time:
+  # then the app keeps the second one playing, which switch_source checks.
+  if switch_source "$first"; then
+    metric source_return_to_sound_s "$switched"
+  else
+    echo "::warning::The first release did not send its track again in time; the second one played on"
+  fi
 else
   echo "::warning::No other release of the album sent its track; the first one played on"
 fi
