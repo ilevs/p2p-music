@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,25 +24,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.playback.StreamController
+
+/** What the library shows: albums, their artists, or the tracks on the device. */
+private enum class Shelf(
+    @StringRes val label: Int,
+) {
+    Albums(R.string.albums),
+    Artists(R.string.artists),
+    Cached(R.string.cached_tracks),
+}
 
 /**
  * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
- * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of).
+ * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of);
+ * or the tracks on the device. The search above filters each of them.
  */
 @Composable
 fun LibraryScreen(
     catalog: CatalogController,
+    stream: StreamController,
+    settings: SettingsStore,
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
-    var showArtists by rememberSaveable { mutableStateOf(false) }
+    var shelf by rememberSaveable { mutableStateOf(Shelf.Albums) }
     var artist by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    val liked = state.liked.map { it.id }.toSet()
     // As typed, the albums whose title or artist holds the text.
     val ofArtist = { albums: List<Album> ->
         albums.filter {
@@ -49,14 +63,10 @@ fun LibraryScreen(
                 "${it.artist} ${it.title}".contains(query.trim(), ignoreCase = true)
         }
     }
-    val likedAlbums = ofArtist(state.liked)
-    val history = ofArtist(state.library.filterNot { it.id in liked })
-    val likedArtists = state.likedArtists.map { it.artist }.toSet()
-    val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
     val onArtistTap = { name: String ->
         if ((state.liked + state.library).any { it.artist == name }) {
             artist = name
-            showArtists = false
+            shelf = Shelf.Albums
         } else {
             onArtist(name)
         }
@@ -72,53 +82,75 @@ fun LibraryScreen(
             hint = R.string.library_search_hint,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
-        LibraryChips(showArtists, artist) {
-            showArtists = it
-            artist = null
+        LibraryChips(shelf, artist, onAllArtists = { artist = null }) {
+            shelf = it
+            if (it != Shelf.Albums) artist = null
         }
-        LazyColumn {
-            if (showArtists) {
-                val all = ofArtist(state.likedArtists + state.liked + state.library)
-                artistItems(all, likedArtists, onArtistTap, onArtistLike)
-            } else {
-                if (artist == null && state.likedArtists.isNotEmpty()) {
-                    item { Header(R.string.liked_artists) }
-                    artistItems(ofArtist(state.likedArtists), likedArtists, onArtistTap, onArtistLike)
-                }
-                if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
-                albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
-                if (history.isNotEmpty()) item { Header(R.string.history) }
-                albumItems(history, liked, onAlbum, catalog::toggleLike)
-            }
-            if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
-                item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
-            }
+        if (shelf == Shelf.Cached) {
+            CachedTracks(stream, settings, query)
+        } else {
+            LibraryList(catalog, shelf == Shelf.Artists, artist, ofArtist, onAlbum, onArtistTap)
         }
     }
 }
 
-/** Albums or artists; the artist picked from the artists, whose tap shows all albums again. */
+/** The albums or, with [artists], the artists of the library and the liked ones; [ofArtist] filters each list. */
+@Composable
+private fun LibraryList(
+    catalog: CatalogController,
+    artists: Boolean,
+    artist: String?,
+    ofArtist: (List<Album>) -> List<Album>,
+    onAlbum: (Album) -> Unit,
+    onArtist: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by catalog.state.collectAsState()
+    val liked = state.liked.map { it.id }.toSet()
+    val likedArtists = state.likedArtists.map { it.artist }.toSet()
+    val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
+    LazyColumn(modifier = modifier) {
+        if (artists) {
+            val all = ofArtist(state.likedArtists + state.liked + state.library)
+            artistItems(all, likedArtists, onArtist, onArtistLike)
+        } else {
+            if (artist == null && state.likedArtists.isNotEmpty()) {
+                item { Header(R.string.liked_artists) }
+                artistItems(ofArtist(state.likedArtists), likedArtists, onArtist, onArtistLike)
+            }
+            val likedAlbums = ofArtist(state.liked)
+            if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
+            albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
+            val history = ofArtist(state.library.filterNot { it.id in liked })
+            if (history.isNotEmpty()) item { Header(R.string.history) }
+            albumItems(history, liked, onAlbum, catalog::toggleLike)
+        }
+        if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
+            item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
+        }
+    }
+}
+
+/** The shelves; the artist picked from the artists, whose tap shows all albums again. */
 @Composable
 private fun LibraryChips(
-    showArtists: Boolean,
+    shelf: Shelf,
     artist: String?,
-    onArtists: (Boolean) -> Unit,
+    onAllArtists: () -> Unit,
+    onShelf: (Shelf) -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = !showArtists,
-            onClick = { onArtists(false) },
-            label = { Text(stringResource(R.string.albums)) },
-        )
-        FilterChip(
-            selected = showArtists,
-            onClick = { onArtists(true) },
-            label = { Text(stringResource(R.string.artists)) },
-        )
+        Shelf.entries.forEach {
+            FilterChip(
+                selected = shelf == it,
+                onClick = { onShelf(it) },
+                label = { Text(stringResource(it.label)) },
+            )
+        }
         artist?.let {
             InputChip(
                 selected = true,
-                onClick = { onArtists(false) },
+                onClick = onAllArtists,
                 label = { Text(it) },
                 trailingIcon = { Icon(Icons.Filled.Clear, stringResource(R.string.clear)) },
             )

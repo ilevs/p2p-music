@@ -188,6 +188,11 @@ class SettingsStore(
         get() = prefs.getStringSet(PLAYED, null).orEmpty()
         set(value) = prefs.edit { putStringSet(PLAYED, value) }
 
+    /** Torrent tracks that finished downloading, as media URIs; ones deleted since go when the list is shown. */
+    var done: Set<String>
+        get() = prefs.getStringSet(DONE, null).orEmpty()
+        set(value) = prefs.edit { putStringSet(DONE, value) }
+
     /** The listening history: played albums with their releases, newest first. */
     fun library(): List<SavedAlbum> = parseLibrary(prefs.getString(LIBRARY, "[]").orEmpty())
 
@@ -240,6 +245,7 @@ class SettingsStore(
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"
         const val PLAYED = "played"
+        const val DONE = "done"
         const val CACHE_LIMIT_GB = "cache_limit_gb"
         const val USES = "uses"
         const val SOULSEEK_LOGIN = "soulseek_login"

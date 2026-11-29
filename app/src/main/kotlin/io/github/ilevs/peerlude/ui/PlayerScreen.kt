@@ -23,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.playback.StreamController
 
 // The cover's share of its square; the glow shows in the rest.
@@ -51,6 +54,7 @@ fun PlayerScreen(
     controller: StreamController,
     catalog: CatalogController,
     cast: CastController,
+    lrclib: LrcLib,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
@@ -59,6 +63,13 @@ fun PlayerScreen(
     val playback by playbackState(controller)
     val catalogState by catalog.state.collectAsState()
     val album = catalogState.album(playback.albumId)
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    // Fetched as the player opens, so the lyrics button shows them at once.
+    val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
+    val onLyrics = { show: Boolean -> showLyrics = show }
+    val controls = @Composable { controlsModifier: Modifier ->
+        PlayerControls(controller, catalog, playback, onAlbum, onArtist, showLyrics, onLyrics, controlsModifier)
+    }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
@@ -82,8 +93,12 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                PlayerCover(controller, playback, Modifier.fillMaxHeight())
-                PlayerControls(controller, catalog, playback, onAlbum, onArtist, Modifier.weight(1f))
+                if (showLyrics) {
+                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    PlayerCover(controller, playback, Modifier.fillMaxHeight())
+                }
+                controls(Modifier.weight(1f))
             }
         } else {
             Column(
@@ -91,10 +106,14 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f),
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
-                Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    PlayerCover(controller, playback)
+                if (showLyrics) {
+                    LyricsView(controller, lyrics, Modifier.weight(1f).fillMaxWidth())
+                } else {
+                    Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                        PlayerCover(controller, playback)
+                    }
                 }
-                PlayerControls(controller, catalog, playback, onAlbum, onArtist, Modifier.fillMaxWidth())
+                controls(Modifier.fillMaxWidth())
             }
         }
     }
@@ -120,6 +139,8 @@ private fun PlayerControls(
     playback: Playback,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
+    showLyrics: Boolean,
+    onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -147,7 +168,7 @@ private fun PlayerControls(
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
-        PlayModes(controller.player)
+        PlayModes(controller.player, showLyrics, onLyrics)
     }
 }
 
