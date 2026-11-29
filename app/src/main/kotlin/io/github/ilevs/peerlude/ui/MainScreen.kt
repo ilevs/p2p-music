@@ -59,7 +59,8 @@ fun MainScreen(
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
     val top = screens.lastOrNull()
-    val open = { screen: Screen -> screens = screens.filterNot { it == screen } + screen }
+    // Opening a screen from the full player (the album, a shared link) closes the player too.
+    val open = { screen: Screen -> screens = screens.filterNot { it == screen || it == Screen.Player } + screen }
     val select = { item: Tab ->
         tab = item
         screens = emptyList()

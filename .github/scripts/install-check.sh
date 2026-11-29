@@ -201,13 +201,10 @@ python3 "$here/tap.py" "Следующий трек" || fail "No next button in 
 next_tapped=$(date +%s)
 await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-# The album's name on top opens its tracks; back returns to the player.
+# The album's name on top closes the player into the album's tracks.
 python3 "$here/tap.py" "Альбом «" || fail "No album name on top of the player"
 await_desc "Трек 1. " 10 || fail "A tap on the album name did not open the album"
-adb shell input keyevent 4
-await_desc "Свернуть плеер" 10 || fail "Back from the album did not return to the player"
-python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+await_desc "Свернуть плеер" 1 && fail "The album name left the player open"
 echo "::endgroup::"
 
 echo "::group::Open a shared link"
