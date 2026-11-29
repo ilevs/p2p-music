@@ -82,7 +82,7 @@ class CatalogTest {
     }
 
     @Test
-    fun picksSoulseekFoldersWithAFreeSlotThenTheFastest() {
+    fun picksSoulseekFoldersWithAFreeSlotThenTheShortestQueueThenTheFastest() {
         val album = Album("1", "Группа крови", "Кино", "1988")
 
         fun file(
@@ -90,7 +90,8 @@ class CatalogTest {
             path: String,
             slots: Int,
             speed: Int,
-        ) = SoulseekFile(user, path, 1, slots, speed)
+            queue: Int = 0,
+        ) = SoulseekFile(user, path, 1, slots, speed, queue)
         val busy = file("busy", "Музыка\\Кино\\1988 Группа крови\\01 Группа крови.mp3", 0, 9_000_000)
         val slow2 = file("slow", "Кино\\Группа крови\\02 Закрой за мной дверь.mp3", 1, 100)
         val slow1 = file("slow", "Кино\\Группа крови\\01 Группа крови.mp3", 1, 100)
@@ -98,9 +99,10 @@ class CatalogTest {
         val cover = file("fast", "Кино - Группа крови (1988)\\cover.jpg", 1, 5_000)
         val otherAlbum = file("other", "Кино\\Звезда по имени Солнце\\01 Группа крови.mp3", 1, 9_000)
         val otherArtist = file("cover", "Tribute\\Группа крови\\01.mp3", 1, 9_000)
+        val queued = file("queued", "Кино\\Группа крови\\01.flac", 1, 50_000, queue = 12)
         assertEquals(
-            listOf(listOf(fast), listOf(slow1, slow2), listOf(busy)),
-            soulseekFolders(album, listOf(busy, slow2, slow1, fast, cover, otherAlbum, otherArtist)),
+            listOf(listOf(fast), listOf(slow1, slow2), listOf(queued), listOf(busy)),
+            soulseekFolders(album, listOf(busy, slow2, queued, slow1, fast, cover, otherAlbum, otherArtist)),
         )
     }
 

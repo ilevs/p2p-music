@@ -349,6 +349,19 @@ switch_source() {
   grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
   return 1
 }
+# The first source in the open menu (dumped to ui.xml) whose details hold <marker>, not playing now ("Сейчас · ...")
+# and not among <tried>, one per line: the menu's title and details are two texts one after the other.
+menu_source() {
+  python3 - ui.xml "$1" "$2" <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
+tried = sys.argv[3].split("\n")
+for title, details in zip(texts, texts[1:]):
+    if sys.argv[2] in details and not details.startswith("Сейчас") and title not in tried:
+        print(title)
+        break
+PY
+}
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in
 # the wrong format. A release that does not hold the album or send the track is an error the user sees while the
 # old release plays on; the check then picks the next one, as a user would. A live swarm may have no other working
@@ -363,18 +376,7 @@ for attempt in 1 2 3; do
     sleep 1
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null
     adb shell cat /sdcard/ui.xml > ui.xml
-    # The first release below the one playing ("Сейчас · ...") that was not tried yet: the menu's title and
-    # details are two texts one after the other.
-    other="$(python3 - ui.xml "$tried" <<'PY'
-import sys, xml.etree.ElementTree as ET
-texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
-tried = sys.argv[2].split("\n")
-for title, details in zip(texts, texts[1:]):
-    if " МБ · Сиды: " in details and not details.startswith("Сейчас") and title not in tried:
-        print(title)
-        break
-PY
-)"
+    other="$(menu_source " МБ · Сиды: " "$tried")"
     [ -n "$other" ] && break
   done
   [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; break; }
@@ -624,6 +626,39 @@ if [ -z "$playing" ]; then
 fi
 adb exec-out screencap -p > screen-soulseek.png
 adb shell pidof "$package" > /dev/null || fail "The app died while playing from Soulseek"
+echo "::endgroup::"
+
+# Then one user's folder from the album's source menu instead of the automatic Soulseek choice. The menu lists the
+# folders once Soulseek answers. Users are often busy or queue us, so a folder that sends nothing only warns, as
+# long as the automatic choice plays on.
+echo "::group::Pick a Soulseek folder in the source menu"
+tried=
+playing=
+listed=$(date +%s)
+for attempt in 1 2; do
+  python3 "$here/tap.py" "Источник: " || fail "No source menu in the player"
+  other=
+  for _ in $(seq 40); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml > ui.xml
+    other="$(menu_source " МБ/с · " "$tried")"
+    [ -n "$other" ] && break
+  done
+  # Back closes the menu, so the next step finds the tabs.
+  [ -n "$other" ] || { grep -oE 'text="[^"]+"' ui.xml | head -30; adb shell input keyevent 4; break; }
+  [ "$attempt" = 1 ] && metric soulseek_folders_listed_s "$listed"
+  tried="$tried$other"$'\n'
+  echo "Folder $attempt: $other"
+  switch_source "$other" && { playing=yes; break; }
+done
+echo "METRIC soulseek_menu_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-soulseek-menu.png
+if [ -n "$playing" ]; then
+  metric soulseek_menu_folder_to_sound_s "$switched"
+else
+  echo "::warning::No Soulseek folder of the source menu sent its track; the automatic choice played on"
+fi
 echo "::endgroup::"
 
 # The releases tab with the trackers still failing: it must list Soulseek folders, and a tapped folder must play.

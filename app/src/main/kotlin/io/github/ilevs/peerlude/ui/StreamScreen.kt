@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.SoulseekSource
+import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
 
@@ -156,11 +157,12 @@ private fun SourcePicker(
             val sources = if (catalogState.sourcesOf == albumId) catalogState.sources else emptyList()
             sources.forEach { source ->
                 val size = source.sizeBytes / BYTES_PER_MB
+                val folder = catalogState.folders[source.id]
                 val details =
-                    if (source == SoulseekSource) {
-                        stringResource(R.string.soulseek_details)
-                    } else {
-                        stringResource(R.string.result_details, source.source, size, source.seeds)
+                    when {
+                        source == SoulseekSource -> stringResource(R.string.soulseek_details)
+                        folder != null -> folderDetails(folder)
+                        else -> stringResource(R.string.result_details, source.source, size, source.seeds)
                     }
                 val current = source == picked
                 DropdownMenuItem(
@@ -183,6 +185,26 @@ private fun SourcePicker(
             }
         }
     }
+}
+
+// Who shares a Soulseek folder, in what format, and how soon they would send it.
+@Composable
+private fun folderDetails(folder: List<SoulseekFile>): String {
+    val first = folder[0]
+    val wait =
+        if (first.freeSlots > 0 && first.queue == 0) {
+            stringResource(R.string.soulseek_slot_free)
+        } else {
+            stringResource(R.string.soulseek_queue, first.queue)
+        }
+    return stringResource(
+        R.string.soulseek_folder_details,
+        first.user,
+        first.name.substringAfterLast('.').uppercase(),
+        folder.sumOf(SoulseekFile::size) / BYTES_PER_MB,
+        first.speed / BYTES_PER_MB,
+        wait,
+    )
 }
 
 @Composable

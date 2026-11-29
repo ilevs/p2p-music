@@ -12,7 +12,7 @@ private const val SEARCH_MS = 15_000L
 private const val SEARCH_POLL_MS = 250L
 private const val POLL_MS = 100L
 private const val LISTEN_PORT = 2234
-private const val FIELDS = 5
+private const val FIELDS = 6
 private const val MAX_NAME = 100
 private val UnsafeName = Regex("[^\\p{L}\\p{N} ._-]+")
 
@@ -23,6 +23,8 @@ data class SoulseekFile(
     val size: Long,
     val freeSlots: Int = 0,
     val speed: Int = 0,
+    /** Uploads waiting at the user before ours would start. */
+    val queue: Int = 0,
 ) {
     /** The remote folder; Soulseek paths use backslashes. */
     val folder: String get() = path.take(maxOf(path.lastIndexOf('\\'), path.lastIndexOf('/'), 0))
@@ -55,8 +57,9 @@ private fun decode(text: String) = URLDecoder.decode(text, Charsets.UTF_8.name()
 private const val USER = 0
 private const val SLOTS = 1
 private const val SPEED = 2
-private const val SIZE = 3
-private const val PATH = 4
+private const val QUEUE = 3
+private const val SIZE = 4
+private const val PATH = 5
 
 internal fun parseSearch(lines: String): List<SoulseekFile> =
     lines
@@ -65,7 +68,8 @@ internal fun parseSearch(lines: String): List<SoulseekFile> =
         .filter { it.size == FIELDS }
         .mapNotNull { f ->
             f[SIZE].toLongOrNull()?.let {
-                SoulseekFile(f[USER], f[PATH], it, f[SLOTS].toIntOrNull() ?: 0, f[SPEED].toIntOrNull() ?: 0)
+                val number = { field: Int -> f[field].toIntOrNull() ?: 0 }
+                SoulseekFile(f[USER], f[PATH], it, number(SLOTS), number(SPEED), number(QUEUE))
             }
         }.toList()
 

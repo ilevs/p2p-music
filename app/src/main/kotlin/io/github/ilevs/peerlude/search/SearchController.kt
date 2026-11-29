@@ -88,15 +88,7 @@ class SearchController(
         if (result.id !in folders) return torrentAlbum(source.open(result, engine), null)
         // One user often keeps us queued for minutes; the same release under the same folder name sits with others.
         val twins = folders.values.filter { folderResult(it).title.equals(result.title, ignoreCase = true) }
-        // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
-        val files =
-            soulseek.raceFolders(twins, RACE_MS)
-                ?: throw IOException(
-                    "$SOULSEEK: никто из ${twins.size} с папкой «${result.title}» не начал отдавать, выберите другую",
-                )
-        // In order: the user sends them one after another, so each next track is on disk before it is needed.
-        files.drop(1).forEach { runCatching { soulseek.download(it) } }
-        return OpenedAlbum(null, result.title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+        return openFolder(soulseek, twins, result.title)
     }
 
     // Folders that match [query] as results, and what Soulseek answered, for the message.
@@ -133,6 +125,23 @@ class SearchController(
             }
         }
     }
+}
+
+/** The first of [twins] (one folder [title] at several users) to send, its tracks downloading in order. Blocking. */
+internal fun openFolder(
+    soulseek: SoulseekEngine,
+    twins: List<List<SoulseekFile>>,
+    title: String,
+): OpenedAlbum {
+    // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
+    val files =
+        soulseek.raceFolders(twins, RACE_MS)
+            ?: throw IOException(
+                "$SOULSEEK: никто из ${twins.size} с папкой «$title» не начал отдавать, выберите другую",
+            )
+    // In order: the user sends them one after another, so each next track is on disk before it is needed.
+    files.drop(1).forEach { runCatching { soulseek.download(it) } }
+    return OpenedAlbum(null, title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
 
 internal fun folderId(folder: List<SoulseekFile>): String = "$SOULSEEK:${folder[0].user}:${folder[0].folder}"

@@ -51,8 +51,8 @@ internal fun albumFiles(
 }
 
 /**
- * Soulseek folders that hold [album], one per user, tracks in order: those with a free upload slot first,
- * then the fastest, since the first track should start in seconds.
+ * Soulseek folders that hold [album], one per user, tracks in order, ranked as [audioFolders]: the first track
+ * should start in seconds.
  */
 internal fun soulseekFolders(
     album: Album,
@@ -64,14 +64,21 @@ internal fun soulseekFolders(
         .distinctBy { it[0].user }
 }
 
-/** The audio files of [files] by user and folder, tracks in order; a free upload slot first, then the fastest. */
+/**
+ * The audio files of [files] by user and folder, tracks in order: a free upload slot first, then the shortest
+ * queue (a free slot on paper still often means a queue), then the fastest.
+ */
 internal fun audioFolders(files: List<SoulseekFile>): List<List<SoulseekFile>> =
     files
         .filter { isAudioFile(it.name) }
         .groupBy { it.user to it.folder }
         .values
         .map { folder -> folder.sortedBy { it.name } }
-        .sortedWith(compareByDescending<List<SoulseekFile>> { it[0].freeSlots > 0 }.thenByDescending { it[0].speed })
+        .sortedWith(
+            compareByDescending<List<SoulseekFile>> { it[0].freeSlots > 0 }
+                .thenBy { it[0].queue }
+                .thenByDescending { it[0].speed },
+        )
 
 /** Enough answers to start racing: that many users with the album and a free slot. */
 internal fun enoughToRace(
