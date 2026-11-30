@@ -42,7 +42,6 @@ class PrefetchTest {
 
     private companion object {
         const val HASH_BYTES = 20
-        // TorrentEngine keeps 40.
         const val MORE_THAN_KEPT = 40
         const val WAIT_MS = 10_000L
     }
