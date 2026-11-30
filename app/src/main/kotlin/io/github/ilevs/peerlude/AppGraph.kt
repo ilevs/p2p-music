@@ -27,6 +27,7 @@ import io.github.ilevs.peerlude.catalog.Deezer
 import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
+import io.github.ilevs.peerlude.catalog.ListenBrainz
 import io.github.ilevs.peerlude.catalog.LocalTrack
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.LyricLine
@@ -289,6 +290,7 @@ class AppGraph(
                 val network = context.getSystemService(ConnectivityManager::class.java)
                 network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NET_CAPABILITY_INTERNET) == true
             },
+            similarArtists = ListenBrainz(catalogClient, musicBrainz)::similarArtists,
         )
 
     /** Opens the catalogs' connections before a search needs them: TLS through a VPN costs several round trips. */
