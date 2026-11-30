@@ -39,6 +39,7 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.SoulseekSource
 import io.github.ilevs.peerlude.engine.SoulseekFile
+import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
 import io.github.ilevs.peerlude.search.SearchResult
@@ -99,19 +100,46 @@ private fun TrackList(
         withFrameNanos {} // the list lays its rows out in the next frame
         runCatching { firstTrack.requestFocus() }
     }
+    val catalogState by catalog.state.collectAsState()
+    // The catalog's tracks show at once, before a release is found; a release none of whose files matched them
+    // lists its own files, as before catalogs had track lists.
+    val tracks =
+        catalogState.tracks[state.albumId]
+            .orEmpty()
+            .takeIf { state.files.isEmpty() || state.files.any { it.track != null } }
+            .orEmpty()
+    val extra = state.files.filter { it.track == null }
     val playingId = playingMediaId(controller.player)
     val ids = remember(state) { controller.queueItems().map { it.mediaId } }
     val sides = Modifier.padding(horizontal = 16.dp)
+    val playing = { file: AudioFile? ->
+        file != null && playingId != null && ids.getOrNull(state.files.indexOf(file)) == playingId
+    }
+    val focus = { file: AudioFile? ->
+        if (file != null && file == state.files.firstOrNull()) Modifier.focusRequester(firstTrack) else Modifier
+    }
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.albumId?.let { album -> item { SourcePicker(catalog, album, state.torrentName, sides) } }
-        item { StatusText(state, sides) }
-        itemsIndexed(state.files, key = { _, file -> file.index }) { i, file ->
+        // The release's name is on the source button above: ilia saw it twice, 2026-11-29.
+        item { StatusText(state, sides, showName = false) }
+        itemsIndexed(tracks, key = { i, _ -> "track/$i" }) { i, track ->
+            val file = state.files.firstOrNull { it.track == track }
             TrackRow(
                 number = i + 1,
+                title = file?.title ?: track,
+                playing = playing(file),
+                onClick = file?.let { { controller.play(it) } },
+                modifier = focus(file),
+                searching = state.isLoading,
+            )
+        }
+        itemsIndexed(extra, key = { _, file -> "file/${file.index}" }) { i, file ->
+            TrackRow(
+                number = tracks.size + i + 1,
                 title = file.title,
-                playing = playingId != null && ids.getOrNull(i) == playingId,
+                playing = playing(file),
                 onClick = { controller.play(file) },
-                modifier = if (i == 0) Modifier.focusRequester(firstTrack) else Modifier,
+                modifier = focus(file),
             )
         }
     }
@@ -217,6 +245,7 @@ private fun folderDetails(folder: List<SoulseekFile>): String {
 internal fun StatusText(
     state: StreamState,
     modifier: Modifier = Modifier,
+    showName: Boolean = true,
 ) {
     val text =
         when {
@@ -225,7 +254,8 @@ internal fun StatusText(
             state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
             state.torrentName != null && state.files.isEmpty() -> stringResource(R.string.no_audio)
-            else -> state.torrentName.orEmpty()
+            showName -> state.torrentName.orEmpty()
+            else -> ""
         }
-    Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
+    if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }

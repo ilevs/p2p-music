@@ -173,7 +173,7 @@ private fun ScreenContent(
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
         Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, toAlbum, modifier)
-        Screen.Debug -> DebugScreen(graph.stream, onOpen = { onScreen(Screen.Album) }, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
     }
@@ -201,10 +201,6 @@ private fun TabContent(
                 controller = graph.search,
                 recs = graph.recs,
                 onAlbum = openAlbum,
-                onOpen = { result ->
-                    graph.stream.openAlbum(null) { graph.search.open(result) }
-                    onScreen(Screen.Album)
-                },
                 onLink = { link ->
                     graph.stream.open(link)
                     onScreen(Screen.Album)
