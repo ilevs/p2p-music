@@ -199,6 +199,10 @@ private fun TabContent(
                     graph.stream.open(link)
                     onScreen(Screen.Album)
                 },
+                onTrack = { track ->
+                    graph.catalog.open(track.album, track.title)
+                    onScreen(Screen.Album)
+                },
                 modifier = modifier,
             )
         }

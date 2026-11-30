@@ -654,6 +654,40 @@ done || {
   fail "A tap on the artist does not list the artist's albums"
 }
 metric artist_tap_to_albums_s "$artist_tapped"
+# A track found in the tracks tab: its tap opens the track's album and plays that track, with no second tap.
+# The chips scroll sideways on a narrow screen: the last one can be past the edge.
+python3 "$here/tap.py" "=Треки" || {
+  width="$(adb shell wm size | grep -o '[0-9]*x' | tail -1 | tr -d x)"
+  y="$(adb shell uiautomator dump /dev/tty | grep -oE 'text="Альбомы"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' |
+    grep -oE '\[[0-9]+,[0-9]+\]' | tr -d '[]' | awk -F, '{s+=$2} END {print int(s/2)}')"
+  adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
+  python3 "$here/tap.py" "=Треки"
+} || fail "No tracks chip"
+python3 "$here/tap.py" "Строка поиска" || fail "No search field"
+# shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
+adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
+adb shell input text "Pink%sFloyd%sComfortably%sNumb"
+python3 "$here/tap.py" "Найти" || fail "No search button"
+for _ in $(seq 30); do
+  sleep 1
+  python3 "$here/tap.py" "=Comfortably Numb" && break
+done || fail "The tracks tab shows no Comfortably Numb"
+track_found=$(date +%s)
+for _ in $(seq 120); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  # The track's row in the album and its title on the player bar.
+  grep -q 'content-desc="Пауза"' ui.xml && [ "$(grep -oF 'text="Comfortably Numb"' ui.xml | wc -l)" -ge 2 ] && break
+done || {
+  adb exec-out screencap -p > screen-track-search.png
+  grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
+  fail "A track tapped in the search does not play"
+}
+metric search_track_tap_to_sound_s "$track_found"
+# The albums again for the steps below.
+python3 "$here/tap.py" "Поиск" || fail "No search tab"
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip"
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"

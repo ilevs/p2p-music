@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.catalog.FoundTrack
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.playback.linkTarget
@@ -44,14 +46,15 @@ private const val CATALOG_PAUSE_MS = 500L
 private const val POPULAR_SHOWN = 10
 private val ARTIST_TILE_WIDTH = 104.dp
 
-/** What the results show: the artists named in the query and then albums, the albums alone, or their artists. The
- * trackers' raw releases are on the debug screen. */
+/** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
+ * tracks. The trackers' raw releases are on the debug screen. */
 private enum class Kind(
     @param:StringRes val title: Int,
 ) {
     Top(R.string.top),
     Albums(R.string.albums),
     Artists(R.string.artists),
+    Tracks(R.string.tracks),
 }
 
 /** Albums from the catalog, the app picks the release; a pasted link opens. */
@@ -62,6 +65,7 @@ fun SearchScreen(
     recs: RecommendController,
     onAlbum: (Album) -> Unit,
     onLink: (String) -> Unit,
+    onTrack: (FoundTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -107,8 +111,9 @@ fun SearchScreen(
             }, onAlbum = onAlbum, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
-                albums = catalogState.albums.takeIf { kind != Kind.Artists }.orEmpty(),
+                albums = catalogState.albums.takeIf { kind == Kind.Top || kind == Kind.Albums }.orEmpty(),
                 artists = artists(kind, catalogState.albums, query),
+                tracks = catalogState.foundTracks.takeIf { kind == Kind.Tracks }.orEmpty(),
                 onArtist = {
                     // The artist's own albums: search for the name alone.
                     query = it
@@ -122,6 +127,10 @@ fun SearchScreen(
                     onAlbum(it)
                 },
                 onLike = catalog::toggleLike,
+                onTrack = {
+                    controller.rememberQuery(query.trim())
+                    onTrack(it)
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -165,7 +174,7 @@ private fun artists(
                 .take(1)
         }
 
-        Kind.Albums -> {
+        Kind.Albums, Kind.Tracks -> {
             emptyList()
         }
     }
@@ -245,11 +254,22 @@ private fun SearchResults(
     onArtist: (String) -> Unit,
     liked: Set<String>,
     onAlbum: (Album) -> Unit,
+    tracks: List<FoundTrack>,
     onLike: (Album) -> Unit,
+    onTrack: (FoundTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier) {
         artistItems(artists, onArtist)
         albumItems(albums, liked, onAlbum, onLike)
+        items(tracks, key = { "track/${it.album.id}/${it.title}" }) { track ->
+            TwoLineRow(
+                title = track.title,
+                details = "${track.album.artist} · ${track.album.title}",
+                onClick = { onTrack(track) },
+                coverUrl = track.album.coverUrl,
+            )
+            HorizontalDivider()
+        }
     }
 }
