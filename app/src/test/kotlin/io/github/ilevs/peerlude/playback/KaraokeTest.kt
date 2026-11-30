@@ -57,6 +57,17 @@ class KaraokeTest {
     }
 
     @Test
+    fun takesInNoMoreThanTheNextChunk() {
+        val model = mdxSeparator { it }
+        val bytes = ByteBuffer.allocate(input.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        input.forEach(bytes::putShort)
+        bytes.flip()
+        Split(RATE, model, { 0f }, noEvents).add(bytes, 2)
+        // The rest stays with the player, which then keeps handing it over and takes the mix meanwhile.
+        assertEquals(model.chunk - model.trim, input.size / 2 - bytes.remaining() / 4)
+    }
+
+    @Test
     fun aModelThatKeepsEverythingGivesTheInputBackInPlace() {
         val out = play(mdxSeparator { it }, voice = 0f)
         assertEquals(input.size, out.size)
