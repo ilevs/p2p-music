@@ -1280,6 +1280,12 @@ for _ in $(seq 10); do
 done
 [ -n "$slsk" ] || fail "Share on a Soulseek track did not send its slsk:// link"
 echo "Shared: $slsk"
+# Back out of the share sheet or the app that took the text: it sits in the app's task and would cover it later.
+for _ in 1 2 3; do
+  adb shell dumpsys window | grep "mCurrentFocus" | grep -q "$package" && break
+  adb shell input keyevent 4
+  sleep 1
+done
 adb shell am force-stop "$package"
 slsk_opened=$(date +%s)
 adb shell "am start -a android.intent.action.VIEW -p $package -d '$slsk'"
