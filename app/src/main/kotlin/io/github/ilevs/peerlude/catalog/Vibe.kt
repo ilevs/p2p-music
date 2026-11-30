@@ -122,9 +122,3 @@ internal fun dislikeKey(
     artist: String,
     title: String,
 ) = normalize(artist) + "|" + titleKey(title)
-
-/** [artists] with fewer [disliked] tracks first; ties keep their order, so the shuffle stays. */
-internal fun byDislikes(
-    artists: List<String>,
-    disliked: Set<String>,
-): List<String> = artists.sortedBy { artist -> disliked.count { it.substringBefore('|') == normalize(artist) } }

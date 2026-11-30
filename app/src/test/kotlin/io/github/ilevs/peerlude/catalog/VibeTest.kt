@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import kotlin.random.Random
 
 class VibeTest {
     private val russian = Locale.forLanguageTag("ru")
@@ -76,10 +77,50 @@ class VibeTest {
     }
 
     @Test
-    fun aDislikedTrackIsKnownUnderAnotherSpellingAndItsArtistComesLast() {
+    fun aDislikedTrackIsKnownUnderAnotherSpelling() {
         // The file's title from the release, the catalog's from Deezer: one track.
         assertEquals(dislikeKey("Кино", "Кукушка"), dislikeKey("КИНО", "Кукушка (Remastered)"))
-        val disliked = setOf(dislikeKey("Kino", "Kukushka"), dislikeKey("Kino", "Gruppa"), dislikeKey("Aria", "X"))
-        assertEquals(listOf("Pink Floyd", "Aria", "Kino"), byDislikes(listOf("Kino", "Pink Floyd", "Aria"), disliked))
+    }
+
+    @Test
+    fun onlyAnEarlySkipCountsAndLessWhileBrowsing() {
+        assertEquals(1.0, skipWeight(5_000, 1), 0.0)
+        assertEquals(0.0, skipWeight(EARLY_SKIP_MS, 1), 0.0)
+        assertEquals(0.3, skipWeight(5_000, 3), 1e-9)
+    }
+
+    @Test
+    fun betaDrawsHaveTheirMean() {
+        val random = Random(1)
+        val mean = (1..20_000).map { beta(3.0, 1.0, random) }.average()
+        assertEquals(0.75, mean, 0.01)
+    }
+
+    @Test
+    fun skippedArtistsComeLaterButStillCome() {
+        val random = Random(7)
+        val scores = mapOf(normalize("Kino") to ArtistScore(minus = 6.0), normalize("Aria") to ArtistScore(plus = 6.0))
+        val orders = (1..2_000).map { byTaste(listOf("Kino", "Aria", "Pink Floyd"), scores, emptySet(), random) }
+        val firsts = orders.groupingBy { it.first() }.eachCount()
+        assertTrue(firsts.getValue("Aria") > firsts.getValue("Pink Floyd"))
+        assertTrue(firsts.getValue("Pink Floyd") > firsts.getOrDefault("Kino", 0))
+        // Exploration: the skipped artist still comes before an unknown one now and then (1 in 8 on average).
+        val kinoAhead = orders.count { it.indexOf("Kino") < it.indexOf("Pink Floyd") }
+        assertTrue(kinoAhead in 150..350)
+        // A liked artist starts ahead of an unknown one.
+        val liked =
+            (1..2_000).count {
+                byTaste(listOf("X", "Y"), emptyMap(), setOf(normalize("Y")), random).first() ==
+                    "Y"
+            }
+        assertTrue(liked > 1_200)
+    }
+
+    @Test
+    fun theOfflineStreamLeavesDislikedTracksAndTakesArtistsInTurns() {
+        val tracks = listOf(track(1, "Kino", "A"), track(2, "Kino", "B"), track(3, "Aria", "C"), track(4, "Aria", "D"))
+        val stream = localStream(tracks, setOf(dislikeKey("Kino", "B")), emptyMap(), emptySet(), Random(3))
+        assertEquals(setOf(1L, 3L, 4L), stream.map { it.id }.toSet())
+        assertTrue(stream[0].artist != stream[1].artist)
     }
 }

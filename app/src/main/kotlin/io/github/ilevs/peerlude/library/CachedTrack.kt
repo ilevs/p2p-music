@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.library
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.catalog.VibeTrack
 import io.github.ilevs.peerlude.catalog.albumFiles
 import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -52,15 +53,31 @@ suspend fun SettingsStore.cachedTracks(engine: TorrentEngine): List<CachedTrack>
 fun CachedTrack.matches(query: String): Boolean =
     listOfNotNull(title, album?.artist, album?.title, file.torrent).any { it.contains(query.trim(), ignoreCase = true) }
 
-/** Plays [track] from the device, in the queue of its album. */
-fun StreamController.playCached(track: CachedTrack) {
+/** The track as the vibe plays it offline: by its catalog album, else by its release's name with no artist. */
+fun CachedTrack.toVibeTrack(): VibeTrack {
+    val album = album ?: Album("local:${file.ref.hash}", file.torrent, "", "")
+    val id =
+        file.ref
+            .toUri()
+            .hashCode()
+            .toLong()
+    return VibeTrack(id, title, album.artist, album)
+}
+
+/** Plays [track] from the device, in the queue of its album; with [play] false only opens the album as [albumId]. */
+fun StreamController.playCached(
+    track: CachedTrack,
+    albumId: String? = track.album?.id,
+    play: Boolean = true,
+) {
     val album = track.album
     val index = track.file.ref.fileIndex
+    val file: (AudioFile) -> Boolean = { it.index == index }
     openAlbum(
         album?.coverUrl,
-        album?.id,
+        albumId,
         album?.let { "${it.artist} — ${it.title}" },
-        playFile = { it.index == index },
+        playFile = file.takeIf { play },
     ) {
         val handle = engine.handle(track.file.ref.hash)
         // The whole release when the album's own files, as the album screen finds them, leave the track out.

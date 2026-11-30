@@ -75,6 +75,10 @@ class VibeController(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** The tracks whole on the device, played when there is no internet; main thread. */
+    private val localTracks: suspend () -> List<LocalTrack> = { emptyList() },
+    /** Whether the phone has a network with the internet. */
+    private val online: () -> Boolean = { true },
 ) {
     private val mutableState = MutableStateFlow(VibeState(settings = prefs.vibeSettings()))
     val state: StateFlow<VibeState> = mutableState.asStateFlow()
@@ -83,6 +87,11 @@ class VibeController(
     private var candidates = emptyList<VibeTrack>()
     private val played = mutableSetOf<Long>()
     private var job: Job? = null
+
+    // The stream's tracks come from the device: no internet when it was picked.
+    private var offline = false
+    private var local = emptyMap<Long, LocalTrack>()
+    private val learning = VibeLearning(prefs)
 
     // The first track, picked and its opening fetched before the tap; see prepare.
     private var ready: VibeTrack? =
@@ -104,7 +113,10 @@ class VibeController(
         stream.player.addListener(
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED && state.value.isOn) next()
+                    if (playbackState != Player.STATE_ENDED || !state.value.isOn) return
+                    // A disliked track is taken out of the queue, which ends it too: learning knows it was judged.
+                    state.value.track?.let { learning.ended(it.artist) }
+                    next()
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -166,7 +178,8 @@ class VibeController(
      * The pick is kept over restarts, and the opening stays on the device with the cache.
      */
     fun prepare() {
-        if (state.value.isOn || preparing?.isActive == true) return
+        // Offline the device's tracks play at once: nothing to fetch ahead.
+        if (state.value.isOn || preparing?.isActive == true || !online()) return
         preparing =
             scope.launch {
                 val started = System.nanoTime()
@@ -202,19 +215,29 @@ class VibeController(
         val key = dislikeKey(track?.artist ?: artist, track?.title ?: title)
         log.info { "vibe dislike $key" }
         prefs.edit { putStringSet(DISLIKED, prefs.disliked() + key) }
+        learning.disliked(track?.artist ?: artist, playing = track != null)
     }
 
-    /** Skips to the next track of the stream. */
-    fun next() {
+    /**
+     * Skips to the next track of the stream; a [skipped] track (the user's tap) counts against its artist when it
+     * played less than 30 s, less so in a run of skips.
+     */
+    fun next(skipped: Boolean = false) {
+        val playing = state.value.track
+        if (skipped && playing != null && !state.value.isLoading) {
+            learning.skipped(playing.artist, stream.player.currentPosition)
+        }
         job?.cancel()
         job =
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
                     val track =
-                        ready?.takeIf { it.id !in played }
+                        ready?.takeIf { it.id !in played && online() }
                             ?: pick()
-                            ?: return@launch stop(text(R.string.vibe_no_tracks))
+                            ?: return@launch stop(
+                                text(if (offline) R.string.vibe_offline_empty else R.string.vibe_no_tracks),
+                            )
                     ready = null
                     played += track.id
                     if (playTrack(track)) {
@@ -238,12 +261,20 @@ class VibeController(
         val started = System.nanoTime()
         // Set before the open, so the album change does not read as the user's own.
         mutableState.update { it.copy(track = track) }
-        catalog.open(track.album)
+        learning.started()
+        val onDevice = local[track.id]
+        onDevice?.open?.invoke() ?: catalog.open(track.album)
         val opened =
             withTimeoutOrNull(OPEN_TIMEOUT_MS) {
                 stream.state.first { it.albumId != track.album.id || !it.isLoading }
             }?.takeIf { it.albumId == track.album.id }
-        val match = opened?.let { matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files) }
+        val match =
+            opened?.let {
+                onDevice?.let { found ->
+                    it.files.firstOrNull { file -> file.index == found.fileIndex }?.let(::TrackMatch)
+                }
+                    ?: matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files)
+            }
         val ms = (System.nanoTime() - started) / NANOS_IN_MS
         // The CI checks the player names this album and its artist.
         val album = "${track.album.artist} — ${track.album.title}"
@@ -254,6 +285,18 @@ class VibeController(
 
     private suspend fun pick(): VibeTrack? {
         val settings = state.value.settings
+        if (offline == online()) {
+            offline = !offline
+            candidates = emptyList()
+        }
+        if (offline && upNext == null) {
+            // The tracks whole on the device, ordered as the vibe learned; no tempo is checked without the internet.
+            local = localTracks().associateBy { it.track.id }
+            candidates = learning.local(local.values.map { it.track }, prefs.disliked(), likedArtists)
+            // The CI checks this line when the network is off.
+            log.info { "vibe: offline, ${candidates.size} tracks on the device" }
+        }
+        if (offline) return upNext
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
@@ -269,13 +312,18 @@ class VibeController(
         return picked
     }
 
+    private val likedArtists get() =
+        catalog.state.value.likedArtists
+            .mapTo(HashSet()) { normalize(it.artist) }
+
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
         coroutineScope {
             val disliked = prefs.disliked()
-            byDislikes(artists(settings.taste).shuffled(), disliked)
+            learning
+                .order(artists(settings.taste).shuffled(), likedArtists)
                 .take(ARTISTS_ASKED)
                 .map { artist ->
                     async {
