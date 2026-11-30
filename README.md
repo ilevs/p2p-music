@@ -13,9 +13,9 @@ Search an artist, open an album, tap a track: it plays while it downloads.</p>
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
 
+<img src="docs/screenshots/discover.png" width="200" alt="Search home: artists for you and popular albums">
 <img src="docs/screenshots/library.png" width="200" alt="Library: liked albums and listening history">
-<img src="docs/screenshots/album.png" width="200" alt="An album playing while it streams">
-<img src="docs/screenshots/tracks.png" width="200" alt="Track list of an album found on a tracker">
+<img src="docs/screenshots/album.png" width="200" alt="An album's track list with the playing track highlighted">
 <img src="docs/screenshots/soulseek.png" width="200" alt="An album streamed from Soulseek">
 
 </div>
@@ -32,14 +32,13 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 - **Picks the release for you.** For each album Peerlude searches Rutor, NNM-Club and Knaben, checks that the torrent really holds that album, and prefetches the likeliest releases of the top results while you look at the list.
 - **Plays while it downloads.** libtorrent fetches the pieces of the tapped track first and queues the rest of the album, so the next track is ready in time. Seeking works on parts that are not downloaded yet.
 - **Soulseek fallback.** When no torrent has the album, Peerlude searches Soulseek and races several users for the same folder.
+- **Player and discovery.** A player bar with like and pause, a full-screen player with synced lyrics from lrclib.net, crossfade, and artists recommended from your likes.
 - **Library.** "My albums" holds the albums you like; everything you open goes to the listening history and plays again offline from the cache. The library can be saved to and loaded from a file.
 - **Android TV.** Shows up in the TV launcher and the whole path, from search to playback, works with the remote.
 - **Background and car.** Media3 playback service with media buttons, notification controls and Android Auto browsing. The APK also installs directly on head units without Google Play Services (x86 and ARM).
 - **Your network, your choice.** Seeding is on by default and can be switched off on metered connections. An optional SOCKS5 or HTTP proxy (a pasted socks5:// or http:// link fills it in) is used for tracker requests only, so the music itself keeps full speed.
+- **English and Russian.** The interface follows the system language (or the per-app language on Android 13+), English by default.
 - **Private by design.** No Google Play Services, no analytics, no ads.
-
-> [!NOTE]
-> The interface is in Russian for now. English and Russian translations are on the way (see [Roadmap](#roadmap)).
 
 ## Download
 
@@ -56,15 +55,34 @@ Requires Android 8.0 (API 26) or newer. An F-Droid release is being prepared.
 
 ## How it works
 
-```
- MusicBrainz / iTunes / Deezer        Rutor / NNM-Club / Knaben        Soulseek
-            │  albums                        │  torrents                   │  folders
-            ▼                                ▼                             ▼
-        catalog  ──────────────►  search + album picker  ───────────►  engine
-                                                                (libtorrent4j, Rust client)
-                                                                           │ bytes
-                                                                           ▼
-                                        Media3 ExoPlayer  ◄──  TorrentDataSource / SoulseekDataSource
+```mermaid
+flowchart LR
+    subgraph catalogs [Album catalogs]
+        MB[MusicBrainz]
+        IT[iTunes]
+        DZ[Deezer]
+        DC[Discogs]
+    end
+    subgraph indexes [Torrent indexes]
+        RT[Rutor]
+        NNM[NNM-Club]
+        KN[Knaben]
+        TC[torrents-csv]
+    end
+    SLSK[(Soulseek)]
+    SWARM[(BitTorrent swarm)]
+
+    catalogs -- albums and tracks --> CAT[catalog]
+    CAT --> PICK[search + album picker]
+    indexes -- releases --> PICK
+    PICK -- magnet --> TE[TorrentEngine<br/>libtorrent4j]
+    PICK -. no release .-> SE[SoulseekEngine<br/>Rust client]
+    SWARM <--> TE
+    SLSK <--> SE
+    TE -- pieces by deadline --> TDS[TorrentDataSource]
+    SE -- bytes --> SDS[SoulseekDataSource]
+    TDS --> PLAYER[Media3 ExoPlayer]
+    SDS --> PLAYER
 ```
 
 The player asks a custom Media3 `DataSource` for bytes; the data source sets piece deadlines in
@@ -77,17 +95,15 @@ exception: it needs a login, which the app creates on first use.
 
 | Kind | Services |
 |---|---|
-| Album catalogs | MusicBrainz + Cover Art Archive, iTunes Search API, Deezer API |
-| Torrent indexes | Rutor, NNM-Club, Knaben |
+| Album catalogs | MusicBrainz + Cover Art Archive, iTunes Search API, Deezer API, Discogs |
+| Torrent indexes | Rutor, NNM-Club, Knaben, torrents-csv |
+| Lyrics | lrclib.net |
 | Peer networks | BitTorrent (DHT and trackers), Soulseek |
 
 ## Roadmap
 
 Work in progress, not in `main` yet:
 
-- English and Russian interface, English by default
-- New player bar with like and pause, full-screen player, Library / Search / Settings tabs
-- Recommendations
 - F-Droid release
 
 ## Build from source
