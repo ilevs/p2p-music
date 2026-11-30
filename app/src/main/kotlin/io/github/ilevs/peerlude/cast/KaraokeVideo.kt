@@ -206,8 +206,8 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     // Under the lock: starts the encoder once a TV asked for the stream recently and the audio format is known.
     // A failed start is not retried until the format changes, so the playback thread never spins on it.
     private fun startIfWanted(): Encoder? {
-        val (rate, channels, encoding) = format ?: return null
-        if (hasFailed || SystemClock.elapsedRealtime() - requestedAt >= IDLE_MS) return null
+        val isWanted = !hasFailed && SystemClock.elapsedRealtime() - requestedAt < IDLE_MS
+        val (rate, channels, encoding) = format?.takeIf { isWanted } ?: return null
         val started =
             try {
                 check(encoding == C.ENCODING_PCM_16BIT) { "audio encoding $encoding" }
