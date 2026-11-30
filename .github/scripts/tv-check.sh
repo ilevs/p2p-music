@@ -162,5 +162,15 @@ adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"
 echo "::endgroup::"
+
+echo "::group::My vibe with the remote"
+# The vibe button glows round its focus; the remote must reach it from the tabs.
+dpad "My vibe" DOWN 20 || dpad "My vibe" LEFT 4 || fail "The vibe tab cannot be reached by remote"
+key CENTER
+dpad "Listen" UP 20 || fail "The vibe button cannot be reached by remote"
+sleep 2
+adb exec-out screencap -p > screen-tv-vibe.png
+playing || fail "The track stopped on the vibe tab"
+echo "::endgroup::"
 adb shell pidof "$package" > /dev/null || fail "The app died on Android TV"
 echo "Played and controlled a track with the remote only."

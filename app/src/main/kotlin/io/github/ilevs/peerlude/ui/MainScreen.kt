@@ -242,7 +242,7 @@ private fun TabContent(
         }
 
         Tab.Vibe -> {
-            VibeScreen(graph.vibe, modifier = modifier)
+            VibeScreen(graph.vibe, graph.stream, modifier = modifier)
         }
 
         Tab.Settings -> {

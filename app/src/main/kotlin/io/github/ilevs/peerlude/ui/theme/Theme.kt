@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
-// The logo's two colours, #6A3DF5 violet and #12C9B0 teal (res/drawable/ic_launcher_background.xml).
+// The logo's two colours (res/drawable/ic_launcher_background.xml), as they are, for the vibe button's glow.
+val LogoViolet = Color(color = 0xFF6A3DF5)
+val LogoTeal = Color(color = 0xFF12C9B0)
+
 // Roles come from Material's tonal palettes of these two hues; primary is pushed towards the logo's violet
 // instead of Material's pale lavender, keeping text contrast of 4.5:1 or more.
 private val DarkColors =

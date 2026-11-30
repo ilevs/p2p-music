@@ -1140,6 +1140,8 @@ await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
 await_text "Слушать" 10 || fail "No play button on the vibe tab"
 frame_cost vibe_idle
+adb exec-out screencap -p > screen-vibe-idle.png
+echo "SCREEN vibe-idle.jpg base64: $(convert screen-vibe-idle.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
 python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
 started=$(date +%s)
@@ -1147,6 +1149,7 @@ await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | ta
 metric vibe_play_to_sound_s "$started"
 adb exec-out screencap -p > screen-vibe.png
 frame_cost vibe_playing
+echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
 started=$(date +%s)
 sleep 1

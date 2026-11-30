@@ -1,7 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,15 +23,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Activity
 import io.github.ilevs.peerlude.catalog.Language
@@ -41,12 +52,53 @@ import io.github.ilevs.peerlude.catalog.Taste
 import io.github.ilevs.peerlude.catalog.VibeController
 import io.github.ilevs.peerlude.catalog.VibeSettings
 import io.github.ilevs.peerlude.catalog.VibeState
+import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.ui.theme.LogoTeal
+import io.github.ilevs.peerlude.ui.theme.LogoViolet
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val PLAY_SIZE = 168.dp
 private val ICON_SIZE = 56.dp
+private val GLOW_SIZE = 280.dp
 
-// Peerlude's own: sunset coral into a deep violet.
-private val VibeColors = listOf(Color(0xFFFF7A59), Color(0xFFE0457B), Color(0xFF6C3CE0))
+private const val MS_PER_SECOND = 1_000f
+private const val TAU = 2 * PI.toFloat()
+private const val RING_POINTS = 96
+
+// The disc's growth on a beat, and its edge: two waves of 3 and 5 lobes running opposite ways, deeper on a beat.
+private const val DISC_PULSE = 0.12f
+private const val WOBBLE = 0.03f
+private const val WOBBLE_PULSE = 0.08f
+private const val WAVE_A = 0.6f
+private const val WAVE_A_LOBES = 3
+private const val WAVE_B = 0.4f
+private const val WAVE_B_LOBES = 5
+private const val WAVE_B_SPEED = 1.7f
+
+// The lights round it, in the disc's radii: violet and teal by turns, circling both ways and swaying.
+private const val LIGHTS = 5
+private const val ORBIT_SPEED = 0.18f
+private const val ORBIT_RATIO = 1.4f
+private const val ORBIT_SWAY = 0.05f
+private const val SWAY_SPEED = 0.7f
+private const val LIGHT_SIZE = 0.8f
+private const val LIGHT_PULSE = 0.4f
+private const val LIGHT_SWAY = 0.15f
+private const val LIGHT_SWAY_SPEED = 1.3f
+private const val LIGHT_ALPHA = 0.5f
+private const val LIGHT_MIDDLE = 0.35f
+
+// A thin lit edge, turning slowly.
+private val RIM_WIDTH = 2.5.dp
+private const val RIM_ALPHA = 0.9f
+private const val SPIN_DEGREES_PER_S = 12f
+private val RimColors = listOf(LogoViolet, LogoTeal, LogoViolet)
+
+// The idle breath: a slow swell even with no sound, so the button never looks dead.
+private const val BREATH = 0.25f
+private const val BREATH_PERIOD_S = 4f
 
 private val ActivityLabels =
     mapOf(
@@ -80,6 +132,7 @@ private val LanguageLabels =
 @Composable
 fun VibeScreen(
     vibe: VibeController,
+    stream: StreamController,
     modifier: Modifier = Modifier,
 ) {
     val state by vibe.state.collectAsState()
@@ -91,7 +144,7 @@ fun VibeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.tab_vibe), style = MaterialTheme.typography.headlineSmall)
-        PlayButton(state.isOn, onClick = if (state.isOn) vibe::next else vibe::play)
+        PlayButton(state.isOn, stream, onClick = if (state.isOn) vibe::next else vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
         Options(R.string.vibe_activity, ActivityLabels, settings.activity) { set(settings.copy(activity = it)) }
@@ -112,30 +165,104 @@ private fun status(state: VibeState): String =
         else -> state.message ?: stringResource(R.string.vibe_hint)
     }
 
+/**
+ * The play button inside a ring of light in the logo's colours. The ring breathes slowly while nothing plays and
+ * swells and wobbles with the loudness of what plays, read from [stream]'s sound itself.
+ */
 @Composable
 private fun PlayButton(
     isOn: Boolean,
+    stream: StreamController,
     onClick: () -> Unit,
 ) {
+    var seconds by remember { mutableFloatStateOf(0f) }
+    var pulse by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(stream) {
+        val beat = Beat()
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { ms ->
+                seconds = (ms - start) / MS_PER_SECOND
+                pulse = beat.next(if (stream.player.isPlaying) stream.meter.level(AUDIO_LEAD_MS) else 0f)
+            }
+        }
+    }
+    val path = remember { Path() }
+    val background = MaterialTheme.colorScheme.background
     Box(
-        modifier =
-            Modifier
-                .size(PLAY_SIZE)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(VibeColors))
-                .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
+        modifier =
+            // Under the title and the chips: the aura reaches past its box.
+            Modifier.zIndex(-1f).size(GLOW_SIZE).drawBehind {
+                val breath = BREATH * (1 + sin(seconds * TAU / BREATH_PERIOD_S)) / 2
+                drawAura(path, (pulse + breath).coerceAtMost(1f), seconds, background)
+            },
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.size(PLAY_SIZE).clip(CircleShape).clickable(onClick = onClick),
+        ) {
             val icon = if (isOn) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.PlayArrow
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(ICON_SIZE))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
             Text(
                 stringResource(if (isOn) R.string.vibe_next else R.string.vibe_play),
-                color = Color.White,
                 style = MaterialTheme.typography.titleMedium,
             )
         }
     }
+}
+
+/**
+ * The aura round the button: soft lights in the logo's colours circling it, [swell] (0 to 1) big and bright at
+ * [seconds], under a dark disc in [background] with a waving edge.
+ */
+private fun DrawScope.drawAura(
+    path: Path,
+    swell: Float,
+    seconds: Float,
+    background: Color,
+) {
+    val radius = PLAY_SIZE.toPx() / 2 * (1 + DISC_PULSE * swell)
+    repeat(LIGHTS) { i ->
+        val turn = if (i % 2 == 0) -ORBIT_SPEED else ORBIT_SPEED * ORBIT_RATIO
+        val angle = i * TAU / LIGHTS + seconds * turn
+        val orbit = radius * (1 + ORBIT_SWAY * sin(seconds * SWAY_SPEED + i))
+        val at = Offset(center.x + orbit * cos(angle), center.y + orbit * sin(angle))
+        val sway = 1 + LIGHT_SWAY * sin(seconds * LIGHT_SWAY_SPEED + i * 2)
+        val size = radius * (LIGHT_SIZE + LIGHT_PULSE * swell) * sway
+        val color = if (i % 2 == 0) LogoViolet else LogoTeal
+        val alpha = LIGHT_ALPHA + (1 - LIGHT_ALPHA) * swell
+        val light = listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * LIGHT_MIDDLE), Color.Transparent)
+        drawCircle(Brush.radialGradient(light, at, size), size, at)
+    }
+    ringPath(path, center, radius, WOBBLE + WOBBLE_PULSE * swell, seconds)
+    drawPath(path, background)
+    rotate(seconds * SPIN_DEGREES_PER_S) {
+        drawPath(path, Brush.sweepGradient(RimColors, center), RIM_ALPHA, Stroke(RIM_WIDTH.toPx()))
+    }
+}
+
+/** A closed ring of [radius] round [centre] into [path], its edge waving by [wobble] of the radius as [seconds] go. */
+private fun ringPath(
+    path: Path,
+    centre: Offset,
+    radius: Float,
+    wobble: Float,
+    seconds: Float,
+) {
+    path.reset()
+    repeat(RING_POINTS) { i ->
+        val angle = i * TAU / RING_POINTS
+        val wave =
+            WAVE_A * sin(WAVE_A_LOBES * angle + seconds) +
+                WAVE_B * sin(WAVE_B_LOBES * angle - seconds * WAVE_B_SPEED)
+        val r = radius * (1 + wobble * wave)
+        val x = centre.x + r * cos(angle)
+        val y = centre.y + r * sin(angle)
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
 }
 
 /** One setting's chips; a tap on the picked chip unpicks it, which is "any". */
