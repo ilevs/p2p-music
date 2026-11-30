@@ -1146,7 +1146,11 @@ await_desc "Слушать" 10 || fail "No play button on the vibe tab"
 frame_cost vibe_idle
 adb exec-out screencap -p > screen-vibe-idle.png
 echo "SCREEN vibe-idle.jpg base64: $(convert screen-vibe-idle.png -resize 540x -quality 75 jpg:- | base64 -w0)"
-python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
+# The aura pushes the chips below a small screen's edge: scroll to them, then back up to the button.
+tap_scrolling "=Любимое" || fail "No taste chips on the vibe tab"
+adb shell input swipe 160 200 160 600 300
+adb shell input swipe 160 200 160 600 300
+sleep 1
 python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
 started=$(date +%s)
 await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
