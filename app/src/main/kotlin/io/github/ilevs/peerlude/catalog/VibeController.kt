@@ -26,10 +26,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 // Deezer allows 50 requests in 5 s: one search per artist.
 private const val ARTISTS_ASKED = 8
+
+// Favorites whose similar artists ListenBrainz is asked for: each ask is two requests, MusicBrainz's a second apart.
+private const val SEEDS_ASKED = 3
 
 // Tracks tried in a row before the vibe gives up: the trackers do not hold every album.
 private const val TRIES = 5
@@ -43,6 +47,9 @@ private const val LANGUAGE = "language"
 // The track the next tap on "Слушать" plays, kept over app restarts with the settings it was picked for.
 private const val READY = "ready"
 private const val READY_FOR = "ready_for"
+
+// Tracks fetched ahead while the stream plays: ilia asked for a window of five (2026-11-30).
+private const val AHEAD = 5
 
 // The user's "Не нравится" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
 private const val DISLIKED = "disliked"
@@ -79,6 +86,8 @@ class VibeController(
     private val localTracks: suspend () -> List<LocalTrack> = { emptyList() },
     /** Whether the phone has a network with the internet. */
     private val online: () -> Boolean = { true },
+    /** Artists like the given one, by their listeners (ListenBrainz); blocking. */
+    private val similarArtists: (String) -> List<String> = { emptyList() },
 ) {
     private val mutableState = MutableStateFlow(VibeState(settings = prefs.vibeSettings()))
     val state: StateFlow<VibeState> = mutableState.asStateFlow()
@@ -91,19 +100,24 @@ class VibeController(
     // The stream's tracks come from the device: no internet when it was picked.
     private var offline = false
     private var local = emptyMap<Long, LocalTrack>()
+
+    // ListenBrainz's artists like each favorite, by its normalized name, for the app's run; failed asks are retried.
+    private val similar = ConcurrentHashMap<String, List<String>>()
     private val learning = VibeLearning(prefs)
 
-    // The first track, picked and its opening fetched before the tap; see prepare.
-    private var ready: VibeTrack? =
-        prefs.readyTrack()?.takeIf { prefs.getString(READY_FOR, null) == "${state.value.settings}" }
-        set(track) {
-            field = track
+    // The next tracks, picked and their openings fetched ahead; see prepare. The first is kept over restarts.
+    private var window: List<VibeTrack> =
+        listOfNotNull(prefs.readyTrack()?.takeIf { prefs.getString(READY_FOR, null) == "${state.value.settings}" })
+        set(tracks) {
+            field = tracks
             prefs.edit {
-                putString(READY, track?.toJson()?.toString())
+                putString(READY, tracks.firstOrNull()?.toJson()?.toString())
                 putString(READY_FOR, "${state.value.settings}")
             }
         }
-    private var warmed: Long? = null
+
+    // The tracks of the window whose openings are on the device.
+    private val warmed = mutableSetOf<Long>()
     private var preparing: Job? = null
 
     // When "Слушать" was tapped, for the log's tap-to-sound time; 0 once it sounded.
@@ -121,7 +135,7 @@ class VibeController(
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (!isPlaying || tappedAt == 0L || !state.value.isOn) return
-                    // The CI's vibe_tap_to_sound_ms: ilia wants the first tap to sound at once.
+                    // The CI's vibe_tap_to_sound_ms and vibe_skip_to_sound_ms: ilia wants both to sound at once.
                     log.info { "vibe tap to sound: ${(System.nanoTime() - tappedAt) / NANOS_IN_MS} ms" }
                     tappedAt = 0L
                 }
@@ -141,8 +155,8 @@ class VibeController(
     fun play() {
         tappedAt = System.nanoTime()
         preparing?.cancel()
-        // The prepared track came from these, and prepare skipped the played ones; a start without one begins anew.
-        if (ready == null) {
+        // The prepared tracks came from these, and prepare skipped the played ones; a start without them begins anew.
+        if (window.isEmpty()) {
             played.clear()
             candidates = emptyList()
         }
@@ -169,38 +183,44 @@ class VibeController(
             putString(LANGUAGE, settings.language?.name)
         }
         candidates = emptyList()
-        ready = null
+        window = emptyList()
         preparing?.cancel()
         mutableState.update { it.copy(settings = settings) }
         prepare()
     }
 
     /**
-     * Picks the stream's first track and fetches its release and opening ahead, so a tap on "Слушать" sounds at once:
-     * at app start, and after the settings change. A track no tracker release has is skipped, as the stream would.
-     * The pick is kept over restarts, and the opening stays on the device with the cache.
+     * Picks the stream's next [size] tracks and fetches each one's release and opening ahead, one at a time, so a tap
+     * on "Слушать" or "Дальше" sounds at once: the first one at app start and after the settings change, five while
+     * the stream plays (ilia, 2026-11-30). A track no tracker release has is skipped, as the stream would. The first
+     * pick is kept over restarts, and the openings stay on the device with the cache.
      */
-    fun prepare() {
+    fun prepare(size: Int = 1) {
         // Offline the device's tracks play at once: nothing to fetch ahead.
-        if (state.value.isOn || preparing?.isActive == true || !online()) return
+        if (preparing?.isActive == true || !online()) return
         preparing =
             scope.launch {
                 val started = System.nanoTime()
-                repeat(TRIES) {
-                    val track = ready?.takeIf { it.id !in played } ?: pick() ?: return@launch
-                    if (warmed == track.id) return@launch
-                    ready = track
+                var misses = 0
+                while (misses < TRIES) {
+                    // A pick kept from the last run, or one a skip interrupted, is fetched first.
+                    val kept = window.firstOrNull { it.id !in warmed }
+                    val track = kept ?: (if (window.size < size) pick() else null) ?: return@launch
+                    // Among the played, so no other pick takes it.
+                    played += track.id
+                    if (kept == null) window = window + track
                     val found = FoundTrack(track.title, track.album)
                     if (withContext(io) { catalog.warm(found) { !isActive } } != null) {
-                        warmed = track.id
+                        warmed += track.id
                         val ms = (System.nanoTime() - started) / NANOS_IN_MS
-                        // The CI waits for this line before it taps "Слушать": vibe_prepare_ms.
-                        log.info { "vibe ready «${track.artist} — ${track.title}» in $ms ms" }
-                        return@launch
+                        // The CI waits for these lines: vibe_prepare_ms, and the window before it taps "Дальше".
+                        log.info { "vibe ahead ${window.indexOf(track) + 1}: «${track.artist} — ${track.title}»" }
+                        if (window.firstOrNull() == track) log.info { "vibe ready «${track.title}» in $ms ms" }
+                    } else {
+                        if (!isActive) return@launch
+                        window = window - track
+                        misses++
                     }
-                    if (!isActive) return@launch
-                    played += track.id
-                    ready = null
                 }
             }
     }
@@ -231,26 +251,24 @@ class VibeController(
             learning.skipped(playing.artist, stream.player.currentPosition)
         }
         job?.cancel()
+        // The window's next track gets the bandwidth; the window fills again once it sounds.
+        preparing?.cancel()
+        if (skipped) tappedAt = System.nanoTime()
         job =
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
                     val track =
-                        ready?.takeIf { it.id !in played && online() }
+                        window.firstOrNull()?.takeIf { online() }
                             ?: pick()
                             ?: return@launch stop(
                                 text(if (offline) R.string.vibe_offline_empty else R.string.vibe_no_tracks),
                             )
-                    ready = null
+                    window = window - track
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
-                        // Kept for the next start too, even after a restart: prepare fetches its opening then.
-                        upNext?.let {
-                            warmed = null
-                            ready = it
-                            catalog.prefetch(it.album)
-                        }
+                        prepare(AHEAD)
                         return@launch
                     }
                     if (!state.value.isOn) return@launch
@@ -348,11 +366,27 @@ class VibeController(
         val recommended = recs.state.value
         val liked = catalog.state.value.liked
         val favorite = (recommended.favorites.map { it.name } + liked.map { it.artist }).distinct()
-        val unfamiliar =
-            recommended.forYou
-                .takeIf { recommended.isPersonal }
-                .orEmpty()
-                .map { it.name }
+        val unfamiliar by lazy {
+            // ListenBrainz's listeners name underground artists Deezer's related lists lack.
+            val listenedWith =
+                favorite.take(SEEDS_ASKED).flatMap { seed ->
+                    similar[normalize(seed)] ?: run {
+                        val started = System.nanoTime()
+                        val found = runCatching { similarArtists(seed) }.getOrDefault(emptyList())
+                        val ms = (System.nanoTime() - started) / NANOS_IN_MS
+                        // The CI's vibe_listenbrainz_ms.
+                        log.info { "vibe listenbrainz: ${found.size} artists like «$seed» in $ms ms" }
+                        found.also { if (it.isNotEmpty()) similar[normalize(seed)] = it }
+                    }
+                }
+            val related =
+                recommended.forYou
+                    .takeIf { recommended.isPersonal }
+                    .orEmpty()
+                    .map { it.name }
+            val known = favorite.mapTo(HashSet(), ::normalize)
+            (listenedWith + related).filter { normalize(it) !in known }.distinctBy(::normalize)
+        }
         val popular by lazy { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()).map { it.name } }
         // Without the user's own artists, the country's chart.
         return when (taste) {

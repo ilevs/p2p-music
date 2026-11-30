@@ -1200,23 +1200,40 @@ metric vibe_play_to_sound_s "$started"
 vibe_ms() { adb logcat -d -s peerlude:I | grep -oE "$1" | tail -1 | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+'; }
 cold="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
 [ -n "$cold" ] && echo "METRIC vibe_unprepared_tap_to_sound_ms=$cold" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays"
-await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays"
-python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays"
-started=$(date +%s)
-# Back to the vibe tab, whose status says when the next track is still being picked.
-adb shell input keyevent 4
-sleep 1
-for _ in $(seq 240); do
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml > ui.xml
-  ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
+# ilia, 2026-11-30: "треки не переключаются быстро", fetch five tracks ahead. While a track plays the vibe fetches the
+# next ones' openings ("vibe ahead N"); three quick skips must each sound at once from that window.
+for _ in $(seq 120); do
+  adb logcat -d -s peerlude:I | grep -q 'vibe ahead 3: ' && break
   sleep 1
 done
-grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
-metric vibe_next_to_sound_s "$started"
+echo "METRIC vibe_ahead_after_play=$(adb logcat -d -s peerlude:I | grep -oE 'vibe ahead [0-9]+: ' | tail -1 | grep -oE '[0-9]+')" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+skips=
+python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays"
+await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays"
+for skip in 1 2 3; do
+  sounded_before="$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')"
+  python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays"
+  started=$(date +%s)
+  sleep 1
+  for _ in $(seq 240); do
+    [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] && break
+    sleep 1
+  done
+  ms="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
+  [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] ||
+    { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play after skip $skip"; }
+  [ "$skip" = 1 ] && metric vibe_next_to_sound_s "$started"
+  echo "Skip $skip: sound in $ms ms"
+  skips="$skips $ms"
+done
+# Back to the vibe tab for the aura's screenshot and frame cost.
+adb shell input keyevent 4
+sleep 1
+echo "METRIC vibe_skip_to_sound_ms_max=$(echo $skips | tr ' ' '\n' | sort -n | tail -1)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "METRIC vibe_skip_to_sound_ms_median=$(echo $skips | tr ' ' '\n' | sort -n | sed -n 2p)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
-# The skip came seconds into the track (the aura is measured after it, on the next one): an early skip the vibe learns from (vibe_early_skip_rate).
+# Skips 2 and 3 came seconds into their tracks: early skips the vibe learns from (vibe_early_skip_rate).
 learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
 [ -n "$learned" ] || fail "The vibe learned nothing from the skip"
 echo "$learned" | awk '{ printf "METRIC vibe_early_skip_rate=%.2f\n", $3 / $5 }' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
