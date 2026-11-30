@@ -75,6 +75,16 @@ class ShareLinkTest {
         assertEquals(listOf("$folder\\02 Zakroj za mnoj dver.mp3", "$folder\\01 Gruppa krovi.mp3"), api.downloads)
     }
 
+    @Test
+    fun anSlskLinkFallsBackToASearchOfEveryoneWhenItsUserDoesNotAnswer() {
+        val folder = "Music\\Kino\\1988 - Gruppa krovi"
+        val api = FakeApi("anna\t1\t1\t0\t10\t$folder\\01 Gruppa krovi.mp3", isUserAnswering = false)
+        val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
+        val album = soulseekFolder(engine, USER, "anna", "$folder\\01 Gruppa krovi.mp3")
+        assertEquals("" to "Kino Gruppa krovi 1988", api.user to api.query)
+        assertEquals(listOf(10L), album.files.map { it.size })
+    }
+
     @Test(expected = IOException::class)
     fun anSlskLinkOfAnOfflineUserIsAnError() {
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { FakeApi("") }
@@ -84,6 +94,7 @@ class ShareLinkTest {
     /** Answers every search with [lines]; downloads queue forever. */
     private class FakeApi(
         private val lines: String,
+        private val isUserAnswering: Boolean = true,
     ) : SoulseekApi {
         var query = ""
         var user = ""
@@ -105,6 +116,7 @@ class ShareLinkTest {
             timeoutMs: Long,
         ): String {
             this.query = query
+            user = ""
             return ""
         }
 
@@ -116,7 +128,7 @@ class ShareLinkTest {
             this.query = query
         }
 
-        override fun results(query: String) = lines
+        override fun results(query: String) = if (user.isNotEmpty() && !isUserAnswering) "" else lines
 
         override fun download(
             username: String,

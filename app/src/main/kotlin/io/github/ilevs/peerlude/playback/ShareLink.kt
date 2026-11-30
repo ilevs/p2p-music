@@ -77,8 +77,8 @@ private fun encode(text: String) = URLEncoder.encode(text, Charsets.UTF_8.name()
 private fun decode(text: String) = URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name())
 
 /**
- * The folder of [path], shared on Soulseek by [owner], found by a search of [owner]'s shares for the folder's name:
- * the search answer holds each file's size, which a download needs.
+ * The folder of [path], shared on Soulseek by [owner], found by a search for the folder's name: the search answer
+ * holds each file's size, which a download needs.
  * The shared file is asked for first, the rest of the folder after it. Logs in with [user]'s account.
  */
 internal fun soulseekFolder(
@@ -90,9 +90,8 @@ internal fun soulseekFolder(
     connectSoulseek(soulseek, user, text(R.string.link_to_soulseek))
     val folder = SoulseekFile(owner, path, 0).folder
     val name = folder.substringAfterLast('\\')
-    // The folder name's longest words: the user alone answers, so a few words are enough, and a long name's
-    // short tokens ("5.1", "ed.") made the search miss (API 27, 2026-11-30).
-    val query =
+    // The folder name's longest words: a long name's short tokens ("5.1", "ed.") can make a search miss.
+    val words =
         name
             .split(NotWord)
             .filter { it.length >= MIN_WORD }
@@ -100,10 +99,15 @@ internal fun soulseekFolder(
             .take(QUERY_WORDS)
             .joinToString(" ")
             .ifEmpty { name }
+    val inFolder = { found: List<SoulseekFile> ->
+        found.filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
+    }
+    // The owner's shares first, then everyone's: neither answered every time in CI (2026-11-30). The parent
+    // folder (often the artist) leads the second query, as one query holds the answers of one search only.
+    val parent = folder.substringBeforeLast('\\', "").substringAfterLast('\\').replace(NotWord, " ")
     val files =
-        soulseek
-            .search(query, owner) { found -> found.any { it.user == owner } }
-            .filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
+        inFolder(soulseek.search(words, owner) { inFolder(it).isNotEmpty() })
+            .ifEmpty { inFolder(soulseek.search("$parent $words".trim()) { inFolder(it).isNotEmpty() }) }
             .sortedBy { it.path }
     if (files.isEmpty()) throw IOException(text(R.string.link_soulseek_gone, owner, name))
     files.sortedBy { it.path != path }.forEach { runCatching { soulseek.download(it) } }
