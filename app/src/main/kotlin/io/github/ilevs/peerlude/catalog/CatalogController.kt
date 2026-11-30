@@ -7,7 +7,6 @@ import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
-import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.parseAlbums
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -22,6 +21,7 @@ import io.github.ilevs.peerlude.search.folderResult
 import io.github.ilevs.peerlude.search.open
 import io.github.ilevs.peerlude.search.openFolder
 import io.github.ilevs.peerlude.search.prefetch
+import io.github.ilevs.peerlude.search.raceOpening
 import io.github.ilevs.peerlude.text
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
@@ -55,9 +55,6 @@ private const val RACE_ROUNDS = 2
 
 // Soulseek folders listed among an album's sources, besides the automatic choice.
 private const val FOLDERS_LISTED = 8
-
-// The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
-private const val RACE_MS = 60_000L
 private const val MAX_RELEASES_TRIED = 6
 private const val NANOS_IN_MS = 1_000_000
 
@@ -409,7 +406,7 @@ internal fun soulseekAlbum(
         folders
             .take(RACE_SIZE * RACE_ROUNDS)
             .chunked(RACE_SIZE)
-            .firstNotNullOfOrNull { round -> soulseek.raceFolders(round, RACE_MS) }
+            .firstNotNullOfOrNull { round -> raceOpening(soulseek, round) }
             ?: throw IOException(text(R.string.album_soulseek_busy, why, album.title))
     tracks.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })

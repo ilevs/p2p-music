@@ -2,6 +2,7 @@ package io.github.ilevs.peerlude.engine
 
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.FAILED
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.QUEUED
+import io.github.ilevs.peerlude.search.raceOpening
 import io.github.ilevs.peerlude.useEnglishTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -85,6 +86,20 @@ class SoulseekEngineTest {
         api.states["sending"] = mutableListOf(QUEUED, 10)
         assertEquals(sending, engine.raceFolders(listOf(queued, sending), 5_000))
         assertNull(engine.raceFolders(listOf(queued), 300))
+    }
+
+    @Test
+    fun aRaceWinnerMustAlsoSendItsTrackOpening() {
+        val api = FakeApi()
+        val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
+        val sends = listOf(SoulseekFile("anna", "a\\01.mp3", 100))
+        val stops = listOf(SoulseekFile("boris", "b\\01.mp3", 100))
+        api.states["anna"] = mutableListOf(QUEUED, 10, 100)
+        api.states["boris"] = mutableListOf(QUEUED, 10, FAILED)
+        assertEquals(sends, raceOpening(engine, listOf(sends)))
+        assertNull(raceOpening(engine, listOf(stops)))
+        assertEquals(setOf("boris"), engine.failedUsers)
+        assertEquals(setOf("boris"), api.cancelled)
     }
 
     @Test(expected = SoulseekStalledException::class)

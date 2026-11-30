@@ -1,7 +1,7 @@
 package io.github.ilevs.peerlude.catalog
 
 import io.github.ilevs.peerlude.engine.SoulseekEngine
-import io.github.ilevs.peerlude.engine.awaitBytes
+import io.github.ilevs.peerlude.search.raceOpening
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -11,7 +11,7 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * The app's Soulseek path on the real network through the native library: log in, find an album, race the
- * first track of the best users and get its first bytes, as the player would. Prints the timings for the
+ * first track of the best users and get its opening, as the player would. Prints the timings for the
  * CI log. Needs LIVE_TESTS=true and an account in SOULSEEK_LOGIN / SOULSEEK_PASSWORD.
  */
 class SoulseekLiveTest {
@@ -37,18 +37,15 @@ class SoulseekLiveTest {
         println("METRIC soulseek_search_ms=${searched - loggedIn}")
         println("Soulseek: ${files.size} files, ${folders.size} folders with the album, e.g. ${files.take(3)}")
         assertTrue("No folder with the album", folders.isNotEmpty())
-        // Two rounds, as the app races: some users refuse within seconds, often everyone in one round.
-        val first =
-            folders.take(RACE_SIZE * 2).chunked(RACE_SIZE).firstNotNullOfOrNull { round ->
-                engine.race(round.map { it.first() }, RACE_MS)
-            }
-        val raced = System.currentTimeMillis()
-        println("METRIC soulseek_first_bytes_ms=${raced - searched}")
-        println("Soulseek: first bytes from ${first?.user}")
-        checkNotNull(first) { "None of ${folders.take(RACE_SIZE * 2).map { it[0].user }} started sending" }
-        val have = engine.awaitBytes(first, BYTES, RACE_MS)
-        println("METRIC soulseek_256kb_ms=${System.currentTimeMillis() - searched}")
-        println("Soulseek: ${have / KB} KB of ${first.name}")
+        // Rounds as the app races: some users refuse within seconds, often everyone in one round, and a winner
+        // can stop after a few bytes; the app's race moves on to the next round then, and so does this test.
+        val tracks =
+            folders.chunked(RACE_SIZE).take(ROUNDS).firstNotNullOfOrNull { round -> raceOpening(engine, round) }
+        // Now up to the opening (1 MB) the player waits for, not the first few bytes.
+        println("METRIC soulseek_first_bytes_ms=${System.currentTimeMillis() - searched}")
+        val raced = folders.take(RACE_SIZE * ROUNDS).map { it[0].user }
+        val first = checkNotNull(tracks?.first()) { "None of $raced sent a track's opening" }
+        println("Soulseek: the opening of ${first.name} from ${first.user}, ${engine.progress(first) / KB} KB")
         engine.cancel(first)
     }
 
@@ -74,10 +71,10 @@ class SoulseekLiveTest {
     fun disconnect() = SoulseekEngine(temp.root).disconnect()
 
     private companion object {
-        const val TIMEOUT_MS = 240_000L
+        // Login and search, then each round's race (up to 60 s) and the winner's opening (up to 30 s).
+        const val TIMEOUT_MS = 330_000L
         const val RACE_SIZE = 5
-        const val RACE_MS = 60_000L
-        const val BYTES = 256 * 1024L
+        const val ROUNDS = 3
         const val KB = 1024
         const val QUERY = "Джон Гарик"
         const val FOLDERS = 10
