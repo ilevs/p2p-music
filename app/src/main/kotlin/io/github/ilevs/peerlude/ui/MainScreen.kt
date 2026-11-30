@@ -185,7 +185,17 @@ private fun ScreenContent(
         onScreen(Screen.Album)
     }
     val player = @Composable {
-        PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, toAlbum, onArtist, modifier)
+        PlayerScreen(
+            graph.stream,
+            graph.catalog,
+            graph.cast,
+            graph.lyrics,
+            graph.karaoke,
+            onBack,
+            toAlbum,
+            onArtist,
+            modifier,
+        )
     }
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)

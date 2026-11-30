@@ -51,6 +51,7 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.LrcLib
+import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.UNKNOWN_BAR
 import io.github.ilevs.peerlude.playback.WAVEFORM_BARS
@@ -71,6 +72,7 @@ fun PlayerScreen(
     catalog: CatalogController,
     cast: CastController,
     lrclib: LrcLib,
+    karaoke: Karaoke,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
@@ -89,6 +91,9 @@ fun PlayerScreen(
         return
     }
     val onExpand = { fullLyrics = true }
+    val controls = @Composable { controlsModifier: Modifier ->
+        PlayerControls(controller, catalog, karaoke, playback, onArtist, showLyrics, onLyrics, controlsModifier)
+    }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
         // Landscape head units are short: the cover goes beside the controls instead of above them.
@@ -103,7 +108,7 @@ fun PlayerScreen(
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
-                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.weight(1f))
+                controls(Modifier.weight(1f))
             }
         } else {
             Column(
@@ -118,7 +123,7 @@ fun PlayerScreen(
                         PlayerCover(controller, playback)
                     }
                 }
-                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.fillMaxWidth())
+                controls(Modifier.fillMaxWidth())
             }
         }
     }
@@ -161,11 +166,12 @@ private fun PlayerCover(
     }
 }
 
-/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes. */
+/** The track and its artist with sharing, seeking, the buttons with the album's heart, play modes, karaoke. */
 @Composable
 private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
+    karaoke: Karaoke,
     playback: Playback,
     onArtist: (String) -> Unit,
     showLyrics: Boolean,
@@ -196,7 +202,8 @@ private fun PlayerControls(
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
-        PlayModes(controller.player, showLyrics, onLyrics)
+        PlayModes(controller.player, karaoke, showLyrics, onLyrics)
+        KaraokePanel(karaoke)
     }
 }
 

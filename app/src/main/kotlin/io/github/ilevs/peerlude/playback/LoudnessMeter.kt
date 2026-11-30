@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -73,11 +74,12 @@ class LoudnessMeter : TeeAudioProcessor.AudioBufferSink {
     }
 }
 
-/** The player's renderers with [meter] in the audio path. */
+/** The player's renderers with [karaoke] and then [meter] in the audio path. */
 @OptIn(UnstableApi::class) // DefaultAudioSink.Builder, the way to add an audio processor
 class MeteredRenderers(
     context: Context,
     private val meter: LoudnessMeter,
+    private val karaoke: AudioProcessor,
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
@@ -88,6 +90,6 @@ class MeteredRenderers(
             .Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(TeeAudioProcessor(meter)))
+            .setAudioProcessors(arrayOf(karaoke, TeeAudioProcessor(meter)))
             .build()
 }

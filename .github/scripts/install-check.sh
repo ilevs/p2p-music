@@ -544,6 +544,33 @@ adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
+# Karaoke: the model downloads once (MDX-Net 53 MB here, the 64-bit one), then the vocals are removed on the device ahead of playback.
+karaoke_tapped=$(date +%s)
+python3 "$here/tap.py" "=Караоке" || fail "No karaoke button in the player"
+await_desc "Громкость голоса: 0 %" 5 || fail "Karaoke shows no voice slider"
+for _ in $(seq 240); do
+  sleep 1
+  adb logcat -d -s peerlude | grep -q "karaoke: sound .* after the switch" && break
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -o 'text="Караоке не включилось[^"]*"' && fail "Karaoke failed"
+done
+adb logcat -d -s peerlude | grep "karaoke" | tail -8
+adb logcat -d -s peerlude | grep -q "karaoke: sound .* after the switch" || fail "Karaoke gave no sound in 4 minutes"
+metric karaoke_tap_to_sound_s "$karaoke_tapped"
+echo "METRIC karaoke_on_to_sound_s=$(adb logcat -d -s peerlude | grep -oE 'karaoke: sound [0-9]+ ms after the switch' |
+  tail -1 | grep -oE '[0-9]+' | awk '{ printf "%.1f", $1 / 1000 }')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+sleep 10
+# The model must keep ahead of playback: the median real-time factor of its chunks so far, under 1.
+rtf=$(adb logcat -d -s peerlude | grep -oE 'karaoke chunk: .* rtf [0-9.]+' | grep -oE '[0-9.]+$' | sort -n |
+  awk '{ a[NR] = $1 } END { if (NR) print a[int((NR + 1) / 2)] }')
+echo "METRIC karaoke_rtf=${rtf:-none}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# MDX-Net's test chunk on silence; over 0.8 the device switches to Spleeter, as the emulator does.
+echo "METRIC karaoke_mdx_test_rtf=$(adb logcat -d -s peerlude | grep -oE 'test chunk rtf [0-9.]+' | tail -1 |
+  grep -oE '[0-9.]+$' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+await_desc "Пауза" 5 || fail "Karaoke stopped the playback"
+adb exec-out screencap -p > screen-karaoke.png
+python3 "$here/tap.py" "=Оригинал" || fail "No button to turn karaoke off"
+await_desc "Пауза" 10 || fail "Turning karaoke off stopped the playback"
 # The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
 python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
 await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"

@@ -42,6 +42,7 @@ import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.library.pinnedKeys
 import io.github.ilevs.peerlude.library.unlessOpening
 import io.github.ilevs.peerlude.playback.Crossfader
+import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.LoudnessMeter
 import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
@@ -96,20 +97,27 @@ class AppGraph(
     // The loudness of what the main player plays, for the full player's glow.
     private val meter = LoudnessMeter()
 
+    val scope = MainScope()
+
+    // A seek flushes the player's audio, so the karaoke switch applies at once. 1 ms on: a seek to the very
+    // position the player holds (paused, or waiting for audio) does nothing, so nothing would flush.
+    val karaoke =
+        Karaoke(File(context.filesDir, "karaoke"), OkHttpClient(), scope, io) {
+            player.seekTo(player.currentPosition + 1)
+        }
+
     // The full player's seek bar draws the playing track's waveform.
     private val waveforms = Waveforms(engine, soulseek, File(context.cacheDir, "waveforms"))
 
     val player: ExoPlayer =
         playerBuilder(context)
-            .setRenderersFactory(MeteredRenderers(context, meter))
+            .setRenderersFactory(MeteredRenderers(context, meter, karaoke.processor))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
     // Plays the tail of the track that fades out; the audio focus and the session stay with [player].
     private val fader = playerBuilder(context, handleAudioFocus = false).build()
-
-    val scope = MainScope()
 
     // Opens read, eviction writes: an album never goes while one opens.
     private val openLock = ReentrantReadWriteLock()
