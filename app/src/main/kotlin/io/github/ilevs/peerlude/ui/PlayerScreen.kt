@@ -73,6 +73,7 @@ fun PlayerScreen(
     lrclib: LrcLib,
     onClose: () -> Unit,
     onAlbum: () -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -102,7 +103,7 @@ fun PlayerScreen(
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
-                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.weight(1f))
+                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -117,7 +118,7 @@ fun PlayerScreen(
                         PlayerCover(controller, playback)
                     }
                 }
-                PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
+                PlayerControls(controller, catalog, playback, onArtist, showLyrics, onLyrics, Modifier.fillMaxWidth())
             }
         }
     }
@@ -166,6 +167,7 @@ private fun PlayerControls(
     controller: StreamController,
     catalog: CatalogController,
     playback: Playback,
+    onArtist: (String) -> Unit,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -186,6 +188,8 @@ private fun PlayerControls(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // The artist's page; for several artists the catalog names the album's main one here.
+                    modifier = Modifier.clickable(enabled = album != null) { album?.let { onArtist(it.artist) } },
                 )
             }
             ShareButton(controller)

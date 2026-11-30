@@ -222,11 +222,18 @@ internal fun LikeButton(
     modifier: Modifier = Modifier,
 ) {
     val name = "${album.artist} — ${album.title}"
-    IconButton(onClick = { onLike(album) }, modifier = modifier) {
-        Icon(
-            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like, name),
-        )
+    Heart(isLiked, stringResource(if (isLiked) R.string.unlike else R.string.like, name), { onLike(album) }, modifier)
+}
+
+@Composable
+internal fun Heart(
+    isLiked: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, description)
     }
 }
 

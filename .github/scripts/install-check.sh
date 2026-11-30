@@ -503,6 +503,22 @@ await_desc "Развернуть текст" 5 || fail "Closing the whole-screen
 python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
+# The artist under the track in the player opens the artist's page (ilia, 2026-11-29); the page replaces the
+# player, so back returns to the album.
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
+python3 "$here/tap.py" "=Pink Floyd" || fail "No artist under the track in the player"
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="В любимые исполнители: Pink Floyd' &&
+    [ "$(adb shell cat /sdcard/ui.xml | grep -oE 'альбом(ы|ов): Pink Floyd — ' | wc -l)" -ge 2 ] && break
+done || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "A tap on the artist in the player does not open the artist's page"
+}
+adb shell input keyevent 4
+await_desc "Трек " 10 || fail "Back from the artist's page did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
 # setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails,
@@ -647,10 +663,13 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
-# From the artists chip to the artist's own albums: a tap searches the name alone.
+# From the artists chip to the artist's page: a tap shows the artist's own albums under the name.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
 sleep 1
+# The heart on the artist's row: the library shows them under "Любимые исполнители", checked after the restart.
+python3 "$here/tap.py" "В любимые исполнители: Pink Floyd" || fail "No like button on the artist row"
+await_desc "Убрать из любимых исполнителей: Pink Floyd" 5 || fail "The artist's heart did not like the artist"
 adb logcat -c
 python3 "$here/tap.py" "=Pink Floyd" || fail "The artists chip lists no Pink Floyd"
 artist_tapped=$(date +%s)
@@ -658,10 +677,10 @@ for _ in $(seq 60); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
-  # the band and no longer the artists list.
+  # The new search's answer (its albums' prefetch starts with it), the name on top of the page, album rows of
+  # the band (a heart each, besides the player bar's; Deezer and iTunes rows carry no year) and no artists list.
   adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
-    ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
+    ! grep -q 'text="Исполнитель"' ui.xml && [ "$(grep -oE 'альбом(ы|ов): Pink Floyd — ' ui.xml | wc -l)" -ge 2 ] && break
 done || {
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on the artist does not list the artist's albums"
@@ -670,6 +689,8 @@ metric artist_tap_to_albums_s "$artist_tapped"
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
+# The artist page left the search on its artists chip: back to the albums.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip"
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
@@ -755,6 +776,15 @@ adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && adb she
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "The liked album is not in Мои альбомы after a restart"
 }
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Убрать из любимых исполнителей: Pink Floyd"' ||
+  fail "The liked artist is not in Любимые исполнители after a restart"
+# Taken back at once: its row above the albums pushed them under the player bar on small screens.
+python3 "$here/tap.py" "Убрать из любимых исполнителей: Pink Floyd" || fail "No unlike button on the liked artist"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  fail "Любимые исполнители still shows after the only artist like was taken back"
 adb exec-out screencap -p > screen-liked.png
 python3 "$here/tap.py" "=Wish You Were Here" || fail "No liked album row"
 tapped=$(date +%s)
