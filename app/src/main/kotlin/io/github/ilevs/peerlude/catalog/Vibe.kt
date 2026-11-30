@@ -116,3 +116,15 @@ internal fun nextTrack(
     val fresh = candidates.filter { it.id !in played && fitsLanguage(it, language, locale) }
     return fresh.firstOrNull { it.artist != lastArtist } ?: fresh.firstOrNull()
 }
+
+/** A disliked track, kept as its artist and title: the stream never plays it again, under any id or release. */
+internal fun dislikeKey(
+    artist: String,
+    title: String,
+) = normalize(artist) + "|" + titleKey(title)
+
+/** [artists] with fewer [disliked] tracks first; ties keep their order, so the shuffle stays. */
+internal fun byDislikes(
+    artists: List<String>,
+    disliked: Set<String>,
+): List<String> = artists.sortedBy { artist -> disliked.count { it.substringBefore('|') == normalize(artist) } }

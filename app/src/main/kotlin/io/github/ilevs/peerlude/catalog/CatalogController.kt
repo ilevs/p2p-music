@@ -58,6 +58,9 @@ private const val RACE_ROUNDS = 2
 
 // Soulseek folders listed among an album's sources, besides the automatic choice.
 private const val FOLDERS_LISTED = 8
+
+// Albums the player remembers from this run; the playing track's is among the last few.
+private const val OPENED_KEPT = 20
 private const val MAX_RELEASES_TRIED = 6
 private const val NANOS_IN_MS = 1_000_000
 
@@ -96,6 +99,8 @@ data class CatalogState(
     val folders: Map<String, List<SoulseekFile>> = emptyMap(),
     /** The album whose Soulseek folders were searched for, or are being searched for. */
     val foldersOf: String? = null,
+    /** Albums opened in this run, newest first: the vibe's and an artist page's are in none of the lists above. */
+    val opened: List<Album> = emptyList(),
 )
 
 /** The Soulseek choice among an album's [CatalogState.sources]. */
@@ -241,6 +246,14 @@ class CatalogController(
     }
 
     /**
+     * Fetches the opening of a track from the release a tap would open, until the second argument says stop; see
+     * [warmTrack]. Blocking. A property, not a function: detekt caps the class's functions.
+     */
+    val warm: (FoundTrack, () -> Boolean) -> Boolean? = { track, stop ->
+        warmTrack(track, tapMagnet, stream, { tracklist(it, TRACKS_WAIT_MS) }, stop)
+    }
+
+    /**
      * Fetches [album]'s track list, so it shows the moment the album is tapped, and makes the search a tap would and
      * fetches its release's metadata, in the background.
      */
@@ -269,11 +282,14 @@ class CatalogController(
     ) {
         // The tapped album gets the bandwidth.
         warming?.cancel()
-        mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null) }
+        mutableState.update {
+            val opened = (listOf(album) + it.opened).distinctBy(Album::id).take(OPENED_KEPT)
+            it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null, opened = opened)
+        }
         scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
         // A track tapped in the search plays as soon as its album opens.
         val playFile = track?.let { name -> { file: AudioFile -> file.track == name } }
-        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", playFile = playFile) {
+        stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, playFile = playFile) {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
             val opened =
@@ -294,7 +310,7 @@ class CatalogController(
         albumId: String,
         pick: SearchResult,
     ) {
-        val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        val album = findAlbum(settings, state.value.albums + state.value.opened, albumId) ?: return
         val track = if (stream.state.value.albumId == albumId) stream.playingIndex() else null
         // Kept for the album only once it sent the track, so a dead release does not replace a live one.
         val kept = { opened: OpenedAlbum ->
@@ -304,7 +320,7 @@ class CatalogController(
             }
             mutableState.update { it.copy(picked = pick) }
         }
-        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
+        stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, track, kept) {
             val folder = state.value.folders[pick.id]
             val opened =
                 if (folder != null) {
@@ -327,7 +343,7 @@ class CatalogController(
     fun findSources(albumId: String) {
         // Opening the album already listed its releases; its Soulseek folders are searched for at the first look.
         if (state.value.sourcesOf == albumId && state.value.foldersOf == albumId) return
-        val album = findAlbum(settings, state.value.albums, albumId) ?: return
+        val album = findAlbum(settings, state.value.albums + state.value.opened, albumId) ?: return
         mutableState.update { it.copy(foldersOf = album.id) }
         scope.launch {
             if (state.value.sourcesOf != album.id) {

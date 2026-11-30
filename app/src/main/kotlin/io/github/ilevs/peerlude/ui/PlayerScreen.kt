@@ -76,6 +76,7 @@ fun PlayerScreen(
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -92,7 +93,6 @@ fun PlayerScreen(
         LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)
         return
     }
-    val onExpand = { fullLyrics = true }
     val controls = @Composable { controlsModifier: Modifier ->
         PlayerControls(
             controller,
@@ -100,6 +100,7 @@ fun PlayerScreen(
             karaoke,
             playback,
             onArtist,
+            onDislike,
             showLyrics,
             lyrics != null,
             onLyrics,
@@ -116,7 +117,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
                 if (showLyrics && lyrics != null) {
-                    LyricsCard(controller, lyrics, onExpand, Modifier.fillMaxHeight().aspectRatio(1f))
+                    LyricsCard(controller, lyrics, { fullLyrics = true }, Modifier.fillMaxHeight().aspectRatio(1f))
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
@@ -130,7 +131,7 @@ fun PlayerScreen(
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
                     if (showLyrics && lyrics != null) {
-                        LyricsCard(controller, lyrics, onExpand, Modifier.aspectRatio(1f))
+                        LyricsCard(controller, lyrics, { fullLyrics = true }, Modifier.aspectRatio(1f))
                     } else {
                         PlayerCover(controller, playback)
                     }
@@ -186,6 +187,7 @@ private fun PlayerControls(
     karaoke: Karaoke,
     playback: Playback,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     showLyrics: Boolean,
     hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
@@ -203,7 +205,7 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = album?.artist.orEmpty(),
+                    text = playback.artistOf(album),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -214,7 +216,9 @@ private fun PlayerControls(
             ShareButton(controller)
         }
         Seek(controller, playback)
-        Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
+        val isLiked = catalogState.liked.any { it.id == album?.id }
+        val dislike = { onDislike(playback.artistOf(album), playback.title) }
+        Transport(controller, playback, album, isLiked, catalog::toggleLike, dislike)
         PlayModes(controller.player, karaoke, showLyrics && hasLyrics, hasLyrics, onLyrics)
         KaraokePanel(karaoke)
     }
@@ -300,6 +304,7 @@ private fun Transport(
     album: Album?,
     isLiked: Boolean,
     onLike: (Album) -> Unit,
+    onDislike: () -> Unit,
 ) {
     val player = controller.player
     Row(
@@ -307,7 +312,7 @@ private fun Transport(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        DislikeButton(player)
+        DislikeButton(player, onDislike)
         IconButton(onClick = player::seekToPreviousMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }

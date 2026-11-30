@@ -62,14 +62,18 @@ internal fun ShareButton(
     }
 }
 
-/** Takes the track playing out of the queue; the next one plays. */
+/** Remembers the dislike ([onDislike]) and takes the track playing out of the queue; the next one plays. */
 @Composable
 internal fun DislikeButton(
     player: Player,
+    onDislike: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // shortcut: forgotten once the album is opened again, remember dislikes when recommendations need them.
-    IconButton(onClick = { player.removeMediaItem(player.currentMediaItemIndex) }, modifier = modifier) {
+    val onClick = {
+        onDislike()
+        player.removeMediaItem(player.currentMediaItemIndex)
+    }
+    IconButton(onClick = onClick, modifier = modifier) {
         Icon(painterResource(R.drawable.ic_dislike), stringResource(R.string.dislike))
     }
 }
