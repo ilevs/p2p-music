@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -126,7 +125,8 @@ internal fun PlayModes(
             },
             modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
         ) {
-            Text(stringResource(if (isKaraoke) R.string.karaoke_off else R.string.karaoke))
+            val label = if (isKaraoke) R.string.karaoke_off else R.string.karaoke
+            Icon(painterResource(R.drawable.ic_mic), stringResource(label))
         }
         FilledTonalIconToggleButton(
             checked = shuffle,
