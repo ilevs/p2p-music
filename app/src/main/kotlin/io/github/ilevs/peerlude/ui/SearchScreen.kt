@@ -35,6 +35,7 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.FoundTrack
+import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.playback.linkTarget
