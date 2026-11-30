@@ -67,6 +67,8 @@ private val ICON_SIZE = 72.dp
 private val GLOW_SIZE = 280.dp
 
 private const val MS_PER_SECOND = 1_000f
+private const val PLAYING_FRAME_STEP = 2
+private const val IDLE_FRAME_STEP = 3
 private const val TAU = 2 * PI.toFloat()
 private const val RING_POINTS = 96
 
@@ -237,10 +239,16 @@ private fun PlayButton(
     LaunchedEffect(stream) {
         val beat = Beat()
         val start = withFrameMillis { it }
+        var frame = 0
         while (true) {
             withFrameMillis { ms ->
-                seconds = (ms - start) / MS_PER_SECOND
-                pulse = beat.next(if (stream.player.isPlaying) stream.meter.level(AUDIO_LEAD_MS) else 0f)
+                val isPlaying = stream.player.isPlaying
+                val level = beat.next(if (isPlaying) stream.meter.level(AUDIO_LEAD_MS) else 0f)
+                // Redrawn every 2nd frame with music, every 3rd at rest: the aura is soft, the battery is not.
+                if (frame++ % (if (isPlaying) PLAYING_FRAME_STEP else IDLE_FRAME_STEP) == 0) {
+                    seconds = (ms - start) / MS_PER_SECOND
+                    pulse = level
+                }
             }
         }
     }
