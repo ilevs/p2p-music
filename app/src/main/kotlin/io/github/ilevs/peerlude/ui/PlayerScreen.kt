@@ -1,6 +1,9 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,10 +13,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,12 +29,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,9 +52,17 @@ import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.playback.UNKNOWN_BAR
+import io.github.ilevs.peerlude.playback.WAVEFORM_BARS
 
 // The cover's share of its square; the glow shows in the rest.
 private const val COVER_PART = 0.82f
+
+// A waveform bar's share of its slot, and how faint the bars not played yet, and not downloaded yet, are.
+private const val BAR_PART = 0.6f
+private const val REST_ALPHA = 0.35f
+private const val UNKNOWN_ALPHA = 0.15f
+private const val GROW_MS = 600
 
 /** The player opened from the bar: a big cover, the track, its album's heart, seeking, previous and next, casting. */
 @Composable
@@ -73,22 +89,7 @@ fun PlayerScreen(
     }
     val onExpand = { fullLyrics = true }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.close_player))
-            }
-            Text(
-                text = stringResource(R.string.player_album, album?.title ?: playback.albumTitle.orEmpty()),
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                // A tap opens the album's track list.
-                modifier = Modifier.weight(1f).clickable(onClick = onAlbum).padding(vertical = 12.dp),
-            )
-            // Where it plays: this device or a TV.
-            CastButton(cast)
-        }
+        PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
         // Landscape head units are short: the cover goes beside the controls instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(
@@ -119,6 +120,31 @@ fun PlayerScreen(
                 PlayerControls(controller, catalog, playback, showLyrics, onLyrics, Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+/** Collapse, the album's title that opens its track list, and where it plays: this device or a TV. */
+@Composable
+private fun PlayerHeader(
+    albumTitle: String,
+    cast: CastController,
+    onClose: () -> Unit,
+    onAlbum: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.close_player))
+        }
+        Text(
+            text = stringResource(R.string.player_album, albumTitle),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // A tap opens the album's track list.
+            modifier = Modifier.weight(1f).clickable(onClick = onAlbum).padding(vertical = 12.dp),
+        )
+        CastButton(cast)
     }
 }
 
@@ -170,6 +196,8 @@ private fun PlayerControls(
     }
 }
 
+/** The seek bar over the playing track's waveform, which shows once the track is all on disk. */
+@OptIn(ExperimentalMaterial3Api::class) // Slider's track slot
 @Composable
 private fun Seek(
     controller: StreamController,
@@ -177,6 +205,9 @@ private fun Seek(
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
     val position = positionText(playback)
+    val bars by produceState<FloatArray?>(null, playback.mediaId) {
+        playback.mediaId?.let { id -> controller.waveforms?.of(id)?.collect { value = it } }
+    }
     Column {
         Slider(
             value = if (dragFraction >= 0f) dragFraction else playback.fraction,
@@ -187,6 +218,7 @@ private fun Seek(
             },
             enabled = playback.durationMs > 0,
             modifier = Modifier.semantics { contentDescription = position },
+            track = { Waveform(bars, it.value) },
         )
         Row {
             val small = MaterialTheme.typography.bodySmall
@@ -196,6 +228,43 @@ private fun Seek(
                 Text(text = formatTime(playback.positionMs), style = small, modifier = Modifier.weight(1f))
             }
             Text(text = formatTime(playback.durationMs), style = small)
+        }
+    }
+}
+
+/**
+ * The track's loudness as bars, those up to [played] (0 to 1) in the accent colour. The parts not downloaded yet,
+ * and the whole track until its first bars are known, are faint dots.
+ */
+@Composable
+private fun Waveform(
+    bars: FloatArray?,
+    played: Float,
+) {
+    val playedColor = MaterialTheme.colorScheme.primary
+    val restColor = MaterialTheme.colorScheme.onSurface.copy(alpha = REST_ALPHA)
+    val unknownColor = MaterialTheme.colorScheme.onSurface.copy(alpha = UNKNOWN_ALPHA)
+    // A bar grows out of its dot when its part comes in, and moves smoothly when a louder part rescales the rest.
+    val levels = List(WAVEFORM_BARS) { animateFloatAsState(bars?.getOrNull(it) ?: UNKNOWN_BAR, tween(GROW_MS)) }
+    Canvas(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        val step = size.width / WAVEFORM_BARS
+        val width = step * BAR_PART
+        repeat(WAVEFORM_BARS) { bar ->
+            val isKnown = (bars?.getOrNull(bar) ?: UNKNOWN_BAR) != UNKNOWN_BAR
+            val height = maxOf(width, size.height * levels[bar].value)
+            val x = step * bar + step / 2
+            drawLine(
+                color =
+                    when {
+                        x <= size.width * played -> playedColor
+                        isKnown -> restColor
+                        else -> unknownColor
+                    },
+                start = Offset(x, center.y - height / 2),
+                end = Offset(x, center.y + height / 2),
+                strokeWidth = width,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }
