@@ -21,6 +21,8 @@ internal fun rankTorrents(
         .filter { it.seeds > 0 && artist in normalize(it.title) }
         .sortedWith(
             compareByDescending<SearchResult> { namesAlbum(album, it) }
+                // CI's track tap opened "The Wall Rebuilt [2019] 4cd", seeded best, for The Wall (2026-11-30).
+                .thenByDescending { namesAlbumAlone(album, it) }
                 // A remaster's "1973-2023" reads as a collection: the bonus is only for releases not naming the album.
                 .thenByDescending { !namesAlbum(album, it) && Collection.containsMatchIn(it.title) }
                 .thenBy { studio && Live.containsMatchIn(it.title) }
@@ -36,6 +38,22 @@ internal fun namesAlbum(
     album: Album,
     result: SearchResult,
 ): Boolean = normalize(album.title) in normalize(result.title)
+
+/**
+ * Whether the release names [album] with nothing after its name that makes it another record, as "Rebuilt" or
+ * "Redux" do: only a year, a format or an edition word may follow.
+ */
+internal fun namesAlbumAlone(
+    album: Album,
+    result: SearchResult,
+): Boolean {
+    val title = normalize(album.title)
+    val name = normalize(result.title)
+    val at = name.indexOf(title)
+    if (at < 0) return false
+    val next = name.substring(at + title.length).substringBefore(' ')
+    return next.isEmpty() || next.first().isDigit() || EditionWord.matches(next)
+}
 
 /**
  * The files of [album] inside the torrent named [torrent], which may be a whole discography. When no folder
@@ -95,6 +113,14 @@ private const val HI_RES_BYTES = 1_000_000_000L
 private const val SEEDS_PER_LEECH = 4
 
 private val NonWord = Regex("[^\\p{L}\\p{N}]+")
+
+// Words after an album's name in a release of that same album: formats, editions, discs.
+private val EditionWord =
+    Regex(
+        "remaster\\w*|deluxe|edition|expanded|anniversary|reissue|mono|stereo|bonus|limited|special|original|" +
+            "flac|mp3|ape|wv|wavpack|alac|aac|ogg|opus|m4a|lossless|web|rip|vbr|cbr|kbps|cd|cds|disc|disk|lp|vinyl|" +
+            "hd|hi|res|sacd|dsd|japan\\w*|live|album|ep|single|ремастер\\w*|издание|переиздание|винил|альбом|сингл",
+    )
 
 private val Live = Regex("\\blive\\b|концерт", RegexOption.IGNORE_CASE)
 

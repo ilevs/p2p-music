@@ -811,7 +811,10 @@ for _ in $(seq 30); do
   adb shell cat /sdcard/ui.xml | grep -q 'text="Comfortably Numb"' && break
 done || fail "Typing shows no Comfortably Numb in the tracks tab"
 metric typed_to_tracks_s "$typed"
-adb logcat -d -s peerlude | grep -E 'catalog [A-Za-z]+: ' | tail -5
+adb logcat -d -s peerlude | grep -E 'catalog [A-Za-z]+: |seen «' | tail -6
+# What the search showed before, looked up as the user types: rows at once, offline too.
+seen="$(adb logcat -d -s peerlude | grep -oE 'seen «.*»: .* in [0-9]+ ms' | tail -1)"
+echo "METRIC seen_lookup_ms=$(echo "$seen" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # The search key hides the keyboard, which would take the tap on a row; the query is searched already.
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for _ in $(seq 30); do
@@ -831,6 +834,9 @@ done || {
   fail "A track tapped in the search does not play"
 }
 metric search_track_tap_to_sound_s "$track_found"
+# The found tracks whose opening was fetched before the tap, and how long each took.
+adb logcat -d -s peerlude | grep -E 'warm «' | tail -20
+echo "METRIC tracks_warmed=$(adb logcat -d -s peerlude | grep -cE 'warm «.*»: true')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # The albums again for the steps below; the chips may still be scrolled to the last one.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Альбомы" || {

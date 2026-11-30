@@ -27,6 +27,7 @@ import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.LyricLine
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.catalog.RecommendController
+import io.github.ilevs.peerlude.catalog.SeenIndex
 import io.github.ilevs.peerlude.catalog.Tracklists
 import io.github.ilevs.peerlude.catalog.VibeController
 import io.github.ilevs.peerlude.catalog.trackTitle
@@ -198,7 +199,7 @@ class AppGraph(
         CatalogController(
             listOf(
                 // One try: its 503 answers, retried, held the search for up to 15 s; the other catalogs cover it.
-                "MusicBrainz" to { query -> musicBrainz.searchAlbums(query, attempts = 1) },
+                "MusicBrainz" to { query: String -> musicBrainz.searchAlbums(query, attempts = 1) },
                 "iTunes" to itunes::searchAlbums,
                 "Deezer" to deezer::searchAlbums,
                 "Discogs" to discogs::searchAlbums,
@@ -210,6 +211,7 @@ class AppGraph(
             io,
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             findTracks = deezer::searchTracks,
+            seen = SeenIndex(context.getSharedPreferences("seen", Context.MODE_PRIVATE)),
         )
     val lyrics = LrcLib(catalogClient)
 
