@@ -122,7 +122,9 @@ internal class SourceRace(
 
     /** The next lap, waiting at most [timeoutMs]; null after that or once every runner is done. */
     fun next(timeoutMs: Long): Lap? {
-        val deadline = System.currentTimeMillis() + timeoutMs
+        // Long.MAX_VALUE ms would overflow into the past.
+        val now = System.currentTimeMillis()
+        val deadline = if (timeoutMs > Long.MAX_VALUE - now) Long.MAX_VALUE else now + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val lap = laps.poll(POLL_MS, TimeUnit.MILLISECONDS)
             if (lap != null && lap !== TickLap) return lap

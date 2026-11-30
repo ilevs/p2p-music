@@ -32,7 +32,7 @@ class SourceRaceTest {
         }
 
         // The seedless release lists first, so its tracks show at once...
-        val shown = checkNotNull(race.next(WAIT_MS))
+        val shown = checkNotNull(race.next(Long.MAX_VALUE))
         assertEquals(seedless, shown.pick)
         assertNull(shown.startMs)
         peerMayStart.countDown()
