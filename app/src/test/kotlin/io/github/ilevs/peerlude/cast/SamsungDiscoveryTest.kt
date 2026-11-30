@@ -59,8 +59,10 @@ class SamsungDiscoveryTest {
         val found = ssdpRenderers(OkHttpClient(), waitMs = 2_000)
         println("METRIC cast_dlna_discovery_ms=${(System.nanoTime() - started) / 1_000_000}")
         val seen = "TV heard: $searches; descriptions served: ${description.requestCount}"
-        assertEquals(seen, listOf("[TV] Samsung Q60 Series (55)"), found.map { it.name })
-        assertEquals("DLNA", found.single().kind)
+        // CI also runs a real renderer (gmediarender), so other devices may answer too.
+        val samsung = found.filter { it.name.startsWith("[TV] Samsung") }
+        assertEquals(seen, listOf("[TV] Samsung Q60 Series (55)"), samsung.map { it.name })
+        assertEquals("DLNA", samsung.single().kind)
     }
 }
 
