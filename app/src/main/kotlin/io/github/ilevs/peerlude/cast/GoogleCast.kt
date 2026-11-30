@@ -208,7 +208,7 @@ class GoogleCastRenderer(
 private val requestIds = AtomicInteger()
 
 // The JVM's monotonic clock rather than SystemClock, so the protocol runs in unit tests against a fake receiver.
-private val nowMs get() = System.nanoTime() / NANOS_PER_MS
+internal val nowMs get() = System.nanoTime() / NANOS_PER_MS
 
 internal fun request(type: String) = JSONObject().put("type", type).put("requestId", requestIds.incrementAndGet())
 

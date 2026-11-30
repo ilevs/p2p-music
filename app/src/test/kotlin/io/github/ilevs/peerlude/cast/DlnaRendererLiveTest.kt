@@ -58,7 +58,7 @@ class DlnaRendererLiveTest {
 }
 
 /** A mono 8 kHz 16-bit sine, which every renderer decodes. */
-private fun wav(seconds: Int): ByteArray {
+internal fun wav(seconds: Int): ByteArray {
     val rate = 8_000
     val samples = rate * seconds
     val buffer = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
