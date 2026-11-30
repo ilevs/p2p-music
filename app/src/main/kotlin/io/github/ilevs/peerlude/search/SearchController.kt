@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.search
 
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.audioFolders
 import io.github.ilevs.peerlude.engine.SoulseekEngine
@@ -11,6 +12,7 @@ import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.OpenedAlbum
 import io.github.ilevs.peerlude.playback.torrentAlbum
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -31,9 +33,11 @@ const val SOULSEEK = "Soulseek"
 private const val ENOUGH_FOLDERS = 10
 private const val MAX_FOLDERS = 30
 private const val ALBUM_TRACKS = 3
+
+// The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
 private const val RACE_MS = 60_000L
 
-// What the winner of a folder race must send before its album replaces the one playing: a second or more of sound.
+// What the winner of a Soulseek race must send before its album replaces the one playing: a second or more of sound.
 private const val OPENING_BYTES = 1L shl 20
 private const val OPENING_MS = 30_000L
 
@@ -81,7 +85,7 @@ class SearchController(
             val torrents = runCatching { source.search(query) }
             val found = torrents.getOrDefault(emptyList()).sortedByDescending { it.seeds }
             if (found.isEmpty()) {
-                val trackers = torrents.exceptionOrNull()?.message ?: "${source.name}: ничего не найдено"
+                val trackers = torrents.exceptionOrNull()?.message ?: "${source.name}: ${text(R.string.nothing_found)}"
                 val (results, answer) = searchSoulseek(query)
                 // Soulseek first: a long tracker error is cut off on a small screen.
                 results to "$SOULSEEK: $answer. $trackers"
@@ -116,7 +120,7 @@ class SearchController(
         val user = settings.load()
         val found =
             runCatching {
-                check(user.soulseekLogin.isNotBlank()) { "впишите логин в Настройках, раздел Soulseek" }
+                check(user.soulseekLogin.isNotBlank()) { text(R.string.soulseek_no_login) }
                 soulseek.connect(user.soulseekLogin.trim(), user.soulseekPassword, user.seeding)
                 // Albums before stray tracks; stable, so a free slot and speed still lead within each.
                 audioFolders(soulseek.search(query) { audioFolders(it).size >= ENOUGH_FOLDERS })
@@ -131,7 +135,7 @@ class SearchController(
         folders = folders + list.associateBy(::folderId)
         val answer =
             found.exceptionOrNull()?.let { it.message ?: it.toString() }
-                ?: if (list.isEmpty()) "ничего не найдено" else "папок: ${list.size}, ниже"
+                ?: if (list.isEmpty()) text(R.string.nothing_found) else text(R.string.soulseek_folders, list.size)
         return list.map(::folderResult) to answer
     }
 
@@ -161,21 +165,33 @@ internal fun openFolder(
 ): OpenedAlbum {
     // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
     val files =
-        soulseek.raceFolders(twins, RACE_MS)
-            ?: throw IOException(
-                "$SOULSEEK: никто из ${twins.size} с папкой «$title» не начал отдавать, выберите другую",
-            )
-    // The race proves only that some bytes came: the track before plays on until this one has its opening.
-    val first = files[0]
-    runCatching { soulseek.awaitBytes(first, minOf(first.size, OPENING_BYTES) - 1, OPENING_MS) }
-        .onFailure {
-            soulseek.failedUsers += first.user
-            soulseek.cancel(first)
-        }.getOrThrow()
+        raceOpening(soulseek, twins)
+            ?: throw IOException(text(R.string.soulseek_folder_stalled, twins.size, title))
     // In order: the user sends them one after another, so each next track is on disk before it is needed.
     files.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
+
+/**
+ * The first of [folders] whose user sends its first track's opening, or null. The race proves only that some bytes
+ * came, and a winner who stops there would cut the track playing for silence; such a user is marked failed.
+ */
+internal fun raceOpening(
+    soulseek: SoulseekEngine,
+    folders: List<List<SoulseekFile>>,
+): List<SoulseekFile>? {
+    val files = soulseek.raceFolders(folders, RACE_MS)
+    val first = files?.first()
+    val opened = first != null && runCatching { soulseek.awaitOpening(first) }.isSuccess
+    if (first != null && !opened) {
+        soulseek.failedUsers += first.user
+        soulseek.cancel(first)
+    }
+    return files?.takeIf { opened }
+}
+
+private fun SoulseekEngine.awaitOpening(file: SoulseekFile): Long =
+    awaitBytes(file, minOf(file.size, OPENING_BYTES) - 1, OPENING_MS)
 
 internal fun folderId(folder: List<SoulseekFile>): String = "$SOULSEEK:${folder[0].user}:${folder[0].folder}"
 
@@ -183,7 +199,7 @@ internal fun folderResult(folder: List<SoulseekFile>): SearchResult =
     SearchResult(
         id = folderId(folder),
         title = folder[0].folder.substringAfterLast('\\').substringAfterLast('/'),
-        category = "$SOULSEEK · ${folder[0].user} · треков: ${folder.size}",
+        category = text(R.string.soulseek_folder_category, folder[0].user, folder.size),
         sizeBytes = folder.sumOf(SoulseekFile::size),
         seeds = folder[0].freeSlots,
         leeches = 0,

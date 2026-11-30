@@ -1,12 +1,12 @@
 package io.github.ilevs.peerlude.catalog
 
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
-import io.github.ilevs.peerlude.engine.raceFolders
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.parseAlbums
 import io.github.ilevs.peerlude.playback.AudioFile
@@ -21,6 +21,8 @@ import io.github.ilevs.peerlude.search.folderResult
 import io.github.ilevs.peerlude.search.open
 import io.github.ilevs.peerlude.search.openFolder
 import io.github.ilevs.peerlude.search.prefetch
+import io.github.ilevs.peerlude.search.raceOpening
+import io.github.ilevs.peerlude.text
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
 import kotlinx.coroutines.CancellationException
@@ -53,11 +55,11 @@ private const val RACE_ROUNDS = 2
 
 // Soulseek folders listed among an album's sources, besides the automatic choice.
 private const val FOLDERS_LISTED = 8
-
-// The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
-private const val RACE_MS = 60_000L
 private const val MAX_RELEASES_TRIED = 6
 private const val NANOS_IN_MS = 1_000_000
+
+// An opened release waits this long for the catalog's track list, then shows its own file names.
+private const val TRACKS_WAIT_MS = 3_000L
 
 // The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
 private const val ALBUMS_PREFETCHED = 6
@@ -77,6 +79,8 @@ data class CatalogState(
     val sources: List<SearchResult> = emptyList(),
     /** The source the album plays from, when it was picked in this run of the app. */
     val picked: SearchResult? = null,
+    /** The catalog's track names of the albums fetched so far, by album id. */
+    val tracks: Map<String, List<String>> = emptyMap(),
     /** The files of each Soulseek folder among [sources], by its result id. */
     val folders: Map<String, List<SoulseekFile>> = emptyMap(),
     /** The album whose Soulseek folders were searched for, or are being searched for. */
@@ -103,6 +107,8 @@ class CatalogController(
     private val settings: SettingsStore,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** The catalog's track names of an album, waiting at most the given ms for another caller; empty when unknown. */
+    private val tracklist: (Album, Long) -> List<String> = { _, _ -> emptyList() },
 ) {
     private val mutableState =
         MutableStateFlow(CatalogState(library = settings.library().map { it.album }, liked = settings.liked()))
@@ -136,6 +142,8 @@ class CatalogController(
             mutableState.update { it.copy(albums = albums) }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
             for (album in albums.take(ALBUMS_PREFETCHED)) {
+                // The track list shows the moment the album is tapped.
+                scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
                 scope.launch(io) {
                     val started = System.nanoTime()
                     // The release a tap opens first, when it opens it by its magnet; see lookInto.
@@ -158,6 +166,7 @@ class CatalogController(
      */
     fun open(album: Album) {
         mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null) }
+        scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
@@ -167,7 +176,7 @@ class CatalogController(
                 }
             if (opened.hash == null) mutableState.update { it.copy(picked = SoulseekSource) }
             log.info { "album «${album.title}»: «${opened.name}»" }
-            opened
+            matchTracks(album, tracklist(album, TRACKS_WAIT_MS), opened)
         }
     }
 
@@ -191,15 +200,17 @@ class CatalogController(
         }
         stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", track, kept) {
             val folder = state.value.folders[pick.id]
-            if (folder != null) {
-                soulseekAlbums.getOrPut(pick.id) { openFolder(stream.soulseek, listOf(folder), pick.title) }
-            } else if (pick.source == SOULSEEK) {
-                soulseekAlbums.getOrPut(album.id) {
-                    soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
+            val opened =
+                if (folder != null) {
+                    soulseekAlbums.getOrPut(pick.id) { openFolder(stream.soulseek, listOf(folder), pick.title) }
+                } else if (pick.source == SOULSEEK) {
+                    soulseekAlbums.getOrPut(album.id) {
+                        soulseekAlbum(stream.soulseek, settings.load(), album, text(R.string.source_picked, SOULSEEK))
+                    }
+                } else {
+                    torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
                 }
-            } else {
-                torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
-            }
+            matchTracks(album, tracklist(album, TRACKS_WAIT_MS), opened)
         }
     }
 
@@ -260,7 +271,7 @@ class CatalogController(
                 }
             }
         val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
-        return opened ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
+        return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
     }
 
     /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */
@@ -274,7 +285,7 @@ class CatalogController(
             val liked = JSONArray(settings.liked().map { it.toJson() })
             val file = JSONObject().put("albums", JSONArray(albums)).put("liked", liked)
             output.use { it.write(file.toString().toByteArray()) }
-            "Сохранено альбомов: ${albums.size}"
+            text(R.string.albums_saved, albums.size)
         }
     }
 
@@ -301,7 +312,7 @@ class CatalogController(
             }
             val library = settings.library().map { it.album }
             mutableState.update { it.copy(library = library, liked = settings.liked()) }
-            "Добавлено альбомов: ${albums.length()}"
+            text(R.string.albums_added, albums.length())
         }
     }
 
@@ -331,6 +342,26 @@ internal fun MutableStateFlow<CatalogState>.showSources(
     album: Album,
     found: List<SearchResult>,
 ) = update { it.copy(sourcesOf = album.id, sources = rankTorrents(album, found) + SoulseekSource) }
+
+internal fun MutableStateFlow<CatalogState>.showTracks(
+    album: Album,
+    tracks: List<String>,
+) {
+    if (tracks.isNotEmpty()) update { it.copy(tracks = it.tracks + (album.id to tracks)) }
+}
+
+// [opened]'s files in the catalog's order and names; the install check reads the log line as a metric.
+internal fun matchTracks(
+    album: Album,
+    tracks: List<String>,
+    opened: OpenedAlbum,
+): OpenedAlbum {
+    val started = System.nanoTime()
+    val matched = withTracks(album, tracks, opened)
+    val ms = (System.nanoTime() - started) / NANOS_IN_MS
+    log.info { "match «${album.title}»: ${matched.files.count { it.track != null }}/${tracks.size} in $ms ms" }
+    return matched
+}
 
 // The handle of [pick] if it holds the album, else why not: a release that fails to open is one more miss.
 internal fun lookInto(
@@ -370,13 +401,13 @@ internal fun soulseekAlbum(
             album,
             soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) },
         ).sortedBy { it[0].user in soulseek.failedUsers }
-    if (folders.isEmpty()) throw IOException("$why; в Soulseek «${album.title}» тоже нет")
+    if (folders.isEmpty()) throw IOException(text(R.string.album_not_on_soulseek, why, album.title))
     val tracks =
         folders
             .take(RACE_SIZE * RACE_ROUNDS)
             .chunked(RACE_SIZE)
-            .firstNotNullOfOrNull { round -> soulseek.raceFolders(round, RACE_MS) }
-            ?: throw IOException("$why; в Soulseek все, у кого есть «${album.title}», сейчас заняты")
+            .firstNotNullOfOrNull { round -> raceOpening(soulseek, round) }
+            ?: throw IOException(text(R.string.album_soulseek_busy, why, album.title))
     tracks.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
@@ -398,6 +429,6 @@ internal fun connectSoulseek(
     user: UserSettings,
     why: String,
 ) {
-    if (user.soulseekLogin.isBlank()) throw IOException("$why. Впишите логин Soulseek в настройках, чтобы искать и там")
+    if (user.soulseekLogin.isBlank()) throw IOException(text(R.string.album_soulseek_no_login, why))
     soulseek.connect(user.soulseekLogin.trim(), user.soulseekPassword, user.seeding)
 }
