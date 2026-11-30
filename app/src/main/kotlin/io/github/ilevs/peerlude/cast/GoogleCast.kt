@@ -101,7 +101,7 @@ class GoogleCastRenderer(
                 .put("contentType", media.mime)
                 .put("streamType", if (media.isLive) "LIVE" else "BUFFERED")
                 .put("metadata", metadata)
-        // The live video is HLS of MPEG-TS segments with the audio inside: said outright, so the receiver need not guess.
+        // The live video: HLS of MPEG-TS segments, audio inside; said outright so the receiver need not guess.
         if (media.isLive) content.put("hlsSegmentFormat", "ts").put("hlsVideoSegmentFormat", "mpeg2_ts")
         send(
             transport,
