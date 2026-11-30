@@ -101,8 +101,8 @@ def shows(title):
 
 
 def first_track():
-    """The node of the listed album's first track, or None."""
-    return next((n for n in nodes() if n.get("content-desc", "").startswith("Трек 1. ")), None)
+    """The node of the listed album's first track that plays, or None: one the release lacks is greyed out above."""
+    return next((n for n in nodes() if re.match(r"Трек \d+\. ", n.get("content-desc", ""))), None)
 
 
 def wait_sound(title):
@@ -114,7 +114,7 @@ def wait_sound(title):
         if track is None and shows(title):
             node = first_track()
             if node is not None:
-                track = node.get("content-desc")[len("Трек 1. "):]
+                track = re.sub(r"^Трек \d+\. ", "", node.get("content-desc"))
                 tap_node(node)
         elif track is not None:
             screen = nodes()

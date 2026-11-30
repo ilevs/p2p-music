@@ -2,6 +2,8 @@ package io.github.ilevs.peerlude.engine
 
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.FAILED
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.QUEUED
+import io.github.ilevs.peerlude.search.raceOpening
+import io.github.ilevs.peerlude.useEnglishTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,6 +11,10 @@ import org.junit.Test
 import java.nio.file.Files
 
 class SoulseekEngineTest {
+    init {
+        useEnglishTexts()
+    }
+
     @Test
     fun parsesSearchLinesAndSkipsBrokenOnes() {
         val lines = "anna\t1\t500000\t3\t9000000\tMusic\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3\nbroken line\n"
@@ -32,7 +38,7 @@ class SoulseekEngineTest {
     @Test
     fun aRefusedLoginSaysWhyInTheUsersWords() {
         assertEquals(
-            "Soulseek: неверный пароль, или это имя уже занял кто-то другой",
+            "Soulseek: wrong password, or someone else already took this name",
             loginError("Authentication failed: INVALIDPASS"),
         )
         assertEquals("Soulseek: Operation timed out", loginError("Operation timed out"))
@@ -80,6 +86,20 @@ class SoulseekEngineTest {
         api.states["sending"] = mutableListOf(QUEUED, 10)
         assertEquals(sending, engine.raceFolders(listOf(queued, sending), 5_000))
         assertNull(engine.raceFolders(listOf(queued), 300))
+    }
+
+    @Test
+    fun aRaceWinnerMustAlsoSendItsTrackOpening() {
+        val api = FakeApi()
+        val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
+        val sends = listOf(SoulseekFile("anna", "a\\01.mp3", 100))
+        val stops = listOf(SoulseekFile("boris", "b\\01.mp3", 100))
+        api.states["anna"] = mutableListOf(QUEUED, 10, 100)
+        api.states["boris"] = mutableListOf(QUEUED, 10, FAILED)
+        assertEquals(sends, raceOpening(engine, listOf(sends)))
+        assertNull(raceOpening(engine, listOf(stops)))
+        assertEquals(setOf("boris"), engine.failedUsers)
+        assertEquals(setOf("boris"), api.cancelled)
     }
 
     @Test(expected = SoulseekStalledException::class)
