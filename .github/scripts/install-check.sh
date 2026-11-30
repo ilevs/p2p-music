@@ -287,8 +287,7 @@ done || {
   fail "The share button did not open the share sheet"
 }
 adb exec-out screencap -p > screen-share.png
-adb shell logcat -d -s peerlude:I | grep -q "share: https://ilevs.github.io/p2p-music/open/#magnet:?xt=urn:btih:$hash" ||
-  fail "Share did not send the page link around the release's magnet"
+adb shell logcat -d -s peerlude:I | grep -q "share: magnet:?xt=urn:btih:$hash" || fail "Share did not send the release's magnet"
 adb shell input keyevent 4
 await_desc "Свернуть плеер" 10 || {
   adb shell input keyevent 4
@@ -1266,12 +1265,9 @@ else
 fi
 echo "::endgroup::"
 
-# The share button on a Soulseek track sends the page link around its slsk:// link; opened with the app closed,
-# as on the phone of whoever gets it, it must find that user's folder and play the shared track.
+# The share button on a Soulseek track sends its slsk:// link; opened with the app closed, as on the phone of
+# whoever gets it, it must find that user's folder and play the shared track.
 echo "::group::Share a Soulseek track and open its link"
-# The shared link goes to this page; without GitHub Pages (Settings > Pages > main, /docs) a tap there finds nothing.
-curl -sfI https://ilevs.github.io/p2p-music/open/ > /dev/null ||
-  echo "::warning::GitHub Pages does not serve the share page https://ilevs.github.io/p2p-music/open/"
 await_desc "Свернуть плеер" 1 || python3 "$here/tap.py" "Открыть плеер" || fail "No player bar to share from"
 await_desc "Поделиться" 10 || fail "No share button in the player"
 adb logcat -c
@@ -1279,10 +1275,10 @@ python3 "$here/tap.py" "Поделиться" || fail "No share button in the pl
 slsk=
 for _ in $(seq 10); do
   sleep 1
-  slsk="$(adb shell logcat -d -s peerlude:I | grep -o 'share: https://[^ ]*#slsk://[^ ]*' | head -1 | cut -c8- | tr -d '\r')"
+  slsk="$(adb shell logcat -d -s peerlude:I | grep -o 'share: slsk://[^ ]*' | head -1 | cut -c8- | tr -d '\r')"
   [ -n "$slsk" ] && break
 done
-[ -n "$slsk" ] || fail "Share on a Soulseek track did not send the page link around its slsk:// link"
+[ -n "$slsk" ] || fail "Share on a Soulseek track did not send its slsk:// link"
 echo "Shared: $slsk"
 adb shell am force-stop "$package"
 slsk_opened=$(date +%s)
@@ -1297,7 +1293,7 @@ done
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-slsk-link.png
   grep -oE 'text="[^"]+"' ui.xml | head -30
-  fail "A shared Soulseek link does not play its track"
+  fail "A shared slsk:// link does not play its track"
 fi
 echo "METRIC shared_slsk_link_to_sound_s=$(($(date +%s) - slsk_opened))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "::endgroup::"

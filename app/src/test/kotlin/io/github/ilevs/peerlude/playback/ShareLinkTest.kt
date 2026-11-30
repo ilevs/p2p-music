@@ -22,8 +22,7 @@ private val USER = UserSettings(soulseekLogin = "me")
 class ShareLinkTest {
     @Test
     fun aSharedTrackComesBackFromItsPageLink() {
-        val link = shareLink(magnetOfFile(MAGNET, 3))
-        assertEquals("$PAGE#${magnetOfFile(MAGNET, 3)}", link)
+        val link = "$PAGE#${magnetOfFile(MAGNET, 3)}"
         assertEquals(MAGNET to 3, splitMagnetFile(requireNotNull(linkTarget(link))))
         assertEquals(MAGNET to null, splitMagnetFile(MAGNET))
     }
