@@ -107,6 +107,18 @@ class StoreCatalogsTest {
     }
 
     @Test
+    fun readsDeezersFoundTracksWithTheirAlbums() {
+        val json =
+            """
+            {"data":[{"title":"Money","artist":{"name":"Pink Floyd"},
+            "album":{"id":12114240,"title":"The Dark Side of the Moon (Remastered)","cover_medium":"c.jpg"}},
+            {"title":"No album"}]}
+            """.trimIndent()
+        val album = Album("deezer:12114240", "The Dark Side of the Moon", "Pink Floyd", "", "c.jpg")
+        assertEquals(listOf(FoundTrack("Money", album)), parseDeezerFoundTracks(json))
+    }
+
+    @Test
     fun asksDeezerForTheTracksOfAnotherCatalogsAlbum() {
         val server = MockWebServer().apply { start() }
         server.enqueue(MockResponse().setBody(DEEZER))

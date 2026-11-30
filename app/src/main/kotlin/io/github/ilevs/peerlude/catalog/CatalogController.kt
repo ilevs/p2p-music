@@ -64,6 +64,9 @@ private const val TRACKS_WAIT_MS = 3_000L
 // The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
 private const val ALBUMS_PREFETCHED = 6
 
+// The albums of the top tracks found, for a tap in the tracks tab.
+private const val TRACKS_PREFETCHED = 3
+
 // Shows in logcat under the tag "peerlude": which release was opened and how long each try took.
 private val log = Logger.getLogger("peerlude")
 
@@ -83,6 +86,8 @@ data class CatalogState(
     val sources: List<SearchResult> = emptyList(),
     /** The source the album plays from, when it was picked in this run of the app. */
     val picked: SearchResult? = null,
+    /** The tracks the catalog found for the query, each with its album. */
+    val foundTracks: List<FoundTrack> = emptyList(),
     /** The catalog's track names of the albums fetched so far, by album id. */
     val tracks: Map<String, List<String>> = emptyMap(),
     /** The files of each Soulseek folder among [sources], by its result id. */
@@ -113,6 +118,8 @@ class CatalogController(
     private val io: CoroutineDispatcher,
     /** The catalog's track names of an album, waiting at most the given ms for another caller; empty when unknown. */
     private val tracklist: (Album, Long) -> List<String> = { _, _ -> emptyList() },
+    /** The tracks named in a query, each with its album. */
+    private val findTracks: (String) -> List<FoundTrack> = { emptyList() },
 ) {
     private val mutableState =
         MutableStateFlow(
@@ -157,13 +164,18 @@ class CatalogController(
         searching?.cancel()
         mutableState.update { it.copy(query = query) }
         run {
-            val answers = coroutineScope { catalogs.map { async { runCatching { it(query) } } }.awaitAll() }
+            val (answers, found) =
+                coroutineScope {
+                    val tracks = async { runCatching { findTracks(query) }.getOrDefault(emptyList()) }
+                    catalogs.map { async { runCatching { it(query) } } }.awaitAll() to tracks.await()
+                }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
             if (failures.size == answers.size) throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
             val albums = mergeAlbums(answers.mapNotNull { a -> a.getOrNull() })
-            mutableState.update { it.copy(albums = albums) }
+            mutableState.update { it.copy(albums = albums, foundTracks = found) }
+            val likely = albums.take(ALBUMS_PREFETCHED) + found.take(TRACKS_PREFETCHED).map { it.album }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
-            for (album in albums.take(ALBUMS_PREFETCHED)) {
+            for (album in likely.distinctBy { normalize(it.artist) + "|" + normalize(it.title) }) {
                 // The track list shows the moment the album is tapped.
                 scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
                 prefetch(album)
@@ -191,10 +203,15 @@ class CatalogController(
      * or the reason it was not found; the track before plays on until one of the new tracks is tapped.
      * Soulseek only when the trackers have no release that holds the album, or fail.
      */
-    fun open(album: Album) {
+    fun open(
+        album: Album,
+        track: String? = null,
+    ) {
         mutableState.update { it.copy(sourcesOf = null, sources = emptyList(), picked = null, foldersOf = null) }
         scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
-        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}") {
+        // A track tapped in the search plays as soon as its album opens.
+        val playFile = track?.let { name -> { file: AudioFile -> file.track == name } }
+        stream.openAlbum(album.coverUrl, album.id, "${album.artist} — ${album.title}", playFile = playFile) {
             val torrent = runCatching { openTorrent(album) }
             val why = torrent.exceptionOrNull()?.let { it.message ?: it.toString() }
             val opened =
