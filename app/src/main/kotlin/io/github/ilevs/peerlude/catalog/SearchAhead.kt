@@ -52,7 +52,7 @@ internal fun warmTrack(
             val handle = engine.awaitMetadata(hash, WARM_MS)
             val files = withTracks(album, tracklist(album), torrentAlbum(handle, album.title)).files
             val file = files.firstOrNull { it.track == found.title } ?: return@runCatching null
-            prefetchStart(engine, TorrentRef(hash, file.index), WARM_MS, stop, handle)
+            prefetchStart(engine, TorrentRef(hash, file.index), WARM_MS, handle, stop)
         }
     val ms = (System.nanoTime() - started) / NANOS_IN_MS
     log.info { "warm «${found.title}»: ${warmed.getOrElse { it.message }} in $ms ms" }

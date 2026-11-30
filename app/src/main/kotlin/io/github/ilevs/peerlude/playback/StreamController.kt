@@ -441,7 +441,7 @@ internal fun prefetchTrack(
     if (hash == null || first == null) return true
     val started = SystemClock.elapsedRealtime()
     // A failure here only means the player waits for the track, as it did before.
-    val ready = runCatching { prefetchStart(engine, TorrentRef(hash, first.index), PREFETCH_MS, stop) }
+    val ready = runCatching { prefetchStart(engine, TorrentRef(hash, first.index), PREFETCH_MS, stop = stop) }
     log.info { "prefetch «${first.title}»: $ready in ${SystemClock.elapsedRealtime() - started} ms" }
     return ready.getOrDefault(false)
 }
