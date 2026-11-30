@@ -361,6 +361,22 @@ class VibeController(
     }
 }
 
+// One failed Deezer call leaves the rest of the stream. Not private: called from the class's lambdas (lint).
+internal fun <T> deezerOr(
+    fallback: T,
+    what: String,
+    call: () -> T,
+): T =
+    try {
+        call()
+    } catch (e: IOException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    } catch (e: JSONException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    }
+
 // Not private: called from the class's lambdas, and lint forbids synthetic accessors.
 internal fun VibeTrack.toJson() =
     JSONObject()
