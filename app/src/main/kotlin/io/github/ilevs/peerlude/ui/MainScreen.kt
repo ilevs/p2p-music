@@ -232,6 +232,7 @@ private fun TabContent(
                     graph.stream.open(link)
                     onScreen(Screen.Album)
                 },
+                onWarm = graph::warmCatalogs,
                 onTrack = { track ->
                     graph.catalog.open(track.album, track.title)
                     onScreen(Screen.Album)

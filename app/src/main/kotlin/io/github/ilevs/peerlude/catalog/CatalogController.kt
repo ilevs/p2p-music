@@ -49,6 +49,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 
 // The first track of this many Soulseek users is requested at once; the first to send wins.
@@ -64,9 +65,6 @@ private const val NANOS_IN_MS = 1_000_000
 private const val TRACKS_WAIT_MS = 3_000L
 
 private val none = emptyList<Album>() to emptyList<FoundTrack>()
-
-// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
-private const val ALBUMS_PREFETCHED = 6
 
 // The albums of the top tracks found, for a tap in the tracks tab.
 private const val TRACKS_PREFETCHED = 3
@@ -177,16 +175,22 @@ class CatalogController(
     /**
      * Asks all catalogs at once and shows each answer as it comes, merged with those before it; fails only when
      * every catalog fails. The tracks show as soon as their catalog answers, without waiting for the albums. Then,
-     * while the user looks at them, makes the search a tap would and fetches the metadata.
+     * while the user looks at them, makes the search a tap would and fetches the metadata. Logs the first rows' time
+     * from [typedAt], the [System.nanoTime] of the last keystroke.
      */
-    fun search(query: String) {
+    fun search(
+        query: String,
+        typedAt: Long = System.nanoTime(),
+    ) {
         searching?.cancel()
         warming?.cancel()
         mutableState.update { it.copy(query = query) }
         run {
             val (known, knownTracks) = seen?.find(query, settings.liked() + settings.library().map { it.album }) ?: none
+            val shown = AtomicBoolean()
             if (known.isNotEmpty() || knownTracks.isNotEmpty()) {
                 mutableState.update { it.copy(albums = known, foundTracks = knownTracks) }
+                shown.logFirst(query, typedAt, "seen")
             }
             val answered = arrayOfNulls<List<Album>>(catalogs.size)
             val answers =
@@ -196,6 +200,7 @@ class CatalogController(
                         ensureActive()
                         val tracks = (knownTracks + found).distinctBy { it.title to it.album.id }
                         mutableState.update { it.copy(foundTracks = tracks) }
+                        if (found.isNotEmpty()) shown.logFirst(query, typedAt, "tracks")
                         found.take(TRACKS_PREFETCHED).forEach { prefetch(it.album) }
                         warming =
                             scope.launch(io) {
@@ -217,6 +222,7 @@ class CatalogController(
                                         answered[i] = albums
                                         val merged = mergeAlbums(listOf(known) + answered.filterNotNull())
                                         mutableState.update { it.copy(albums = merged) }
+                                        if (albums.isNotEmpty()) shown.logFirst(query, typedAt, name)
                                     }
                                 }
                             }
@@ -228,17 +234,8 @@ class CatalogController(
                 throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
             }
             seen?.add(state.value.albums, state.value.foundTracks)
-            val key = { album: Album -> normalize(album.artist) + "|" + normalize(album.title) }
-            val tracked =
-                state.value.foundTracks
-                    .take(TRACKS_PREFETCHED)
-                    .map { key(it.album) }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
-            state.value.albums
-                .take(ALBUMS_PREFETCHED)
-                .distinctBy(key)
-                .filterNot { key(it) in tracked }
-                .forEach(::prefetch)
+            albumsAhead(state.value.albums, state.value.foundTracks.take(TRACKS_PREFETCHED)).forEach(::prefetch)
             null
         }.let { searching = it }
     }
