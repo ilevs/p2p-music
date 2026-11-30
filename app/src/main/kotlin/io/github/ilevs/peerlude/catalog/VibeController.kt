@@ -293,22 +293,6 @@ class VibeController(
                 .map { it.value }
         }
 
-    // One failed Deezer call leaves the rest of the stream.
-    private fun <T> deezerOr(
-        fallback: T,
-        what: String,
-        call: () -> T,
-    ): T =
-        try {
-            call()
-        } catch (e: IOException) {
-            log.warning("vibe «$what»: ${e.message}")
-            fallback
-        } catch (e: JSONException) {
-            log.warning("vibe «$what»: ${e.message}")
-            fallback
-        }
-
     private fun artists(taste: Taste?): List<String> {
         val recommended = recs.state.value
         val liked = catalog.state.value.liked
@@ -328,6 +312,22 @@ class VibeController(
         }
     }
 }
+
+// One failed Deezer call leaves the rest of the stream. Not private: called from the class's lambdas (lint).
+internal fun <T> deezerOr(
+    fallback: T,
+    what: String,
+    call: () -> T,
+): T =
+    try {
+        call()
+    } catch (e: IOException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    } catch (e: JSONException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    }
 
 // Not private: called from the class's lambdas, and lint forbids synthetic accessors.
 internal fun VibeTrack.toJson() =
