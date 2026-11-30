@@ -176,10 +176,11 @@ fun MiniPlayer(
                             .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
+                    val artist = album?.artist ?: playback.artist
                     Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                         Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = if (playback.isBuffering) bufferingText(controller) else album?.artist ?: playback.artist,
+                            text = if (playback.isBuffering) bufferingText(controller) else artist,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

@@ -226,7 +226,9 @@ class StreamController(
     ) {
         val before = state.value
         val linked = linkedFile.also { linkedFile = null } ?: playFile
-        mutableState.update { StreamState(isLoading = true, albumId = albumId, artist = artist, albumTitle = albumTitle) }
+        mutableState.update {
+            StreamState(isLoading = true, albumId = albumId, artist = artist, albumTitle = albumTitle)
+        }
         watchStats()
         val mine = ++opens
         scope.launch {
