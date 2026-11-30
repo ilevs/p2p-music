@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,7 +111,8 @@ val SoulseekSource =
 
 /** Album search in the catalog, and playing an album from a release the app picks on the tracker. */
 class CatalogController(
-    private val catalogs: List<(String) -> List<Album>>,
+    /** Album searches by catalog name, in the order their rows are merged. */
+    private val catalogs: List<Pair<String, (String) -> List<Album>>>,
     private val source: TorrentSource,
     private val stream: StreamController,
     private val settings: SettingsStore,
@@ -157,31 +159,55 @@ class CatalogController(
     private var searching: Job? = null
 
     /**
-     * Asks all catalogs at once and shows their albums together; fails only when every catalog fails. Then, while
-     * the user looks at them, makes the search a tap would and fetches the metadata.
+     * Asks all catalogs at once and shows each answer as it comes, merged with those before it; fails only when
+     * every catalog fails. The tracks show as soon as their catalog answers, without waiting for the albums. Then,
+     * while the user looks at them, makes the search a tap would and fetches the metadata.
      */
     fun search(query: String) {
         searching?.cancel()
         mutableState.update { it.copy(query = query) }
         run {
-            val (answers, found) =
+            val answered = arrayOfNulls<List<Album>>(catalogs.size)
+            val answers =
                 coroutineScope {
-                    val tracks = async { runCatching { findTracks(query) }.getOrDefault(emptyList()) }
-                    catalogs.map { async { runCatching { it(query) } } }.awaitAll() to tracks.await()
+                    launch {
+                        val found = timed("tracks") { findTracks(query) }.getOrDefault(emptyList())
+                        ensureActive()
+                        mutableState.update { it.copy(foundTracks = found) }
+                        found.take(TRACKS_PREFETCHED).forEach { prefetchWithTracks(it.album) }
+                    }
+                    catalogs
+                        .mapIndexed { i, (name, catalog) ->
+                            async {
+                                timed(name) { catalog(query) }.onSuccess { albums ->
+                                    // A newer search replaced this one while the catalog answered.
+                                    ensureActive()
+                                    // Under the lock, so a merge of fewer answers never comes after one of more.
+                                    synchronized(answered) {
+                                        answered[i] = albums
+                                        val merged = mergeAlbums(answered.filterNotNull())
+                                        mutableState.update { it.copy(albums = merged) }
+                                    }
+                                }
+                            }
+                        }
+                        .awaitAll()
                 }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
             if (failures.size == answers.size) throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
-            val albums = mergeAlbums(answers.mapNotNull { a -> a.getOrNull() })
-            mutableState.update { it.copy(albums = albums, foundTracks = found) }
-            val likely = albums.take(ALBUMS_PREFETCHED) + found.take(TRACKS_PREFETCHED).map { it.album }
+            val tracked = state.value.foundTracks.take(TRACKS_PREFETCHED).map { key(it.album) }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
-            for (album in likely.distinctBy { normalize(it.artist) + "|" + normalize(it.title) }) {
-                // The track list shows the moment the album is tapped.
-                scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
-                prefetch(album)
+            for (album in state.value.albums.take(ALBUMS_PREFETCHED).distinctBy(::key)) {
+                if (key(album) !in tracked) prefetchWithTracks(album)
             }
             null
         }.let { searching = it }
+    }
+
+    // The track list shows the moment the album is tapped, and its release is ready to open.
+    private fun prefetchWithTracks(album: Album) {
+        scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
+        prefetch(album)
     }
 
     /** Makes the search a tap on [album] would and fetches its release's metadata, in the background. */
@@ -504,4 +530,18 @@ internal fun openRelease(
         }
     val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
     return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
+}
+
+private fun key(album: Album) = normalize(album.artist) + "|" + normalize(album.title)
+
+// Logs how long one catalog took, for the CI to show which one the search waited for.
+private inline fun <T> timed(
+    name: String,
+    block: () -> List<T>,
+): Result<List<T>> {
+    val started = System.nanoTime()
+    val result = runCatching(block)
+    val ms = (System.nanoTime() - started) / NANOS_IN_MS
+    log.info { "catalog $name: ${result.map { it.size }.getOrElse { it.message }} in $ms ms" }
+    return result
 }

@@ -196,7 +196,13 @@ class AppGraph(
     private val discogs = Discogs(catalogClient)
     val catalog =
         CatalogController(
-            listOf(musicBrainz::searchAlbums, itunes::searchAlbums, deezer::searchAlbums, discogs::searchAlbums),
+            listOf(
+                // One try: its 503 answers, retried, held the search for up to 15 s; the other catalogs cover it.
+                "MusicBrainz" to { query -> musicBrainz.searchAlbums(query, attempts = 1) },
+                "iTunes" to itunes::searchAlbums,
+                "Deezer" to deezer::searchAlbums,
+                "Discogs" to discogs::searchAlbums,
+            ),
             sources,
             stream,
             settings,

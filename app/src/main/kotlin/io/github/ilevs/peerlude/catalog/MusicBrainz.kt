@@ -32,7 +32,11 @@ class MusicBrainz(
     private val baseUrl: HttpUrl = "https://musicbrainz.org/ws/2/".toHttpUrl(),
     private val retryDelayMs: Long = 1_500,
 ) {
-    fun searchAlbums(query: String): List<Album> {
+    /** Release groups for [query]; [attempts] above 1 retry a busy answer, waiting longer each time. */
+    fun searchAlbums(
+        query: String,
+        attempts: Int = ATTEMPTS,
+    ): List<Album> {
         val url =
             baseUrl
                 .newBuilder()
@@ -41,7 +45,7 @@ class MusicBrainz(
                 .addQueryParameter("limit", PAGE_SIZE)
                 .addQueryParameter("fmt", "json")
                 .build()
-        return parseReleaseGroups(fetch(url))
+        return parseReleaseGroups(fetch(url, attempts))
     }
 
     /** The track names of the first release of the release group [id], in order. */
@@ -58,7 +62,10 @@ class MusicBrainz(
         return parseReleaseTracks(fetch(url))
     }
 
-    private fun fetch(url: HttpUrl): String {
+    private fun fetch(
+        url: HttpUrl,
+        attempts: Int = ATTEMPTS,
+    ): String {
         val request =
             Request
                 .Builder()
@@ -68,7 +75,7 @@ class MusicBrainz(
         // MusicBrainz answers 503 to more than one request a second from an address, and at times
         // does not answer at all: the user saw a bare "timeout". Wait and retry.
         var failure = IOException("MusicBrainz: no attempts")
-        for (attempt in 1..ATTEMPTS) {
+        for (attempt in 1..attempts) {
             // Each wait is longer: three tries 1.5 s apart still ended in "HTTP 503" on a CI emulator.
             Thread.sleep(retryDelayMs * (attempt - 1))
             try {

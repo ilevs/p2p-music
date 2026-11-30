@@ -803,6 +803,16 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sComfortably%sNumb"
+# No search key: the tracks show as the typing pauses, before the albums' catalogs all answer.
+typed=$(date +%s)
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Comfortably Numb"' && break
+done || fail "Typing shows no Comfortably Numb in the tracks tab"
+metric typed_to_tracks_s "$typed"
+adb logcat -d -s peerlude | grep -E 'catalog [A-Za-z]+: ' | tail -5
+# The search key hides the keyboard, which would take the tap on a row; the query is searched already.
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for _ in $(seq 30); do
   sleep 1
