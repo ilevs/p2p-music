@@ -595,6 +595,12 @@ await_desc "Пауза" 5 || fail "Karaoke stopped the playback"
 adb exec-out screencap -p > screen-karaoke.png
 python3 "$here/tap.py" "=Оригинал" || fail "No button to turn karaoke off"
 await_desc "Пауза" 10 || fail "Turning karaoke off stopped the playback"
+# Another track plays with the voice (ilia, 2026-11-30): karaoke on, next track, the button is "Караоке" again.
+python3 "$here/tap.py" "=Караоке" || fail "No karaoke button to turn it on again"
+python3 "$here/tap.py" "Следующий трек" || fail "No next button in the player"
+await_desc "Караоке" 5 || fail "Karaoke stayed on after the track changed"
+python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
+await_desc "Пауза" 30 || fail "The previous track did not play again"
 # The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
 python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
 await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"

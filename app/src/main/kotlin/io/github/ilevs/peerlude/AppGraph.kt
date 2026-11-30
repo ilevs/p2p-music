@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -160,6 +161,17 @@ class AppGraph(
 
     init {
         Crossfader(player, fader, seconds = { settings.load().crossfadeSeconds }, scope)
+        // The owner's rule: the next track plays with the voice; a repeat of the same track keeps the karaoke.
+        player.addListener(
+            object : Player.Listener {
+                override fun onMediaItemTransition(
+                    mediaItem: MediaItem?,
+                    reason: Int,
+                ) {
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) karaoke.setOn(false)
+                }
+            },
+        )
     }
 
     private var trackerClient: Pair<ProxySettings?, OkHttpClient>? = null
