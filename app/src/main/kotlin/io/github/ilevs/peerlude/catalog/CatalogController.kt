@@ -66,7 +66,6 @@ private const val TRACKS_WAIT_MS = 3_000L
 
 private val none = emptyList<Album>() to emptyList<FoundTrack>()
 
-
 // The albums of the top tracks found, for a tap in the tracks tab.
 private const val TRACKS_PREFETCHED = 3
 
