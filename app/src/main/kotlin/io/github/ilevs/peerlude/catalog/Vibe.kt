@@ -116,3 +116,9 @@ internal fun nextTrack(
     val fresh = candidates.filter { it.id !in played && fitsLanguage(it, language, locale) }
     return fresh.firstOrNull { it.artist != lastArtist } ?: fresh.firstOrNull()
 }
+
+/** A disliked track, kept as its artist and title: the stream never plays it again, under any id or release. */
+internal fun dislikeKey(
+    artist: String,
+    title: String,
+) = normalize(artist) + "|" + titleKey(title)

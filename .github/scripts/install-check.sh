@@ -177,6 +177,25 @@ await_text() {
   done
   return 1
 }
+# ilia, 2026-11-30: a vibe track from Soulseek showed no artist. Every path to sound checks that the track playing
+# names its artist $1 on screen and in the media session (the system's card, the car), and its album $2 there.
+# Step $3 names the path in the failure.
+check_metadata() {
+  shown=
+  # As the screen dump writes it.
+  xml="$(printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g')"
+  for _ in $(seq 15); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -qF "text=\"$xml\"" && shown=yes && break
+    sleep 1
+  done
+  [ -n "$shown" ] || fail "$3: the player does not name the artist «$1»"
+  card="$(adb shell dumpsys media_session | grep -o 'description=.*' | grep -v '^description=null' | head -1)"
+  # API 27 prints no description: the screen's check stands alone there.
+  echo "$3 media card: ${card:-none}"
+  [ -z "$card" ] || echo "$card" | grep -qiF "$1" || fail "$3: the media session names no artist «$1»"
+  [ -z "$card" ] || [ -z "$2" ] || echo "$card" | grep -qiF "$2" || fail "$3: the media session names no album «$2»"
+}
 # The first launch asks for the user's taste: pick an artist found by name, and the search tab then recommends
 # artists like it, new releases above and albums not heard yet under them; the next launch shows them at once from the device.
 echo "::group::Taste poll and recommendations"
@@ -493,6 +512,7 @@ fi
 metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
+check_metadata "Pink Floyd" "Dark Side" "Catalog album"
 # How many of the catalog's tracks the opened release matched, and how long matching took.
 match="$(adb logcat -d -s peerlude:I | grep -oE 'match .*: [0-9]+/[0-9]+ in [0-9]+ ms' | tail -1)"
 echo "$match"
@@ -550,15 +570,15 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
 # Lyrics: the toggle under the buttons swaps the cover for the playing track's lyrics, fetched from lrclib.net as
-# the player opened.
-python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+# the player opened; until they come (or when there are none) the button is greyed out.
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Текст"[^>]*enabled="true"' && break
   sleep 1
 done
+python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+await_desc "Обложка" 5 || fail "The lyrics button did not show the lyrics (greyed out: none found in 20 s?)"
 metric lyrics_tap_to_text_s "$lyrics_tapped"
 adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
@@ -1141,19 +1161,105 @@ python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab
 started=$(date +%s)
 await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
 metric vibe_play_to_sound_s "$started"
+# The settings just changed, so nothing was prepared: this is the tap without a head start.
+vibe_ms() { adb logcat -d -s peerlude:I | grep -oE "$1" | tail -1 | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+'; }
+cold="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
+[ -n "$cold" ] && echo "METRIC vibe_unprepared_tap_to_sound_ms=$cold" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The album of the vibe's track playing, as "artist — title", from the app's log.
+vibe_album() {
+  adb logcat -d -s peerlude:I | grep -E 'vibe «[^»]*» of «[^»]*»: .* in [0-9]+ ms' | grep -v ': null in' | tail -1 |
+    sed -E 's/.* of «//; s/»: .*//'
+}
+album="$(vibe_album)"
+[ -n "$album" ] || fail "The vibe logged no album it plays"
+check_metadata "${album%% — *}" "${album#* — }" "Vibe"
 adb exec-out screencap -p > screen-vibe.png
-python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+# ilia, 2026-11-30: "треки не переключаются быстро", fetch five tracks ahead. While a track plays the vibe fetches the
+# next ones' openings ("vibe ahead N"); three quick skips must each sound at once from that window.
+for _ in $(seq 120); do
+  adb logcat -d -s peerlude:I | grep -q 'vibe ahead 3: ' && break
+  sleep 1
+done
+echo "METRIC vibe_ahead_after_play=$(adb logcat -d -s peerlude:I | grep -oE 'vibe ahead [0-9]+: ' | tail -1 | grep -oE '[0-9]+')" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+skips=
+for skip in 1 2 3; do
+  sounded_before="$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')"
+  python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+  started=$(date +%s)
+  sleep 1
+  for _ in $(seq 240); do
+    [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] && break
+    sleep 1
+  done
+  ms="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
+  [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] ||
+    { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play after skip $skip"; }
+  [ "$skip" = 1 ] && metric vibe_next_to_sound_s "$started"
+  echo "Skip $skip: sound in $ms ms"
+  skips="$skips $ms"
+done
+echo "METRIC vibe_skip_to_sound_ms_max=$(echo $skips | tr ' ' '\n' | sort -n | tail -1)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "METRIC vibe_skip_to_sound_ms_median=$(echo $skips | tr ' ' '\n' | sort -n | sed -n 2p)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb logcat -d -s peerlude:I | grep -i vibe | tail -10
+# The skip came seconds into the track: an early skip the vibe learns from (vibe_early_skip_rate).
+learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
+[ -n "$learned" ] || fail "The vibe learned nothing from the skip"
+echo "$learned" | awk '{ printf "METRIC vibe_early_skip_rate=%.2f\n", $3 / $5 }' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "::endgroup::"
+
+# ilia, 2026-11-30: "моя волна могла работать без интернета, на локальных треках". With the network off, the
+# vibe's next track comes from the tracks whole on the device (the local seeder's album above).
+echo "::group::My vibe offline"
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 5
+python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays offline"
 started=$(date +%s)
 sleep 1
-for _ in $(seq 240); do
+for _ in $(seq 60); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
   ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
   sleep 1
 done
-grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
-metric vibe_next_to_sound_s "$started"
+offline_log="$(adb logcat -d -s peerlude:I | grep -i vibe | tail -10)"
+adb shell svc wifi enable
+adb shell svc data enable
+echo "$offline_log"
+echo "$offline_log" | grep -qE 'vibe: offline, [1-9][0-9]* tracks on the device' ||
+  fail "The vibe did not take the device's tracks with the network off"
+grep -q 'text="Подбираю трек' ui.xml && fail "The vibe played nothing offline"
+grep -q 'content-desc="Пауза"' ui.xml || fail "The vibe played nothing offline"
+metric vibe_offline_next_to_sound_s "$started"
+# The network comes back before the next step's app start needs it.
+sleep 5
+echo "::endgroup::"
+
+# ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track
+# at launch and fetches its opening (kept from the last run), so the tap sounds at once.
+echo "::group::My vibe prepared at launch"
+adb shell am force-stop "$package"
+adb logcat -c
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+for _ in $(seq 120); do
+  sleep 1
+  adb logcat -d -s peerlude:I | grep -q 'vibe ready «' && break
+done
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
+prepared="$(vibe_ms 'vibe ready «[^»]*» in [0-9]+ ms')"
+[ -n "$prepared" ] || fail "The vibe prepared no track in 120 s after launch"
+echo "METRIC vibe_prepare_ms=$prepared" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab after the restart"
+python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab after the restart"
+started=$(date +%s)
+await_desc "Пауза" 120 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The prepared vibe played nothing"; }
+metric vibe_prepared_play_to_sound_s "$started"
+ready="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
+[ -n "$ready" ] && echo "METRIC vibe_tap_to_sound_ms=$ready" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+album="$(vibe_album)"
+[ -n "$album" ] || fail "The prepared vibe logged no album it plays"
+check_metadata "${album%% — *}" "${album#* — }" "Prepared vibe"
 echo "::endgroup::"
 
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
@@ -1229,6 +1335,7 @@ if [ -z "$playing" ]; then
   fail "The album does not play from Soulseek"
 fi
 adb exec-out screencap -p > screen-soulseek.png
+check_metadata "Pink Floyd" "Dark Side" "Soulseek album"
 adb shell pidof "$package" > /dev/null || fail "The app died while playing from Soulseek"
 echo "::endgroup::"
 

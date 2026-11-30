@@ -13,6 +13,7 @@ internal const val USER_AGENT = "Peerlude/0.1 ( https://github.com/ilevs/p2p-mus
 internal const val PAGE_SIZE = "25"
 internal const val YEAR_LENGTH = 4
 private const val ATTEMPTS = 5
+private const val NAMESAKES_ASKED = "5"
 
 /** An album: a MusicBrainz release group, or a store's album, whose id starts with the store: "deezer:"... */
 data class Album(
@@ -56,6 +57,19 @@ class MusicBrainz(
                 .addQueryParameter("fmt", "json")
                 .build()
         return parseReleaseTracks(fetch(url))
+    }
+
+    /** The MusicBrainz id of the artist named [name], spelled as given; null when none is. */
+    fun artistId(name: String): String? {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegment("artist")
+                .addQueryParameter("query", "artist:\"$name\"")
+                .addQueryParameter("limit", NAMESAKES_ASKED)
+                .addQueryParameter("fmt", "json")
+                .build()
+        return parseArtistId(fetch(url), name)
     }
 
     private fun fetch(url: HttpUrl): String {
@@ -115,4 +129,16 @@ internal fun parseReleaseTracks(json: String): List<String> {
         val tracks = media.getJSONObject(m).optJSONArray("tracks") ?: JSONArray()
         (0 until tracks.length()).map { tracks.getJSONObject(it).optString("title") }
     }
+}
+
+// The search ranks namesakes and near spellings too: only the artist named as asked counts.
+internal fun parseArtistId(
+    json: String,
+    name: String,
+): String? {
+    val artists = JSONObject(json).optJSONArray("artists") ?: return null
+    return (0 until artists.length())
+        .map(artists::getJSONObject)
+        .firstOrNull { normalize(it.optString("name")) == normalize(name) }
+        ?.getString("id")
 }

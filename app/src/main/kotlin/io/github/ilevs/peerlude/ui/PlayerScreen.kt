@@ -76,6 +76,7 @@ fun PlayerScreen(
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -83,19 +84,28 @@ fun PlayerScreen(
     val album = catalogState.album(playback.albumId)
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     // Fetched as the player opens, so the lyrics button shows them at once.
-    val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
-    // ilia, 2026-11-30: a track without lyrics greys the button out instead of a card saying so.
-    val hasLyrics = lyrics != LyricsLoad.Missing
-    val onLyrics = { show: Boolean -> showLyrics = show }.takeIf { hasLyrics }
-    val isLyricsShown = showLyrics && hasLyrics
+    val load by lyricsState(lrclib, album?.artist.orEmpty(), playback)
+    // No lyrics (yet) keeps the cover and greys the button out instead of a "not found" card.
+    val lyrics = (load as? LyricsLoad.Found)?.lyrics
+    val onLyrics = { show: Boolean -> showLyrics = show }
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
-    if (fullLyrics) {
+    if (fullLyrics && lyrics != null) {
         LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)
         return
     }
-    val onExpand = { fullLyrics = true }
     val controls = @Composable { controlsModifier: Modifier ->
-        PlayerControls(controller, catalog, karaoke, playback, onArtist, isLyricsShown, onLyrics, controlsModifier)
+        PlayerControls(
+            controller,
+            catalog,
+            karaoke,
+            playback,
+            onArtist,
+            onDislike,
+            showLyrics,
+            lyrics != null,
+            onLyrics,
+            controlsModifier,
+        )
     }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
@@ -106,8 +116,8 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                if (isLyricsShown) {
-                    LyricsCard(controller, lyrics, onExpand, Modifier.fillMaxHeight().aspectRatio(1f))
+                if (showLyrics && lyrics != null) {
+                    LyricsCard(controller, lyrics, { fullLyrics = true }, Modifier.fillMaxHeight().aspectRatio(1f))
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
                 }
@@ -120,8 +130,8 @@ fun PlayerScreen(
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    if (isLyricsShown) {
-                        LyricsCard(controller, lyrics, onExpand, Modifier.aspectRatio(1f))
+                    if (showLyrics && lyrics != null) {
+                        LyricsCard(controller, lyrics, { fullLyrics = true }, Modifier.aspectRatio(1f))
                     } else {
                         PlayerCover(controller, playback)
                     }
@@ -177,8 +187,10 @@ private fun PlayerControls(
     karaoke: Karaoke,
     playback: Playback,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     showLyrics: Boolean,
-    onLyrics: ((Boolean) -> Unit)?,
+    hasLyrics: Boolean,
+    onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -193,7 +205,7 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = album?.artist.orEmpty(),
+                    text = playback.artistOf(album),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -204,8 +216,10 @@ private fun PlayerControls(
             ShareButton(controller)
         }
         Seek(controller, playback)
-        Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
-        PlayModes(controller.player, karaoke, showLyrics, onLyrics)
+        val isLiked = catalogState.liked.any { it.id == album?.id }
+        val dislike = { onDislike(playback.artistOf(album), playback.title) }
+        Transport(controller, playback, album, isLiked, catalog::toggleLike, dislike)
+        PlayModes(controller.player, karaoke, showLyrics && hasLyrics, hasLyrics, onLyrics)
         KaraokePanel(karaoke)
     }
 }
@@ -290,6 +304,7 @@ private fun Transport(
     album: Album?,
     isLiked: Boolean,
     onLike: (Album) -> Unit,
+    onDislike: () -> Unit,
 ) {
     val player = controller.player
     Row(
@@ -297,7 +312,7 @@ private fun Transport(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        DislikeButton(player)
+        DislikeButton(player, onDislike)
         IconButton(onClick = player::seekToPreviousMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }
