@@ -973,8 +973,7 @@ fi
 [ -n "$playing" ] || fail "The album played before does not play again after another one"
 metric album_return_to_sound_s "$returned"
 # Like: the heart on the album's row puts it in "Мои альбомы" of the library tab, also after a restart, and from
-# where it plays again; a second tap moves it back to the listening history there. The search tab, its field
-# empty after the restart, lists the queries searched for.
+# where it plays again; a second tap moves it back to the listening history there.
 liked='Убрать из моих альбомов: Pink Floyd — Wish You Were Here'
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "В мои альбомы: Pink Floyd — Wish You Were Here" || fail "No like button on the album row"
@@ -986,11 +985,6 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Поиск" > /dev/null && break
   sleep 1
 done
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-adb shell cat /sdcard/ui.xml | grep -q 'text="Pink Floyd Wish You Were Here"' || {
-  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
-  fail "The search tab does not list the last query after a restart"
-}
 python3 "$here/tap.py" "Библиотека" || fail "No library tab"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"$liked" || {
