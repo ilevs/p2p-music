@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Activity
@@ -136,6 +138,38 @@ private val MoodLabels =
         Mood.Calm to R.string.vibe_calm,
         Mood.Sad to R.string.vibe_sad,
     )
+private val ActivityIcons =
+    mapOf(
+        Activity.WakingUp to R.string.vibe_icon_waking_up,
+        Activity.OnTheRoad to R.string.vibe_icon_on_the_road,
+        Activity.Working to R.string.vibe_icon_working,
+        Activity.Workout to R.string.vibe_icon_workout,
+        Activity.FallingAsleep to R.string.vibe_icon_falling_asleep,
+    )
+private val TasteIcons =
+    mapOf(
+        Taste.Favorite to R.string.vibe_icon_favorite,
+        Taste.Unfamiliar to R.string.vibe_icon_unfamiliar,
+        Taste.Popular to R.string.vibe_icon_popular,
+    )
+private val LanguageIcons =
+    mapOf(
+        Language.Mine to R.string.vibe_icon_my_language,
+        Language.Other to R.string.vibe_icon_other_languages,
+        Language.NoWords to R.string.vibe_icon_no_words,
+    )
+
+// Each mood's own warm-to-cold gradient, from energetic orange to sad violet.
+private val MoodColors =
+    mapOf(
+        Mood.Energetic to listOf(Color(color = 0xFFFF9A3C), Color(color = 0xFFE5403A)),
+        Mood.Cheerful to listOf(Color(color = 0xFFF5E663), Color(color = 0xFF5BD35B)),
+        Mood.Calm to listOf(Color(color = 0xFF2FE0C8), Color(color = 0xFF2A8BE0)),
+        Mood.Sad to listOf(Color(color = 0xFF3A7BFF), Color(color = 0xFF6A3DF5)),
+    )
+private val EMOJI_SIZE = 18.sp
+private val DOT_SIZE = 18.dp
+
 private val LanguageLabels =
     mapOf(
         Language.Mine to R.string.vibe_my_language,
@@ -162,10 +196,18 @@ fun VibeScreen(
         PlayButton(state.isOn, stream, onClick = if (state.isOn) vibe::next else vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
-        Options(R.string.vibe_activity, ActivityLabels, settings.activity) { set(settings.copy(activity = it)) }
-        Options(R.string.vibe_taste, TasteLabels, settings.taste) { set(settings.copy(taste = it)) }
-        Options(R.string.vibe_mood, MoodLabels, settings.mood) { set(settings.copy(mood = it)) }
-        Options(R.string.vibe_language, LanguageLabels, settings.language) { set(settings.copy(language = it)) }
+        Options(R.string.vibe_activity, ActivityLabels, settings.activity, { Emoji(ActivityIcons.getValue(it)) }) {
+            set(settings.copy(activity = it))
+        }
+        Options(R.string.vibe_taste, TasteLabels, settings.taste, { Emoji(TasteIcons.getValue(it)) }) {
+            set(settings.copy(taste = it))
+        }
+        Options(R.string.vibe_mood, MoodLabels, settings.mood, { MoodDot(MoodColors.getValue(it)) }) {
+            set(settings.copy(mood = it))
+        }
+        Options(R.string.vibe_language, LanguageLabels, settings.language, { Emoji(LanguageIcons.getValue(it)) }) {
+            set(settings.copy(language = it))
+        }
         TextButton(onClick = { set(VibeSettings()) }, enabled = settings != VibeSettings()) {
             Text(stringResource(R.string.clear))
         }
@@ -314,12 +356,27 @@ private fun ringPath(
     path.close()
 }
 
-/** One setting's chips; a tap on the picked chip unpicks it, which is "any". */
+/** A chip's colour icon: an emoji. */
+@Composable
+private fun Emoji(
+    @StringRes emoji: Int,
+) {
+    Text(stringResource(emoji), fontSize = EMOJI_SIZE)
+}
+
+/** A mood's colour icon: a dot in its gradient. */
+@Composable
+private fun MoodDot(colors: List<Color>) {
+    Box(Modifier.size(DOT_SIZE).clip(CircleShape).background(Brush.linearGradient(colors)))
+}
+
+/** One setting's chips, each with its colour [icon]; a tap on the picked chip unpicks it, which is "any". */
 @Composable
 private fun <T> Options(
     @StringRes title: Int,
     labels: Map<T, Int>,
     picked: T?,
+    icon: @Composable (T) -> Unit,
     onPick: (T?) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -333,6 +390,7 @@ private fun <T> Options(
                     selected = option == picked,
                     onClick = { onPick(option.takeIf { it != picked }) },
                     label = { Text(stringResource(label)) },
+                    leadingIcon = { icon(option) },
                 )
             }
         }
