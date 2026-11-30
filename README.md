@@ -37,10 +37,8 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 - **Android TV.** Shows up in the TV launcher and the whole path, from search to playback, works with the remote.
 - **Background and car.** Media3 playback service with media buttons, notification controls and Android Auto browsing. The APK also installs directly on head units without Google Play Services (x86 and ARM).
 - **Your network, your choice.** Seeding is on by default and can be switched off on metered connections. An optional SOCKS5 or HTTP proxy (a pasted socks5:// or http:// link fills it in) is used for tracker requests only, so the music itself keeps full speed.
+- **English and Russian.** The interface follows the system language (or the per-app language on Android 13+), English by default.
 - **Private by design.** No Google Play Services, no analytics, no ads.
-
-> [!NOTE]
-> The interface is in Russian for now. English and Russian translations are on the way (see [Roadmap](#roadmap)).
 
 ## Download
 
@@ -106,7 +104,6 @@ exception: it needs a login, which the app creates on first use.
 
 Work in progress, not in `main` yet:
 
-- English and Russian interface, English by default
 - F-Droid release
 
 ## Build from source
