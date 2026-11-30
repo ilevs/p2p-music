@@ -6,6 +6,8 @@ import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import android.os.Process
 import android.os.SystemClock
+import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -218,15 +220,15 @@ class Karaoke(
         val digest = MessageDigest.getInstance("SHA-256")
         client.newCall(Request.Builder().url(model.url).build()).execute().use { response ->
             val body = response.body?.takeIf { response.isSuccessful }
-            ensure(body != null) { "модель не скачалась: HTTP ${response.code}" }
+            ensure(body != null) { text(R.string.karaoke_download_failed, response.code) }
             val percent = { total: Long -> overall((total * PERCENT / model.bytes).toInt()) }
             part.outputStream().use { out -> body?.byteStream()?.use { copy(it, out, digest, percent) } }
         }
-        ensure(isOn) { "караоке выключено" }
+        ensure(isOn) { text(R.string.karaoke_turned_off) }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         if (hash != model.sha256) part.delete()
-        ensure(hash == model.sha256) { "модель скачалась с ошибкой, попробуйте ещё раз" }
-        ensure(part.renameTo(file)) { "модель не сохранилась" }
+        ensure(hash == model.sha256) { text(R.string.karaoke_download_broken) }
+        ensure(part.renameTo(file)) { text(R.string.karaoke_not_saved) }
         log.info { "karaoke model: downloaded in ${SystemClock.elapsedRealtime() - started} ms" }
     }
 
@@ -265,7 +267,7 @@ class Karaoke(
             }
 
             sampleRate !in SAMPLE_RATES -> {
-                mutableState.value = KaraokeState.Failed("караоке не работает с частотой $sampleRate Гц")
+                mutableState.value = KaraokeState.Failed(text(R.string.karaoke_sample_rate, sampleRate))
                 null
             }
 

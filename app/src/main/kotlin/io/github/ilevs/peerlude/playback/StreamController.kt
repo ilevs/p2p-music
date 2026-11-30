@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import io.github.ilevs.peerlude.LastPlayed
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.cast.FILE_NAME_EXTRA
@@ -29,6 +30,7 @@ import io.github.ilevs.peerlude.engine.trackerCounts
 import io.github.ilevs.peerlude.library.albumKey
 import io.github.ilevs.peerlude.library.keyAlbum
 import io.github.ilevs.peerlude.library.use
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,8 +52,6 @@ import kotlin.concurrent.read
 
 private const val STATS_INTERVAL_MS = 1_000L
 private const val MAX_RESTARTS = 3
-private const val STOPPED =
-    "раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу"
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val PREFETCH_MS = 30_000L
 
@@ -329,7 +329,7 @@ class StreamController(
         } else {
             // Without this the player just sits at 0:00 with no reason on screen.
             val reason = error.cause?.message ?: error.errorCodeName
-            mutableState.update { it.copy(error = "Трек не играет: $reason") }
+            mutableState.update { it.copy(error = text(R.string.track_failed, reason)) }
         }
     }
 
@@ -403,7 +403,7 @@ class StreamController(
                             it.copy(
                                 peers = status.numPeers(),
                                 downloadRate = status.downloadRate(),
-                                error = if (isLost) STOPPED else it.error,
+                                error = if (isLost) text(R.string.release_stopped) else it.error,
                                 isReconnecting = !isLost && (isStopped || it.isReconnecting && isWaiting),
                                 // Shows a blocked tracker or DHT when a torrent finds no peers.
                                 trackersUp = trackers.first,
@@ -451,7 +451,7 @@ internal fun openSending(
     val track = playAt?.let { album.files.getOrNull(it) ?: album.files.firstOrNull() }
     val isWarm = track != null && album.hash?.let { sounded(TorrentRef(it, track.index)) } == true
     if (playAt != null && !isWarm && !prefetchTrack(engine, album, playAt, stop)) {
-        throw IOException("«${album.name}» не отдаёт начало трека, играет прежний источник")
+        throw IOException(text(R.string.source_no_start, album.name))
     }
     return album
 }
@@ -470,7 +470,7 @@ internal fun listAudio(
             .sortedBy { it.name }
     val name = info.name()
     val ofAlbum = if (album == null) files else albumFiles(album, name, files)
-    if (album != null && ofAlbum.isEmpty()) throw IOException("В раздаче «$name» нет альбома «$album»")
+    if (album != null && ofAlbum.isEmpty()) throw IOException(text(R.string.album_not_in_release, name, album))
     return name to ofAlbum
 }
 
