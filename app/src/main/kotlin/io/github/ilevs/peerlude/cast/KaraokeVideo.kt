@@ -208,21 +208,9 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     private fun startIfWanted(): Encoder? {
         val isWanted = !hasFailed && SystemClock.elapsedRealtime() - requestedAt < IDLE_MS
         val (rate, channels, encoding) = format?.takeIf { isWanted } ?: return null
-        val started =
-            try {
-                check(encoding == C.ENCODING_PCM_16BIT) { "audio encoding $encoding" }
-                Encoder(rate, channels)
-            } catch (e: IOException) {
-                log.warning { "karaoke video: $e" }
-                null
-            } catch (e: IllegalStateException) {
-                log.warning { "karaoke video: $e" }
-                null
-            } catch (e: IllegalArgumentException) {
-                log.warning { "karaoke video: $e" }
-                null
-            }
+        val started = if (encoding == C.ENCODING_PCM_16BIT) Encoder(rate, channels) else null
         hasFailed = started == null
+        if (started == null) log.warning { "karaoke video: no encoder for audio encoding $encoding" }
         encoder = started
         return started
     }
@@ -255,9 +243,9 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         private val channels: Int,
     ) {
         private val pcm = ArrayBlockingQueue<ByteArray>(PCM_QUEUE)
-        private val audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        private val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        private val surface: Surface
+        private lateinit var audio: MediaCodec
+        private lateinit var video: MediaCodec
+        private lateinit var surface: Surface
         private val muxer = TsMuxer(::onPacket)
         private val painter = Painter()
         private val videoTimes = ArrayDeque<Long>()
@@ -269,6 +257,14 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         private var isRunning = true
 
         init {
+            Thread(::run, "karaoke-video").apply { isDaemon = true }.start()
+        }
+
+        // On the encoder's own thread: opening codecs can take a while, and the playback thread must never wait.
+        private fun open() {
+            log.info { "karaoke video: opening the encoders for $sampleRate Hz, $channels channels" }
+            audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             audio.configure(
                 MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
                     setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -293,7 +289,6 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             audio.start()
             video.start()
             log.info { "karaoke video: ${video.name} ${WIDTH}x$HEIGHT $FPS fps, ${audio.name}" }
-            Thread(::run, "karaoke-video").apply { isDaemon = true }.start()
         }
 
         fun offer(bytes: ByteArray) {
@@ -304,11 +299,18 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             isRunning = false
         }
 
+        // Not retried until the audio format changes.
+        private fun fail(e: Exception) {
+            log.warning { "karaoke video stopped: $e" }
+            synchronized(lock) { hasFailed = true }
+        }
+
         private fun run() {
             val startedMs = SystemClock.elapsedRealtime()
             var reportedMs = startedMs
             var cpuNs = Debug.threadCpuTimeNanos()
             try {
+                open()
                 while (isRunning && SystemClock.elapsedRealtime() - requestedAt < IDLE_MS) {
                     pcm.poll(POLL_MS, TimeUnit.MILLISECONDS)?.let(::encodeAudio)
                     drainAudio()
@@ -322,13 +324,17 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
                         cpuNs = cpu
                     }
                 }
+            } catch (e: IOException) {
+                fail(e)
             } catch (e: IllegalStateException) {
-                log.warning { "karaoke video stopped: $e" }
+                fail(e)
+            } catch (e: IllegalArgumentException) {
+                fail(e)
             } finally {
                 synchronized(lock) { if (encoder == this) encoder = null }
                 runCatching { audio.release() }
                 runCatching { video.release() }
-                surface.release()
+                runCatching { surface.release() }
             }
         }
 
