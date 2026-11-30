@@ -480,7 +480,8 @@ python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button
 await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
-# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
+# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails,
+# or with $2 = soft only warns (live Soulseek users can stop sending mid-switch, which no app can prevent).
 switch_source() {
   python3 "$here/tap.py" "=$1" || fail "No release $1 in the source menu"
   switched=$(date +%s)
@@ -495,6 +496,7 @@ switch_source() {
       # Swapping tracks takes a moment, and so may the old release's next track on the emulator's slow link.
       [ $(($(date +%s) - last_sound)) -le 30 ] || {
         grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
+        [ "$2" = soft ] && { echo "::warning::The sound stopped while switching to $1"; return 1; }
         fail "The sound stopped while switching to another release"
       }
       continue
@@ -511,7 +513,8 @@ switch_source() {
   done
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
   # The old release must still play after a source that failed; a slow swarm may have it waiting for data.
-  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
+  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || [ "$2" = soft ] ||
+    fail "The old release stopped after another release failed"
   return 1
 }
 # The first source in the open menu (dumped to ui.xml) whose details hold <marker>, not playing now ("Сейчас · ...")
@@ -908,7 +911,7 @@ for attempt in 1 2; do
   [ "$attempt" = 1 ] && metric soulseek_folders_listed_s "$listed"
   tried="$tried$other"$'\n'
   echo "Folder $attempt: $other"
-  switch_source "$other" && { playing=yes; break; }
+  switch_source "$other" soft && { playing=yes; break; }
 done
 echo "METRIC soulseek_menu_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-soulseek-menu.png
