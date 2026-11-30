@@ -2,6 +2,7 @@ package io.github.ilevs.peerlude.cast
 
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -60,7 +61,7 @@ class Discovery(
                 for (service in found) {
                     val info = resolve(service) ?: continue
                     val name = info.attributes["fn"]?.toString(Charsets.UTF_8) ?: info.serviceName
-                    info.host?.hostAddress?.let { devices += GoogleCastRenderer(name, it, info.port) }
+                    castAddress(info)?.hostAddress?.let { devices += GoogleCastRenderer(name, it, info.port) }
                 }
             }
         } finally {
@@ -68,6 +69,16 @@ class Discovery(
         }
         return devices
     }
+
+    // The IPv4 address when the device has one: from an IPv6 link-local one the TV would get a media URL it
+    // cannot open (`http://fe80::…%wlan0:port/…`), and Android 14 can resolve to either.
+    @Suppress("DEPRECATION") // see castDevices
+    private fun castAddress(info: NsdServiceInfo): InetAddress? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            info.hostAddresses.firstOrNull { it is Inet4Address } ?: info.hostAddresses.firstOrNull()
+        } else {
+            info.host
+        }
 
     @Suppress("DEPRECATION") // see castDevices
     private suspend fun resolve(service: NsdServiceInfo): NsdServiceInfo? =

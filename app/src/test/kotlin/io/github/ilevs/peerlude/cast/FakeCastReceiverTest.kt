@@ -1,0 +1,162 @@
+package io.github.ilevs.peerlude.cast
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.net.Socket
+import java.security.KeyStore
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import kotlin.concurrent.thread
+
+/**
+ * A Cast device on the CI machine, as a Chromecast or an Android TV behaves on the wire: TLS with a certificate
+ * no public CA signed, a virtual connection before anything else, the Default Media Receiver started by LAUNCH,
+ * and a LOAD it plays only if it can fetch the URL itself with the declared type. CI was green while real TVs
+ * stayed silent, because nothing fetched what the phone offered; this receiver does.
+ */
+class FakeCastReceiverTest {
+    private val track = ByteArray(200_000) { it.toByte() }
+    private val media =
+        MediaServer { _, position ->
+            MediaStream(track.size - position, track.inputStream(position.toInt(), track.size - position.toInt()))
+        }
+    private val device = FakeCastDevice()
+
+    @After
+    fun stop() = device.close()
+
+    @Test
+    fun playsATrackTheReceiverFetchedItself() {
+        val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        val started = System.nanoTime()
+        renderer.load(CastMedia(url, "audio/flac", "flac", "Time", "Album", null), 0)
+        println("METRIC cast_load_to_receiver_playing_ms=${(System.nanoTime() - started) / 1_000_000}")
+        assertEquals(listOf("CONNECT", "LAUNCH", "CONNECT", "LOAD"), device.received)
+        assertTrue("the CONNECT carries the sender's description", device.connect.has("userAgent"))
+        assertEquals("audio/flac", device.fetchedType)
+        assertNotNull(renderer.positionMs())
+        renderer.close()
+    }
+
+    @Test
+    fun saysWhyWhenTheReceiverCannotFetchTheTrack() {
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        val unreachable = CastMedia("http://127.0.0.1:9/none.flac", "audio/flac", "flac", "Time", null, null)
+        val error = runCatching { renderer.load(unreachable, 0) }.exceptionOrNull()
+        assertTrue("$error", error is IOException && "LOAD_FAILED" in error.message.orEmpty())
+        renderer.close()
+    }
+}
+
+/** Speaks the receiver's side of Cast v2 for one sender. */
+private class FakeCastDevice {
+    private val server: SSLServerSocket
+    val received = mutableListOf<String>()
+    var connect = JSONObject()
+    var fetchedType: String? = null
+    val port get() = server.localPort
+
+    init {
+        val keys = KeyStore.getInstance("PKCS12")
+        val password = "fakecast".toCharArray()
+        javaClass.getResourceAsStream("/fake-cast-device.p12").use { keys.load(it, password) }
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        managers.init(keys, password)
+        val tls = SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
+        server = tls.serverSocketFactory.createServerSocket(0) as SSLServerSocket
+        thread(isDaemon = true) { runCatching { server.accept().use(::talk) } }
+    }
+
+    fun close() = server.close()
+
+    private fun talk(socket: Socket) {
+        val input = DataInputStream(socket.getInputStream())
+        val output = DataOutputStream(socket.getOutputStream())
+        while (true) {
+            val bytes = ByteArray(input.readInt())
+            input.readFully(bytes)
+            val message = decodeCastMessage(bytes)
+            val json = JSONObject(message.payload)
+            val type = json.getString("type")
+            if (type != "PING" && type != "GET_STATUS") synchronized(received) { received += type }
+            val answer = answer(message, json) ?: continue
+            val reply = encodeCastMessage(CastMessage(message.destination, message.source, message.namespace, answer))
+            output.writeInt(reply.size)
+            output.write(reply)
+            output.flush()
+        }
+    }
+
+    private fun answer(
+        message: CastMessage,
+        json: JSONObject,
+    ): String? =
+        when (json.getString("type")) {
+            "CONNECT" -> {
+                connect = json
+                null
+            }
+
+            "PING" -> {
+                "{\"type\":\"PONG\"}"
+            }
+
+            "LAUNCH" -> {
+                check(received.first() == "CONNECT") { "LAUNCH before CONNECT" }
+                val app = "{\"appId\":\"${json.getString("appId")}\",\"transportId\":\"web-1\",\"sessionId\":\"s-1\"}"
+                "{\"type\":\"RECEIVER_STATUS\",\"requestId\":${json.getInt("requestId")}," +
+                    "\"status\":{\"applications\":[$app]}}"
+            }
+
+            "LOAD" -> {
+                check(message.destination == "web-1") { "LOAD went to ${message.destination}" }
+                val content = json.getJSONObject("media")
+                if (fetch(content.getString("contentId"), content.getString("contentType"))) {
+                    status(json)
+                } else {
+                    "{\"type\":\"LOAD_FAILED\",\"requestId\":${json.getInt("requestId")}}"
+                }
+            }
+
+            "GET_STATUS" -> {
+                status(json)
+            }
+
+            else -> {
+                null
+            }
+        }
+
+    // As the receiver's media element does: a range request, and the type must match what LOAD declared.
+    private fun fetch(
+        url: String,
+        type: String,
+    ): Boolean =
+        runCatching {
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("Range", "bytes=0-")
+                    .build()
+            OkHttpClient().newCall(request).execute().use {
+                fetchedType = it.header("Content-Type")
+                it.isSuccessful && fetchedType == type && requireNotNull(it.body).bytes().isNotEmpty()
+            }
+        }.getOrDefault(false)
+
+    private fun status(json: JSONObject) =
+        "{\"type\":\"MEDIA_STATUS\",\"requestId\":${json.getInt("requestId")}," +
+            "\"status\":[{\"mediaSessionId\":1,\"currentTime\":0.5,\"playerState\":\"PLAYING\"}]}"
+}

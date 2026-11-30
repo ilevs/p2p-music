@@ -1,7 +1,6 @@
 package io.github.ilevs.peerlude.cast
 
 import android.annotation.SuppressLint
-import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -25,9 +24,18 @@ private const val NS_MEDIA = "urn:x-cast:com.google.cast.media"
 // Google's Default Media Receiver: plays a URL, available on every Cast device without registering an app.
 private const val DEFAULT_RECEIVER = "CC1AD845"
 private const val PLATFORM = "receiver-0"
-private const val SENDER = "sender-peerlude"
+private const val SENDER = "sender-0"
+
+// The virtual connection with the fields Google's own senders put in it. A bare CONNECT is one suspect for an
+// Android TV that showed in the list and did nothing (2026-11-30); Chromecasts take either.
+private const val CONNECT =
+    "{\"type\":\"CONNECT\",\"origin\":{},\"userAgent\":\"Peerlude\",\"senderInfo\":{\"sdkType\":2," +
+        "\"version\":\"15.605.1.3\",\"browserVersion\":\"44.0.2403.30\",\"platform\":4," +
+        "\"systemVersion\":\"Android\",\"connectionType\":1}}"
 private const val CONNECT_TIMEOUT_MS = 5_000
 private const val LAUNCH_TIMEOUT_MS = 15_000L
+private const val LOAD_ANSWER_MS = 20_000L
+private const val NANOS_PER_MS = 1_000_000L
 private const val POLL_MS = 100L
 private const val MS_PER_SECOND = 1_000.0
 private const val METADATA_GENERIC = 0
@@ -83,6 +91,9 @@ class GoogleCastRenderer(
     @Volatile
     private var status: MediaStatus? = null
 
+    @Volatile
+    private var loadError: String? = null
+
     override fun load(
         media: CastMedia,
         positionMs: Long,
@@ -103,11 +114,17 @@ class GoogleCastRenderer(
                 .put("metadata", metadata)
         // The live video: HLS of MPEG-TS segments, audio inside; said outright so the receiver need not guess.
         if (media.isLive) content.put("hlsSegmentFormat", "ts").put("hlsVideoSegmentFormat", "mpeg2_ts")
+        loadError = null
         send(
             transport,
             NS_MEDIA,
             request("LOAD").put("media", content).put("autoplay", true).put("currentTime", positionMs / MS_PER_SECOND),
         )
+        // The receiver answers a LOAD it cannot play (URL out of reach, format it lacks) with LOAD_FAILED; waited
+        // for so the user hears why instead of silence. A slow torrent just runs out the wait and plays later.
+        val deadline = nowMs + LOAD_ANSWER_MS
+        while (status == null && loadError == null && nowMs < deadline) Thread.sleep(POLL_MS)
+        loadError?.let { throw IOException("Cast: $it") }
     }
 
     override fun play() = mediaCommand(request("PLAY"))
@@ -121,7 +138,7 @@ class GoogleCastRenderer(
         send(PLATFORM, NS_HEARTBEAT, JSONObject().put("type", "PING"))
         transportId?.let { send(it, NS_MEDIA, request("GET_STATUS")) }
         val known = status ?: return null
-        return known.positionMs + if (known.isPlaying) SystemClock.elapsedRealtime() - known.atMs else 0L
+        return known.positionMs + if (known.isPlaying) nowMs - known.atMs else 0L
     }
 
     override fun close() {
@@ -155,12 +172,12 @@ class GoogleCastRenderer(
             }
             if (socket === connected) transportId = null
         }
-        send(PLATFORM, NS_CONNECTION, JSONObject().put("type", "CONNECT"))
+        send(PLATFORM, NS_CONNECTION, JSONObject(CONNECT))
         send(PLATFORM, NS_RECEIVER, request("LAUNCH").put("appId", DEFAULT_RECEIVER))
-        val deadline = SystemClock.elapsedRealtime() + LAUNCH_TIMEOUT_MS
-        while (transportId == null && SystemClock.elapsedRealtime() < deadline) Thread.sleep(POLL_MS)
+        val deadline = nowMs + LAUNCH_TIMEOUT_MS
+        while (transportId == null && nowMs < deadline) Thread.sleep(POLL_MS)
         val transport = transportId ?: throw IOException("Cast: $name did not start the media receiver")
-        send(transport, NS_CONNECTION, JSONObject().put("type", "CONNECT"))
+        send(transport, NS_CONNECTION, JSONObject(CONNECT))
         return transport
     }
 
@@ -170,6 +187,7 @@ class GoogleCastRenderer(
             "PING" -> runCatching { send(message.source, NS_HEARTBEAT, JSONObject().put("type", "PONG")) }
             "RECEIVER_STATUS" -> transportId = receiverTransport(json)
             "MEDIA_STATUS" -> json.optJSONArray("status")?.optJSONObject(0)?.let { status = mediaStatus(it) }
+            "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" -> loadError = json.toString()
         }
     }
 
@@ -189,6 +207,9 @@ class GoogleCastRenderer(
 
 private val requestIds = AtomicInteger()
 
+// The JVM's monotonic clock rather than SystemClock, so the protocol runs in unit tests against a fake receiver.
+private val nowMs get() = System.nanoTime() / NANOS_PER_MS
+
 internal fun request(type: String) = JSONObject().put("type", type).put("requestId", requestIds.incrementAndGet())
 
 internal fun mediaStatus(json: JSONObject) =
@@ -196,7 +217,7 @@ internal fun mediaStatus(json: JSONObject) =
         sessionId = json.optLong("mediaSessionId"),
         positionMs = (json.optDouble("currentTime", 0.0) * MS_PER_SECOND).toLong(),
         isPlaying = json.optString("playerState") == "PLAYING",
-        atMs = SystemClock.elapsedRealtime(),
+        atMs = nowMs,
     )
 
 /** The transport id of the Default Media Receiver if it runs; another app on the TV means it does not. */

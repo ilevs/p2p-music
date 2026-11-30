@@ -91,6 +91,7 @@
   <string name="cast_playing">Играет здесь</string>
   <string name="cast_mirror">Повтор экрана</string>
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
+  <string name="cast_failed">Не получилось включить на %1$s</string>
   <string name="cast_close">Закрыть</string>
   <string name="poll_title">Кого вы слушаете?</string>
   <string name="poll_hint">Выберите нескольких исполнителей. Рекомендации будут по ним и по альбомам, которые вы лайкнете.</string>

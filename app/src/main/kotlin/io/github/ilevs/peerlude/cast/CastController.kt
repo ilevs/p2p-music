@@ -66,6 +66,10 @@ class CastController(
 
     /** The TV that plays now, or null for the phone. */
     val active: StateFlow<Renderer?> = mutableActive.asStateFlow()
+    private val mutableError = MutableStateFlow<String?>(null)
+
+    /** Why the TV did not do what it was asked, until the UI has shown it. */
+    val error: StateFlow<String?> = mutableError.asStateFlow()
 
     // One TV command at a time, in the order the player made them.
     private val remote = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -166,7 +170,7 @@ class CastController(
         loadedAt = SystemClock.elapsedRealtime()
         loadedFrom = position
         isSounding = false
-        command {
+        command(isLoad = true) {
             val url = server.publish(item.mediaId, mime(extension), extension, localAddressFacing(host))
             val media =
                 CastMedia(
@@ -188,7 +192,7 @@ class CastController(
         loadedFrom = 0
         isSounding = false
         val isDlna = renderer.kind == "DLNA"
-        command {
+        command(isLoad = true) {
             val url = server.url(if (isDlna) video.tsPath else video.hlsPath, localAddressFacing(host))
             val mime = if (isDlna) "video/mp2t" else "application/x-mpegURL"
             load(CastMedia(url, mime, if (isDlna) "ts" else "m3u8", "Karaoke", null, null, isLive = true), 0)
@@ -242,11 +246,24 @@ class CastController(
         }
     }
 
-    internal fun command(block: Renderer.() -> Unit) {
+    /** Runs [block] on the TV; a failed load hands the sound back to the phone, and either way the user is told. */
+    internal fun command(
+        isLoad: Boolean = false,
+        block: Renderer.() -> Unit,
+    ) {
         val renderer = mutableActive.value ?: return
         scope.launch {
-            withContext(remote) { runCatching { renderer.block() } }.onFailure { log.warning("cast: $it") }
+            withContext(remote) { runCatching { renderer.block() } }.onFailure {
+                log.warning("cast: $it")
+                mutableError.value = "${renderer.name}: ${it.message ?: it}"
+                if (isLoad && mutableActive.value === renderer) disconnect()
+            }
         }
+    }
+
+    /** Tells the UI that the last failure was shown. */
+    fun errorShown() {
+        mutableError.value = null
     }
 }
 
