@@ -35,7 +35,8 @@ class FakeCastReceiverTest {
     private fun device(
         failsAsIdle: Boolean = false,
         silentStatusRequests: Int = 0,
-    ) = FakeCastDevice(failsAsIdle, silentStatusRequests).also { devices += it }
+        ignoresLaunch: Boolean = false,
+    ) = FakeCastDevice(failsAsIdle, silentStatusRequests, ignoresLaunch).also { devices += it }
 
     @After
     fun stop() = devices.forEach(FakeCastDevice::close)
@@ -67,6 +68,16 @@ class FakeCastReceiverTest {
     }
 
     @Test
+    fun findsTheReceiverAppByStatusWhenTheLaunchGoesUnanswered() {
+        val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val device = device(ignoresLaunch = true)
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        renderer.load(CastMedia(url, "audio/flac", "flac", "Time", "Album", null), 0)
+        assertEquals("audio/flac", device.fetchedType)
+        renderer.close()
+    }
+
+    @Test
     fun saysWhyWhenTheReceiverGoesIdleWithAnError() {
         val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
         val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device(failsAsIdle = true).port)
@@ -89,6 +100,7 @@ class FakeCastReceiverTest {
 private class FakeCastDevice(
     private val failsAsIdle: Boolean,
     private var silentStatusRequests: Int,
+    private val ignoresLaunch: Boolean,
 ) {
     private val server: SSLServerSocket
     val received = mutableListOf<String>()
@@ -143,9 +155,7 @@ private class FakeCastDevice(
 
             "LAUNCH" -> {
                 check(received.first() == "CONNECT") { "LAUNCH before CONNECT" }
-                val app = "{\"appId\":\"${json.getString("appId")}\",\"transportId\":\"web-1\",\"sessionId\":\"s-1\"}"
-                "{\"type\":\"RECEIVER_STATUS\",\"requestId\":${json.getInt("requestId")}," +
-                    "\"status\":{\"applications\":[$app]}}"
+                if (ignoresLaunch) null else receiverStatus(json)
             }
 
             "LOAD" -> {
@@ -165,7 +175,9 @@ private class FakeCastDevice(
 
             // A real receiver app is a web page that takes seconds to load, and stays silent until it has.
             "GET_STATUS" -> {
-                if (silentStatusRequests > 0) {
+                if (message.destination == "receiver-0") {
+                    receiverStatus(json)
+                } else if (silentStatusRequests > 0) {
                     silentStatusRequests--
                     null
                 } else {
@@ -195,6 +207,12 @@ private class FakeCastDevice(
                 it.isSuccessful && fetchedType == type && requireNotNull(it.body).bytes().isNotEmpty()
             }
         }.getOrDefault(false)
+
+    private fun receiverStatus(json: JSONObject): String {
+        val app = "{\"appId\":\"CC1AD845\",\"transportId\":\"web-1\",\"sessionId\":\"s-1\"}"
+        return "{\"type\":\"RECEIVER_STATUS\",\"requestId\":${json.getInt("requestId")}," +
+            "\"status\":{\"applications\":[$app]}}"
+    }
 
     private fun status(json: JSONObject) =
         "{\"type\":\"MEDIA_STATUS\",\"requestId\":${json.getInt("requestId")}," +

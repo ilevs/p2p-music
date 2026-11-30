@@ -98,6 +98,10 @@ class GoogleCastRenderer(
     @Volatile
     private var mediaAnswered = false
 
+    // What the TV last said it runs, for the error when the media receiver does not start.
+    @Volatile
+    private var runningApps = "no answer"
+
     override fun load(
         media: CastMedia,
         positionMs: Long,
@@ -179,9 +183,14 @@ class GoogleCastRenderer(
         }
         send(PLATFORM, NS_CONNECTION, JSONObject(CONNECT))
         send(PLATFORM, NS_RECEIVER, request("LAUNCH").put("appId", DEFAULT_RECEIVER))
+        // Some TVs leave a LAUNCH of the app already showing unanswered; their status names its transport.
         val deadline = nowMs + LAUNCH_TIMEOUT_MS
-        while (transportId == null && nowMs < deadline) Thread.sleep(POLL_MS)
-        val transport = transportId ?: throw IOException("Cast: $name did not start the media receiver")
+        while (transportId == null && nowMs < deadline) {
+            val asked = nowMs
+            while (transportId == null && nowMs - asked < STATUS_RETRY_MS) Thread.sleep(POLL_MS)
+            if (transportId == null) send(PLATFORM, NS_RECEIVER, request("GET_STATUS"))
+        }
+        val transport = transportId ?: throw IOException("Cast: $name did not start the media receiver ($runningApps)")
         send(transport, NS_CONNECTION, JSONObject(CONNECT))
         // A receiver app that has started but not loaded yet drops a LOAD without a word: wait until it answers.
         mediaAnswered = false
@@ -202,6 +211,7 @@ class GoogleCastRenderer(
             }
 
             "RECEIVER_STATUS" -> {
+                runningApps = json.optJSONObject("status")?.optJSONArray("applications")?.toString() ?: "no app"
                 transportId = receiverTransport(json)
             }
 
