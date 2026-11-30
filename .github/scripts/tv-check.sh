@@ -69,7 +69,13 @@ fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Search field" DOWN 6 || dpad "Search field" RIGHT 4 || fail "The search field cannot be reached by remote"
+# The app opens on "My vibe": over to the tabs (a bar below, or a rail on a wide screen), along them to the search
+# tab, then into its field.
+dpad "Search" DOWN 12 || dpad "Search" RIGHT 4 || dpad "Search" LEFT 4 || dpad "Search" DOWN 4 ||
+  fail "The search tab cannot be reached by remote"
+key CENTER
+dpad "Search field" UP 10 || dpad "Search field" RIGHT 4 || dpad "Search field" DOWN 6 ||
+  fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
@@ -165,9 +171,9 @@ echo "::endgroup::"
 
 echo "::group::My vibe with the remote"
 # The vibe button glows round its focus; the remote must reach it from the tabs.
-dpad "My vibe" DOWN 20 || dpad "My vibe" LEFT 4 || fail "The vibe tab cannot be reached by remote"
+dpad "My vibe" DOWN 20 || dpad "My vibe" LEFT 6 || fail "The vibe tab cannot be reached by remote"
 key CENTER
-dpad "Listen" UP 20 || fail "The vibe button cannot be reached by remote"
+dpad "Listen" UP 20 || dpad "Listen" RIGHT 4 || fail "The vibe button cannot be reached by remote"
 sleep 2
 adb exec-out screencap -p > screen-tv-vibe.png
 playing || fail "The track stopped on the vibe tab"

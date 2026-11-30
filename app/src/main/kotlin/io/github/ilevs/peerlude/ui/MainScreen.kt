@@ -43,9 +43,10 @@ private enum class Tab(
     @param:StringRes val title: Int,
     val icon: ImageVector,
 ) {
+    // The home tab, first and opened at launch (ilia, 2026-11-30).
+    Vibe(R.string.tab_vibe, Icons.Filled.Star),
     Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
-    Vibe(R.string.tab_vibe, Icons.Filled.Star),
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
@@ -88,7 +89,7 @@ private fun Tabs(
     players: Int,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Vibe) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
     // The artist whose page is open.

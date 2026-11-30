@@ -205,6 +205,8 @@ done || fail "The poll's search does not find Pink Floyd"
 metric poll_search_to_artist_s "$typed"
 python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
 done_at=$(date +%s)
+# The app opens on "Мой вайб"; the recommendations are on the search tab.
+for _ in $(seq 10); do python3 "$here/tap.py" "Поиск" > /dev/null && break; sleep 1; done || fail "No search tab after the poll"
 await_text "Для вас" 30 || fail "No recommendations for the picked artist"
 metric poll_to_recommendations_s "$done_at"
 await_text "Популярные альбомы" 30 || fail "No popular albums under the recommendations"
@@ -212,6 +214,8 @@ adb exec-out screencap -p > screen-recommendations.png
 adb shell am force-stop "$package"
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_text "Слушать" 20 || fail "The app did not open on its vibe tab"
+python3 "$here/tap.py" "Поиск" > /dev/null || fail "No search tab"
 await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
 metric launch_to_recommendations_s "$launched"
 echo "::endgroup::"
