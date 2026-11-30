@@ -1116,18 +1116,37 @@ grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
 echo "::endgroup::"
 
+# The vibe button's glow redraws every frame: frames, jank and the app's CPU over 10 s on the vibe tab, as METRIC $1_*.
+frame_cost() {
+  local pid ticks
+  pid=$(adb shell pidof "$package" | tr -d '\r')
+  adb shell dumpsys gfxinfo "$package" reset > /dev/null
+  ticks=$(adb shell cat "/proc/$pid/stat" | awk '{ print $14 + $15 }')
+  sleep 10
+  ticks=$(($(adb shell cat "/proc/$pid/stat" | awk '{ print $14 + $15 }') - ticks))
+  adb shell dumpsys gfxinfo "$package" > gfx.txt
+  {
+    echo "METRIC $1_frames_10s=$(grep -m1 -oE 'Total frames rendered: [0-9]+' gfx.txt | grep -oE '[0-9]+$')"
+    echo "METRIC $1_frame_p90_ms=$(grep -m1 -oE '90th percentile: [0-9]+' gfx.txt | grep -oE '[0-9]+$')"
+    echo "METRIC $1_janky_pct=$(grep -m1 -oE 'Janky frames: [0-9]+ \([0-9.]+' gfx.txt | grep -oE '[0-9.]+$')"
+    # Clock ticks are 1/100 s: ticks over 10 s are a percent of one core times 10.
+    echo "METRIC $1_cpu_pct=$(awk -v t="$ticks" 'BEGIN { printf "%.1f", t / 10 }')"
+  } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
 # "Мой вайб": one tap plays a stream of tracks by the user's favorite artists (Pink Floyd from the poll), each from
 # its album's release; "Дальше" skips to the next one.
 echo "::group::My vibe"
 await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
 await_text "Слушать" 10 || fail "No play button on the vibe tab"
+frame_cost vibe_idle
 python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
 python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
 started=$(date +%s)
 await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
 metric vibe_play_to_sound_s "$started"
 adb exec-out screencap -p > screen-vibe.png
+frame_cost vibe_playing
 python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
 started=$(date +%s)
 sleep 1
