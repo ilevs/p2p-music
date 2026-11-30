@@ -92,35 +92,7 @@ fun SettingsScreen(
         Toggle(R.string.cache_played, R.string.cache_played_hint, settings.cachePlayed, onChange = {
             settings = settings.copy(cachePlayed = it)
         })
-        val seconds = settings.crossfadeSeconds
-        CountSlider(
-            title = R.string.crossfade,
-            text =
-                if (seconds == 0) {
-                    stringResource(R.string.crossfade_off)
-                } else {
-                    stringResource(R.string.crossfade_seconds, seconds)
-                },
-            value = seconds,
-            max = MAX_CROSSFADE_S,
-            onChange = { settings = settings.copy(crossfadeSeconds = it) },
-            // Applies at once, without the other fields' unsaved edits.
-            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
-        )
-        val ahead = settings.tracksAhead
-        CountSlider(
-            title = R.string.tracks_ahead,
-            text =
-                if (ahead == 0) {
-                    stringResource(R.string.tracks_ahead_off)
-                } else {
-                    stringResource(R.string.tracks_ahead_count, ahead)
-                },
-            value = ahead,
-            max = MAX_TRACKS_AHEAD,
-            onChange = { settings = settings.copy(tracksAhead = it) },
-            onFinish = { store.save(store.load().copy(tracksAhead = settings.tracksAhead)) },
-        )
+        Sliders(settings, store, onChange = { settings = it })
         CacheSize(cacheBytes, clearCache)
         Field(R.string.cache_limit, settings.cacheLimitGb, keyboardType = KeyboardType.Decimal, onValueChange = {
             settings = settings.copy(cacheLimitGb = it)
@@ -182,6 +154,47 @@ private fun ProxySection(
         Credentials(settings.proxyUser, settings.proxyPassword, onChange = { login, password ->
             onChange(settings.copy(proxyUser = login, proxyPassword = password))
         })
+    }
+}
+
+/** Crossfade and how many found tracks get their opening ahead; each applies when its slider is let go. */
+@Composable
+private fun Sliders(
+    settings: UserSettings,
+    store: SettingsStore,
+    onChange: (UserSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val seconds = settings.crossfadeSeconds
+        CountSlider(
+            title = R.string.crossfade,
+            text =
+                if (seconds == 0) {
+                    stringResource(R.string.crossfade_off)
+                } else {
+                    stringResource(R.string.crossfade_seconds, seconds)
+                },
+            value = seconds,
+            max = MAX_CROSSFADE_S,
+            onChange = { onChange(settings.copy(crossfadeSeconds = it)) },
+            // Applies at once, without the other fields' unsaved edits.
+            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
+        )
+        val ahead = settings.tracksAhead
+        CountSlider(
+            title = R.string.tracks_ahead,
+            text =
+                if (ahead == 0) {
+                    stringResource(R.string.tracks_ahead_off)
+                } else {
+                    stringResource(R.string.tracks_ahead_count, ahead)
+                },
+            value = ahead,
+            max = MAX_TRACKS_AHEAD,
+            onChange = { onChange(settings.copy(tracksAhead = it)) },
+            onFinish = { store.save(store.load().copy(tracksAhead = settings.tracksAhead)) },
+        )
     }
 }
 
