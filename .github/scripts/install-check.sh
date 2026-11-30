@@ -1200,20 +1200,6 @@ metric vibe_play_to_sound_s "$started"
 vibe_ms() { adb logcat -d -s peerlude:I | grep -oE "$1" | tail -1 | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+'; }
 cold="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
 [ -n "$cold" ] && echo "METRIC vibe_unprepared_tap_to_sound_ms=$cold" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-# The album of the vibe's track playing, as "artist — title", from the app's log.
-vibe_album() {
-  adb logcat -d -s peerlude:I | grep -E 'vibe «[^»]*» of «[^»]*»: .* in [0-9]+ ms' | grep -v ': null in' | tail -1 |
-    sed -E 's/.* of «//; s/»: .*//'
-}
-album="$(vibe_album)"
-[ -n "$album" ] || fail "The vibe logged no album it plays"
-check_metadata "${album%% — *}" "${album#* — }" "Vibe"
-adb exec-out screencap -p > screen-vibe.png
-frame_cost vibe_playing
-# The aura moving to the music, for the PR and the owner: 8 s of the screen, printed like the screenshots.
-adb shell screenrecord --time-limit 8 --bit-rate 1500000 /sdcard/vibe.mp4 || true
-adb pull /sdcard/vibe.mp4 vibe.mp4 > /dev/null 2>&1 && echo "VIDEO vibe.mp4 base64: $(base64 -w0 vibe.mp4)"
-echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays"
 await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays"
 python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays"
@@ -1230,10 +1216,24 @@ done
 grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
 metric vibe_next_to_sound_s "$started"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
-# The skip came seconds into the track: an early skip the vibe learns from (vibe_early_skip_rate).
+# The skip came seconds into the track (the aura is measured after it, on the next one): an early skip the vibe learns from (vibe_early_skip_rate).
 learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
 [ -n "$learned" ] || fail "The vibe learned nothing from the skip"
 echo "$learned" | awk '{ printf "METRIC vibe_early_skip_rate=%.2f\n", $3 / $5 }' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The album of the vibe's track playing, as "artist — title", from the app's log.
+vibe_album() {
+  adb logcat -d -s peerlude:I | grep -E 'vibe «[^»]*» of «[^»]*»: .* in [0-9]+ ms' | grep -v ': null in' | tail -1 |
+    sed -E 's/.* of «//; s/»: .*//'
+}
+album="$(vibe_album)"
+[ -n "$album" ] || fail "The vibe logged no album it plays"
+check_metadata "${album%% — *}" "${album#* — }" "Vibe"
+adb exec-out screencap -p > screen-vibe.png
+frame_cost vibe_playing
+# The aura moving to the music, for the PR and the owner: 8 s of the screen, printed like the screenshots.
+adb shell screenrecord --time-limit 8 --bit-rate 1500000 /sdcard/vibe.mp4 || true
+adb pull /sdcard/vibe.mp4 vibe.mp4 > /dev/null 2>&1 && echo "VIDEO vibe.mp4 base64: $(base64 -w0 vibe.mp4)"
+echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 echo "::endgroup::"
 
 # ilia, 2026-11-30: "моя волна могла работать без интернета, на локальных треках". With the network off, the
