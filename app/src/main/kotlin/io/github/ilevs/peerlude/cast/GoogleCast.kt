@@ -34,6 +34,7 @@ private const val CONNECT =
         "\"systemVersion\":\"Android\",\"connectionType\":1}}"
 private const val CONNECT_TIMEOUT_MS = 5_000
 private const val LAUNCH_TIMEOUT_MS = 15_000L
+private const val STATUS_RETRY_MS = 1_000L
 private const val LOAD_ANSWER_MS = 20_000L
 private const val NANOS_PER_MS = 1_000_000L
 private const val POLL_MS = 100L
@@ -93,6 +94,9 @@ class GoogleCastRenderer(
 
     @Volatile
     private var loadError: String? = null
+
+    @Volatile
+    private var mediaAnswered = false
 
     override fun load(
         media: CastMedia,
@@ -179,16 +183,39 @@ class GoogleCastRenderer(
         while (transportId == null && nowMs < deadline) Thread.sleep(POLL_MS)
         val transport = transportId ?: throw IOException("Cast: $name did not start the media receiver")
         send(transport, NS_CONNECTION, JSONObject(CONNECT))
+        // A receiver app that has started but not loaded yet drops a LOAD without a word: wait until it answers.
+        mediaAnswered = false
+        val ready = nowMs + LAUNCH_TIMEOUT_MS
+        while (!mediaAnswered && nowMs < ready) {
+            send(transport, NS_MEDIA, request("GET_STATUS"))
+            val asked = nowMs
+            while (!mediaAnswered && nowMs - asked < STATUS_RETRY_MS) Thread.sleep(POLL_MS)
+        }
         return transport
     }
 
     private fun onMessage(message: CastMessage) {
         val json = runCatching { JSONObject(message.payload) }.getOrNull() ?: return
         when (json.optString("type")) {
-            "PING" -> runCatching { send(message.source, NS_HEARTBEAT, JSONObject().put("type", "PONG")) }
-            "RECEIVER_STATUS" -> transportId = receiverTransport(json)
-            "MEDIA_STATUS" -> json.optJSONArray("status")?.optJSONObject(0)?.let { status = mediaStatus(it) }
-            "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" -> loadError = json.toString()
+            "PING" -> {
+                runCatching { send(message.source, NS_HEARTBEAT, JSONObject().put("type", "PONG")) }
+            }
+
+            "RECEIVER_STATUS" -> {
+                transportId = receiverTransport(json)
+            }
+
+            "MEDIA_STATUS" -> {
+                mediaAnswered = true
+                val media = json.optJSONArray("status")?.optJSONObject(0) ?: return
+                // A track the receiver failed to play ends up idle with this reason, not always with LOAD_FAILED.
+                if (media.optString("idleReason") == "ERROR") loadError = media.toString()
+                status = mediaStatus(media)
+            }
+
+            "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" -> {
+                loadError = json.toString()
+            }
         }
     }
 

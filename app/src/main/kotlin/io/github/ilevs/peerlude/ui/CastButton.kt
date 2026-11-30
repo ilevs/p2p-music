@@ -3,7 +3,6 @@ package io.github.ilevs.peerlude.ui
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +37,13 @@ fun CastButton(
     var isOpen by remember { mutableStateOf(false) }
     val active by cast.active.collectAsState()
     val error by cast.error.collectAsState()
-    val context = LocalContext.current
-    val failed = error?.let { stringResource(R.string.cast_failed, it) }
-    LaunchedEffect(failed) {
-        failed?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            cast.errorShown()
-        }
+    // A dialog, not a toast: a toast cuts the reason to two lines, and the reason is what tells what to fix.
+    error?.let {
+        AlertDialog(
+            onDismissRequest = cast::errorShown,
+            confirmButton = { TextButton(onClick = cast::errorShown) { Text(stringResource(R.string.cast_close)) } },
+            text = { Text(stringResource(R.string.cast_failed, it)) },
+        )
     }
     IconButton(
         onClick = {

@@ -93,6 +93,8 @@
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
   <string name="cast_failed">Не получилось включить на %1$s</string>
   <string name="cast_vpn">VPN на телефоне не пускает в домашнюю сеть. Разрешите в настройках VPN доступ к локальной сети (LAN)</string>
+  <string name="cast_not_fetched">телевизор не запросил трек у телефона по адресу %1$s. Телефон и телевизор в одной сети Wi-Fi, не в гостевой?</string>
+  <string name="cast_not_playing">телевизор взял %1$d КБ трека, но не играет его (%2$s)</string>
   <string name="cast_close">Закрыть</string>
   <string name="poll_title">Кого вы слушаете?</string>
   <string name="poll_hint">Выберите нескольких исполнителей. Рекомендации будут по ним и по альбомам, которые вы лайкнете.</string>
