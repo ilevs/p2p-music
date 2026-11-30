@@ -344,7 +344,8 @@ class CatalogController(
             }
 
             else -> {
-                log.info { "race «${album.title}»: «${winner.opened.name}» sent first, plays instead of the shown" }
+                // The same line as an open's: the install check reads which release the album plays from.
+                log.info { "album «${album.title}»: «${winner.opened.name}», sent first" }
                 mutableState.choose(race, winner, settings, soulseekAlbums)
                 val waiting = stream.playingIndex(waiting = true)
                 stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, waiting) {
