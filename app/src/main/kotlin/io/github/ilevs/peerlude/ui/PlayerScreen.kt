@@ -202,7 +202,7 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = artistOf(album, playback),
+                    text = playback.artistOf(album),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -214,7 +214,7 @@ private fun PlayerControls(
         }
         Seek(controller, playback)
         val isLiked = catalogState.liked.any { it.id == album?.id }
-        val dislike = { onDislike(artistOf(album, playback), playback.title) }
+        val dislike = { onDislike(playback.artistOf(album), playback.title) }
         Transport(controller, playback, album, isLiked, catalog::toggleLike, dislike)
         PlayModes(controller.player, karaoke, showLyrics, onLyrics)
         KaraokePanel(karaoke)
