@@ -13,9 +13,11 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.coverUrl
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -40,7 +42,7 @@ class LibraryCallback(
             .setMediaMetadata(
                 MediaMetadata
                     .Builder()
-                    .setTitle("Peerlude")
+                    .setTitle(text(R.string.app_name))
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .build(),
@@ -121,8 +123,9 @@ class LibraryCallback(
         val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
         scope.launch {
             runCatching { block() }
-                .onSuccess { if (it != null) future.set(it) else future.setException(IOException("Nothing to play")) }
-                .onFailure { future.setException(it) }
+                .onSuccess {
+                    if (it != null) future.set(it) else future.setException(IOException(text(R.string.nothing_to_play)))
+                }.onFailure { future.setException(it) }
         }
         return future
     }

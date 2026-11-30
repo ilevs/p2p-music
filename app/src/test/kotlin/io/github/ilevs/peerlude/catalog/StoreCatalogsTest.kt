@@ -78,6 +78,53 @@ class StoreCatalogsTest {
         server.shutdown()
     }
 
+    @Test
+    fun readsEachCatalogsTracksInOrder() {
+        val deezer =
+            """
+            {"data":[{"title":"Wake Me Up (Single Version)","disk_number":1,"track_position":2},
+            {"title":"Intro","disk_number":1,"track_position":1},{"title":"Bonus","disk_number":2,"track_position":1}]}
+            """.trimIndent()
+        assertEquals(listOf("Intro", "Wake Me Up (Single Version)", "Bonus"), parseDeezerTracks(deezer))
+        val itunes =
+            """
+            {"results":[{"wrapperType":"collection","collectionName":"X"},
+            {"wrapperType":"track","trackName":"Time","discNumber":1,"trackNumber":4},
+            {"wrapperType":"track","trackName":"Breathe","discNumber":1,"trackNumber":2}]}
+            """.trimIndent()
+        assertEquals(listOf("Breathe", "Time"), parseITunesTracks(itunes))
+        val discogs =
+            """
+            {"tracklist":[{"type_":"heading","title":"Side A"},{"type_":"track","title":"Archangel"},
+            {"type_":"index","title":"Shine On","sub_tracks":[{"title":"Part I"}]},{"title":"Near Dark"}]}
+            """.trimIndent()
+        assertEquals(listOf("Archangel", "Shine On", "Near Dark"), parseDiscogsTracks(discogs))
+        val musicBrainz =
+            """
+            {"releases":[{"media":[{"tracks":[{"title":"Звезда"}]},{"tracks":[{"title":"Кукушка"}]}]}]}
+            """.trimIndent()
+        assertEquals(listOf("Звезда", "Кукушка"), parseReleaseTracks(musicBrainz))
+    }
+
+    @Test
+    fun asksDeezerForTheTracksOfAnotherCatalogsAlbum() {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setBody(DEEZER))
+        server.enqueue(MockResponse().setBody("""{"data":[{"title":"Звезда","track_position":1}]}"""))
+        val client = OkHttpClient()
+        val url = server.url("/")
+        val tracklists =
+            Tracklists(MusicBrainz(client, url), ITunes(client, url), Deezer(client, url), Discogs(client, url))
+        val album = Album("mbid", "Трудно быть с Богом", "Слава КПСС", "2016")
+        assertEquals(listOf("Звезда"), tracklists.of(album, 0))
+        assertEquals("/search/album", server.takeRequest().requestUrl?.encodedPath)
+        assertEquals("/album/42/tracks", server.takeRequest().requestUrl?.encodedPath)
+        // Fetched once per run.
+        assertEquals(listOf("Звезда"), tracklists.of(album, 0))
+        assertEquals(2, server.requestCount)
+        server.shutdown()
+    }
+
     private companion object {
         val DISCOGS =
             """

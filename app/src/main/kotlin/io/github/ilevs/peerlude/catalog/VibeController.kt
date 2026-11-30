@@ -3,7 +3,9 @@ package io.github.ilevs.peerlude.catalog
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.media3.common.Player
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -119,7 +121,7 @@ class VibeController(
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
-                    val track = pick() ?: return@launch stop("Не нашлось треков для этого вайба")
+                    val track = pick() ?: return@launch stop(text(R.string.vibe_no_tracks))
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
@@ -128,7 +130,7 @@ class VibeController(
                     }
                     if (!state.value.isOn) return@launch
                 }
-                stop("Не удалось включить треки вайба: на трекерах нет их альбомов")
+                stop(text(R.string.vibe_no_albums))
             }
     }
 

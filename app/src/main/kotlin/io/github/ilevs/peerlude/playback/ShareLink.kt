@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.playback
 
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.UserSettings
 import io.github.ilevs.peerlude.catalog.connectSoulseek
 import io.github.ilevs.peerlude.engine.SoulseekEngine
@@ -8,6 +9,7 @@ import io.github.ilevs.peerlude.engine.isAudioFile
 import io.github.ilevs.peerlude.engine.parseSoulseekUri
 import io.github.ilevs.peerlude.engine.parseTorrentUri
 import io.github.ilevs.peerlude.engine.toUri
+import io.github.ilevs.peerlude.text
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -85,7 +87,7 @@ internal fun soulseekFolder(
     owner: String,
     path: String,
 ): OpenedAlbum {
-    connectSoulseek(soulseek, user, "Ссылка ведёт в Soulseek")
+    connectSoulseek(soulseek, user, text(R.string.link_to_soulseek))
     val folder = SoulseekFile(owner, path, 0).folder
     val name = folder.substringAfterLast('\\')
     val query =
@@ -100,7 +102,7 @@ internal fun soulseekFolder(
             .search(query) { found -> found.any { it.user == owner } }
             .filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
             .sortedBy { it.path }
-    if (files.isEmpty()) throw IOException("$owner сейчас не в сети Soulseek или больше не делится «$name»")
+    if (files.isEmpty()) throw IOException(text(R.string.link_soulseek_gone, owner, name))
     files.sortedBy { it.path != path }.forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, name, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }

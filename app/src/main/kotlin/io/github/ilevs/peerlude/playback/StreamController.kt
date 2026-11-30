@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import io.github.ilevs.peerlude.LastPlayed
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.cast.FILE_NAME_EXTRA
@@ -27,7 +28,9 @@ import io.github.ilevs.peerlude.engine.restart
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.engine.trackerCounts
 import io.github.ilevs.peerlude.library.albumKey
+import io.github.ilevs.peerlude.library.keyAlbum
 import io.github.ilevs.peerlude.library.use
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,12 +46,12 @@ import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.TorrentHandle
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.logging.Logger
+import kotlin.concurrent.read
 
 private const val STATS_INTERVAL_MS = 1_000L
 private const val MAX_RESTARTS = 3
-private const val STOPPED =
-    "раздача остановилась и не запускается заново. Откройте альбом ещё раз или выберите другую раздачу"
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val PREFETCH_MS = 30_000L
 
@@ -64,9 +67,15 @@ data class AudioFile(
     val size: Long,
     /** The media URI of a file outside a torrent (Soulseek); torrent files are addressed by [index]. */
     val uri: String? = null,
+    /** The catalog track this file holds, and [label], its version ("live") when not the original. */
+    val track: String? = null,
+    val label: String? = null,
 ) {
-    /** The file's name without its folders and extension. */
-    val title: String get() = name.substringAfterLast('/').substringBeforeLast('.')
+    /** The catalog track's name with its label, else the file's name without its folders and extension. */
+    val title: String
+        get() =
+            track?.let { listOfNotNull(it, label).joinToString(" · ") }
+                ?: name.substringAfterLast('/').substringBeforeLast('.')
 }
 
 /** An album ready to play: its torrent's [hash], or null for files outside a torrent, its [name] and [files]. */
@@ -110,6 +119,8 @@ class StreamController(
     private val io: CoroutineDispatcher,
     /** The loudness of what [player] plays; the app's player feeds it, see [MeteredRenderers]. */
     val meter: LoudnessMeter = LoudnessMeter(),
+    /** Held for reading while an album opens, so the cache eviction leaves it alone. */
+    private val openLock: ReentrantReadWriteLock = ReentrantReadWriteLock(),
     /** Called on the main thread with the [albumKey] of each album shown. */
     private val onShown: (String) -> Unit = {},
 ) {
@@ -216,7 +227,9 @@ class StreamController(
             val result =
                 runCatching {
                     withContext(io) {
-                        openSending(engine, playAt, { mine != opens }, sounded::contains, open).also(onOpened)
+                        openLock.read {
+                            openSending(engine, playAt, { mine != opens }, sounded::contains, open).also(onOpened)
+                        }
                     }
                 }
             // A slower open of an album tapped earlier must not replace the one tapped after it.
@@ -227,6 +240,7 @@ class StreamController(
                     hash = album.hash
                     (album.hash ?: album.files.firstNotNullOfOrNull { it.uri }?.let(soulseek::albumKey))?.let {
                         settings.use(it, System.currentTimeMillis())
+                        state.value.albumId?.let { id -> settings.keyAlbum(id, it) }
                         onShown(it)
                     }
                     restarts = 0
@@ -319,7 +333,7 @@ class StreamController(
         } else {
             // Without this the player just sits at 0:00 with no reason on screen.
             val reason = error.cause?.message ?: error.errorCodeName
-            mutableState.update { it.copy(error = "Трек не играет: $reason") }
+            mutableState.update { it.copy(error = text(R.string.track_failed, reason)) }
         }
     }
 
@@ -393,7 +407,7 @@ class StreamController(
                             it.copy(
                                 peers = status.numPeers(),
                                 downloadRate = status.downloadRate(),
-                                error = if (isLost) STOPPED else it.error,
+                                error = if (isLost) text(R.string.release_stopped) else it.error,
                                 isReconnecting = !isLost && (isStopped || it.isReconnecting && isWaiting),
                                 // Shows a blocked tracker or DHT when a torrent finds no peers.
                                 trackersUp = trackers.first,
@@ -441,7 +455,7 @@ internal fun openSending(
     val track = playAt?.let { album.files.getOrNull(it) ?: album.files.firstOrNull() }
     val isWarm = track != null && album.hash?.let { sounded(TorrentRef(it, track.index)) } == true
     if (playAt != null && !isWarm && !prefetchTrack(engine, album, playAt, stop)) {
-        throw IOException("«${album.name}» не отдаёт начало трека, играет прежний источник")
+        throw IOException(text(R.string.source_no_start, album.name))
     }
     return album
 }
@@ -460,7 +474,7 @@ internal fun listAudio(
             .sortedBy { it.name }
     val name = info.name()
     val ofAlbum = if (album == null) files else albumFiles(album, name, files)
-    if (album != null && ofAlbum.isEmpty()) throw IOException("В раздаче «$name» нет альбома «$album»")
+    if (album != null && ofAlbum.isEmpty()) throw IOException(text(R.string.album_not_in_release, name, album))
     return name to ofAlbum
 }
 
