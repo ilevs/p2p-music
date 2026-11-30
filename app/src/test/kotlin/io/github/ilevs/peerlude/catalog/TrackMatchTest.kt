@@ -30,6 +30,12 @@ class TrackMatchTest {
     }
 
     @Test
+    fun readsBracketsWrittenWithout() {
+        val files = files("Pink Floyd - The Dark Side Of The Moon (1973) [MP3 320]/02. Breathe In The Air.mp3")
+        assertEquals(files[0], matchTrack("Pink Floyd", "Breathe (In the Air)", "Pink Floyd - DSOTM", files)?.file)
+    }
+
+    @Test
     fun matchesAcrossAlphabets() {
         assertEquals(titleKey("Ty Zhe Ne Znaesh"), titleKey("Ты же не знаешь"))
         assertEquals(titleKey("Ne Vdvoem"), titleKey("Не вдвоём"))
