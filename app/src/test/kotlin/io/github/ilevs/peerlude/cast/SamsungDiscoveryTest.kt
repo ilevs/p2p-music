@@ -58,7 +58,12 @@ class SamsungDiscoveryTest {
         val started = System.nanoTime()
         val found = ssdpRenderers(OkHttpClient(), waitMs = 2_000)
         println("METRIC cast_dlna_discovery_ms=${(System.nanoTime() - started) / 1_000_000}")
-        val seen = "searches the TV heard: $searches; descriptions served: ${description.requestCount}"
+        val networks =
+            NetworkInterface.getNetworkInterfaces().toList().map {
+                "${it.name} up=${it.isUp} ${it.inetAddresses.toList()}"
+            }
+        val seen = "TV heard: $searches; descriptions served: ${description.requestCount}; networks: $networks"
+        println(seen)
         assertEquals(seen, listOf("[TV] Samsung Q60 Series (55)"), found.map { it.name })
         assertEquals("DLNA", found.single().kind)
     }
