@@ -31,9 +31,11 @@ const val SOULSEEK = "Soulseek"
 private const val ENOUGH_FOLDERS = 10
 private const val MAX_FOLDERS = 30
 private const val ALBUM_TRACKS = 3
+
+// The file connection of a firewalled downloader (any phone behind NAT) opens about 41 s after the request.
 private const val RACE_MS = 60_000L
 
-// What the winner of a folder race must send before its album replaces the one playing: a second or more of sound.
+// What the winner of a Soulseek race must send before its album replaces the one playing: a second or more of sound.
 private const val OPENING_BYTES = 1L shl 20
 private const val OPENING_MS = 30_000L
 
@@ -161,21 +163,35 @@ internal fun openFolder(
 ): OpenedAlbum {
     // Waiting on without a sender would spin forever, so say so and let the user pick another folder.
     val files =
-        soulseek.raceFolders(twins, RACE_MS)
+        raceOpening(soulseek, twins)
             ?: throw IOException(
                 "$SOULSEEK: никто из ${twins.size} с папкой «$title» не начал отдавать, выберите другую",
             )
-    // The race proves only that some bytes came: the track before plays on until this one has its opening.
-    val first = files[0]
-    runCatching { soulseek.awaitBytes(first, minOf(first.size, OPENING_BYTES) - 1, OPENING_MS) }
-        .onFailure {
-            soulseek.failedUsers += first.user
-            soulseek.cancel(first)
-        }.getOrThrow()
     // In order: the user sends them one after another, so each next track is on disk before it is needed.
     files.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
+
+/**
+ * The first of [folders] whose user sends its first track's opening, or null. The race proves only that some bytes
+ * came, and a winner who stops there would cut the track playing for silence; such a user is marked failed.
+ */
+internal fun raceOpening(
+    soulseek: SoulseekEngine,
+    folders: List<List<SoulseekFile>>,
+): List<SoulseekFile>? {
+    val files = soulseek.raceFolders(folders, RACE_MS)
+    val first = files?.first()
+    val opened = first != null && runCatching { soulseek.awaitOpening(first) }.isSuccess
+    if (first != null && !opened) {
+        soulseek.failedUsers += first.user
+        soulseek.cancel(first)
+    }
+    return files?.takeIf { opened }
+}
+
+private fun SoulseekEngine.awaitOpening(file: SoulseekFile): Long =
+    awaitBytes(file, minOf(file.size, OPENING_BYTES) - 1, OPENING_MS)
 
 internal fun folderId(folder: List<SoulseekFile>): String = "$SOULSEEK:${folder[0].user}:${folder[0].folder}"
 
