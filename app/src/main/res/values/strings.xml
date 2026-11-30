@@ -57,6 +57,8 @@
   <string name="recent_queries">Recent searches</string>
   <string name="like">Add to my albums: %1$s</string>
   <string name="unlike">Remove from my albums: %1$s</string>
+  <string name="like_artist">Add to favorite artists: %1$s</string>
+  <string name="unlike_artist">Remove from favorite artists: %1$s</string>
   <string name="export_library">Save to a file</string>
   <string name="import_library">Load from a file</string>
   <string name="result_details">%1$s · %2$.0f MB · Seeds: %3$d</string>

@@ -246,6 +246,16 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Альбом «' || fail "The player names no album"
 adb exec-out screencap -p > screen-player.png
+# The seek bar draws the playing track's waveform from its file on disk; the log says how long the decode took.
+for _ in $(seq 20); do
+  sleep 1
+  adb shell logcat -d -s peerlude:I | grep -q "waveform «03 Дождь" && break
+done || fail "The player drew no waveform for the playing track"
+decode_ms="$(adb shell logcat -d -s peerlude:I | grep -o "waveform «03 Дождь[^»]*»: [0-9]* ms" | tail -1 | grep -oE "[0-9]+ ms" | cut -d" " -f1)"
+echo "METRIC waveform_decode_ms=$decode_ms" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb exec-out screencap -p > screen-waveform.png
+# Artifacts are out of reach for some reviewers; the log carries a small copy.
+echo "SCREEN waveform.jpg base64: $(convert screen-waveform.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 # Share hands the release's magnet to the system: its share sheet, or straight to the only app that takes text
 # (Messaging on the emulator). Back returns to the player.
 python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
@@ -525,9 +535,26 @@ await_desc "Развернуть текст" 5 || fail "Closing the whole-screen
 python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
+# The artist under the track in the player opens the artist's page (ilia, 2026-11-29); the page replaces the
+# player, so back returns to the album.
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
+python3 "$here/tap.py" "=Pink Floyd" || fail "No artist under the track in the player"
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="В любимые исполнители: Pink Floyd' &&
+    [ "$(adb shell cat /sdcard/ui.xml | grep -oE 'альбом(ы|ов): Pink Floyd — ' | wc -l)" -ge 2 ] && break
+done || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "A tap on the artist in the player does not open the artist's page"
+}
+adb shell input keyevent 4
+await_desc "Трек " 10 || fail "Back from the artist's page did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
-# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
+# setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails,
+# or with $2 = soft only warns (live Soulseek users can stop sending mid-switch, which no app can prevent).
 switch_source() {
   python3 "$here/tap.py" "=$1" || fail "No release $1 in the source menu"
   switched=$(date +%s)
@@ -542,6 +569,7 @@ switch_source() {
       # Swapping tracks takes a moment, and so may the old release's next track on the emulator's slow link.
       [ $(($(date +%s) - last_sound)) -le 30 ] || {
         grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -40
+        [ "$2" = soft ] && { echo "::warning::The sound stopped while switching to $1"; return 1; }
         fail "The sound stopped while switching to another release"
       }
       continue
@@ -558,7 +586,8 @@ switch_source() {
   done
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
   # The old release must still play after a source that failed; a slow swarm may have it waiting for data.
-  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || fail "The old release stopped after another release failed"
+  grep -qE 'content-desc="Пауза"|text="Загружаю трек' ui.xml || [ "$2" = soft ] ||
+    fail "The old release stopped after another release failed"
   return 1
 }
 # The first source in the open menu (dumped to ui.xml) whose details hold <marker>, not playing now ("Сейчас · ...")
@@ -666,10 +695,13 @@ for _ in $(seq 20); do
   sleep 1
 done || fail "The player bar keeps the first album's cover after switching to the second"
 adb exec-out screencap -p > screen-second-album.png
-# From the artists chip to the artist's own albums: a tap searches the name alone.
+# From the artists chip to the artist's page: a tap shows the artist's own albums under the name.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Исполнители" || fail "No artists chip"
 sleep 1
+# The heart on the artist's row: the library shows them under "Любимые исполнители", checked after the restart.
+python3 "$here/tap.py" "В любимые исполнители: Pink Floyd" || fail "No like button on the artist row"
+await_desc "Убрать из любимых исполнителей: Pink Floyd" 5 || fail "The artist's heart did not like the artist"
 adb logcat -c
 python3 "$here/tap.py" "=Pink Floyd" || fail "The artists chip lists no Pink Floyd"
 artist_tapped=$(date +%s)
@@ -677,10 +709,10 @@ for _ in $(seq 60); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # The new search's answer (its albums' prefetch starts with it), the name alone in the field, album rows of
-  # the band and no longer the artists list.
+  # The new search's answer (its albums' prefetch starts with it), the name on top of the page, album rows of
+  # the band (a heart each, besides the player bar's; Deezer and iTunes rows carry no year) and no artists list.
   adb logcat -d -s peerlude:I | grep -q "prefetch «" && grep -q 'text="Pink Floyd"' ui.xml &&
-    ! grep -q 'text="Исполнитель"' ui.xml && grep -q 'text="Pink Floyd · ' ui.xml && break
+    ! grep -q 'text="Исполнитель"' ui.xml && [ "$(grep -oE 'альбом(ы|ов): Pink Floyd — ' ui.xml | wc -l)" -ge 2 ] && break
 done || {
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on the artist does not list the artist's albums"
@@ -689,6 +721,8 @@ metric artist_tap_to_albums_s "$artist_tapped"
 # Then an album that only NNM-Club had on 2026-11-28 (Rutor and Knaben find nothing), so the release comes
 # from the fallback source, by the magnet of its topic. A Latin name: "input text" types ASCII only.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
+# The artist page left the search on its artists chip: back to the albums.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip"
 python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
@@ -774,6 +808,15 @@ adb shell cat /sdcard/ui.xml | grep -q 'text="Мои альбомы"' && adb she
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "The liked album is not in Мои альбомы after a restart"
 }
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Убрать из любимых исполнителей: Pink Floyd"' ||
+  fail "The liked artist is not in Любимые исполнители after a restart"
+# Taken back at once: its row above the albums pushed them under the player bar on small screens.
+python3 "$here/tap.py" "Убрать из любимых исполнителей: Pink Floyd" || fail "No unlike button on the liked artist"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -q 'text="Любимые исполнители"' &&
+  fail "Любимые исполнители still shows after the only artist like was taken back"
 adb exec-out screencap -p > screen-liked.png
 python3 "$here/tap.py" "=Wish You Were Here" || fail "No liked album row"
 tapped=$(date +%s)
@@ -1002,7 +1045,7 @@ for attempt in 1 2; do
   [ "$attempt" = 1 ] && metric soulseek_folders_listed_s "$listed"
   tried="$tried$other"$'\n'
   echo "Folder $attempt: $other"
-  switch_source "$other" && { playing=yes; break; }
+  switch_source "$other" soft && { playing=yes; break; }
 done
 echo "METRIC soulseek_menu_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-soulseek-menu.png
