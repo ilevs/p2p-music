@@ -213,7 +213,11 @@ class AppGraph(
             .Builder()
             // OkHttp 4 tries an address family to its end: a dead IPv6 route (a VPN, CI's MusicBrainz) held each call
             // the whole connect timeout before IPv4.
-            .dns { host -> Dns.SYSTEM.lookup(host).sortedBy { it is Inet6Address } }
+            .dns(
+                object : Dns {
+                    override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
+                },
+            )
             .connectTimeout(CONNECT_S, TimeUnit.SECONDS)
             .build()
     private val musicBrainz = MusicBrainz(catalogClient)
