@@ -482,6 +482,38 @@ if [ -n "$match" ]; then
   echo "METRIC track_match_ms=$(echo "$match" | sed -E 's|.* in ([0-9]+) ms|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 adb exec-out screencap -p > screen-album.png
+# ilia, 2026-11-29: a tap on the system's media card (the notification shade) opens the app on the full player.
+# The card shows the session's title: "description=<title>, <artist>, <album>" (the bar merges its texts away).
+title="$(adb shell dumpsys media_session | grep -o 'description=[^,]*' | sed 's/^description=//' | grep -vx null | head -1)"
+# API 27 prints no description there: our media notification's title then, not the system's ones above it.
+[ -n "$title" ] || title="$(adb shell dumpsys notification --noredact |
+  awk -v pkg="pkg=$package" 'index($0, "NotificationRecord") { ours = index($0, pkg) > 0 } ours && /android.title=/' |
+  grep -o 'android.title=String ([^)]*' | sed 's/^.*(//' | head -1)"
+[ -n "$title" ] || {
+  adb shell dumpsys media_session | grep -iE 'metadata|description' | head -10
+  fail "No track title in the media session"
+}
+echo "Media card title: $title"
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -o "<node [^>]*text=\"$title[^>]*" | grep -oE '(package|bounds)="[^"]*"' | tr '\n' ' ' || true; echo
+python3 "$here/tap.py" "$title" || {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
+  adb shell cmd statusbar collapse
+  fail "No media card for «$title» in the notification shade"
+}
+carded=$(date +%s)
+await_desc "Свернуть плеер" 10 || {
+  adb exec-out screencap -p > screen-media-card.png
+  adb shell dumpsys activity activities | grep -E 'mResumedActivity|mFocusedActivity' | head -3
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "A tap on the media card did not open the full player"
+}
+metric media_card_to_player_s "$carded"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Открыть плеер" 10 || fail "Collapsing the player did not return to the album"
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
