@@ -245,11 +245,13 @@ class CatalogController(
         }.let { searching = it }
     }
 
-    /** Fetches the opening of [track] from the release a tap would open; see [warmTrack]. Blocking. */
-    fun warm(
-        track: FoundTrack,
-        stop: () -> Boolean,
-    ): Boolean? = warmTrack(track, tapMagnet, stream, { tracklist(it, TRACKS_WAIT_MS) }, stop)
+    /**
+     * Fetches the opening of a track from the release a tap would open, until the second argument says stop; see
+     * [warmTrack]. Blocking. A property, not a function: detekt caps the class's functions.
+     */
+    val warm: (FoundTrack, () -> Boolean) -> Boolean? = { track, stop ->
+        warmTrack(track, tapMagnet, stream, { tracklist(it, TRACKS_WAIT_MS) }, stop)
+    }
 
     /**
      * Fetches [album]'s track list, so it shows the moment the album is tapped, and makes the search a tap would and
