@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -90,6 +91,20 @@ private const val LIGHT_SWAY = 0.15f
 private const val LIGHT_SWAY_SPEED = 1.3f
 private const val LIGHT_ALPHA = 0.5f
 private const val LIGHT_MIDDLE = 0.35f
+
+// The peers of the logo's graph round the disc, in its radii: they drift on their places and swell on a beat.
+private const val PEERS = 7
+private const val PEER_SPEED = 0.35f
+private const val PEER_DRIFT = 0.25f
+private const val PEER_ORBIT = 1.45f
+private const val PEER_ORBIT_SWAY = 0.15f
+private const val PEER_PHASE = 1.7f
+private const val PEER_ALPHA = 0.55f
+private const val PEER_WHITE = 0.3f
+private const val PEER_PULSE = 0.6f
+private const val LINK_ALPHA = 0.5f
+private val PEER_SIZE = 3.dp
+private val LINK_WIDTH = 1.2.dp
 
 // A thin lit edge, turning slowly.
 private val RIM_WIDTH = 2.5.dp
@@ -241,10 +256,39 @@ private fun DrawScope.drawAura(
         val light = listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * LIGHT_MIDDLE), Color.Transparent)
         drawCircle(Brush.radialGradient(light, at, size), size, at)
     }
+    drawPeers(radius, swell, seconds, colors)
     ringPath(path, center, radius, WOBBLE + WOBBLE_PULSE * swell, seconds)
     drawPath(path, background)
     rotate(seconds * SPIN_DEGREES_PER_S) {
         drawPath(path, Brush.sweepGradient(colors + colors.first(), center), RIM_ALPHA, Stroke(RIM_WIDTH.toPx()))
+    }
+}
+
+/**
+ * The logo's graph in the aura: peers drifting round the disc of [radius], each linked to the next and to the disc,
+ * growing and brightening with [swell].
+ */
+private fun DrawScope.drawPeers(
+    radius: Float,
+    swell: Float,
+    seconds: Float,
+    colors: List<Color>,
+) {
+    val peers =
+        List(PEERS) { i ->
+            val turn = if (i % 2 == 0) PEER_SPEED else -PEER_SPEED * ORBIT_RATIO
+            val angle = i * TAU / PEERS + PEER_DRIFT * sin(seconds * turn + i)
+            val orbit = radius * (PEER_ORBIT + PEER_ORBIT_SWAY * sin(seconds * SWAY_SPEED + i * PEER_PHASE))
+            Offset(center.x + orbit * cos(angle), center.y + orbit * sin(angle))
+        }
+    val alpha = PEER_ALPHA + (1 - PEER_ALPHA) * swell
+    val width = LINK_WIDTH.toPx()
+    peers.forEachIndexed { i, peer ->
+        val color = lerp(colors[i % colors.size], Color.White, PEER_WHITE).copy(alpha = alpha)
+        val toDisc = center + (peer - center) * (radius / (peer - center).getDistance())
+        drawLine(color.copy(alpha = alpha * LINK_ALPHA), peer, peers[(i + 1) % PEERS], width)
+        drawLine(color.copy(alpha = alpha * LINK_ALPHA), peer, toDisc, width)
+        drawCircle(color, PEER_SIZE.toPx() * (1 + PEER_PULSE * swell), peer)
     }
 }
 

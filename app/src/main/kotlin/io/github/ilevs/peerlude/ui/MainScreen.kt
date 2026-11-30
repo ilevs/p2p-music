@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -31,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.AppGraph
 import io.github.ilevs.peerlude.R
@@ -40,12 +40,12 @@ private val RAIL_WIDTH = 80.dp
 
 private enum class Tab(
     @param:StringRes val title: Int,
-    val icon: ImageVector,
+    val icon: @Composable () -> ImageVector,
 ) {
-    // The home tab, first and opened at launch (ilia, 2026-11-30).
-    Vibe(R.string.tab_vibe, Icons.Filled.Star),
-    Search(R.string.tab_search, Icons.Filled.Search),
-    Library(R.string.tab_library, Icons.Filled.Favorite),
+    // The home tab, first and opened at launch, with the logo's graph of peers (ilia, 2026-11-30).
+    Vibe(R.string.tab_vibe, { ImageVector.vectorResource(R.drawable.ic_vibe) }),
+    Search(R.string.tab_search, { Icons.Filled.Search }),
+    Library(R.string.tab_library, { Icons.Filled.Favorite }),
 }
 
 /**
@@ -125,7 +125,7 @@ private fun Tabs(
                     NavigationRailItem(
                         selected = item == tab,
                         onClick = { select(item) },
-                        icon = { Icon(item.icon, contentDescription = null) },
+                        icon = { Icon(item.icon(), contentDescription = null) },
                         label = { Text(stringResource(item.title)) },
                     )
                 }
@@ -162,7 +162,7 @@ private fun TabBar(
             NavigationBarItem(
                 selected = item == tab,
                 onClick = { onSelect(item) },
-                icon = { Icon(item.icon, contentDescription = null) },
+                icon = { Icon(item.icon(), contentDescription = null) },
                 label = { Text(stringResource(item.title)) },
             )
         }
