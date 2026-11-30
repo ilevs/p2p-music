@@ -16,6 +16,9 @@ Search an artist, open an album, tap a track: it plays while it downloads.</p>
 <img src="docs/screenshots/discover.png" width="200" alt="Search home: artists for you and popular albums">
 <img src="docs/screenshots/library.png" width="200" alt="Library: liked albums and listening history">
 <img src="docs/screenshots/album.png" width="200" alt="An album's track list with the playing track highlighted">
+<br>
+<img src="docs/screenshots/player.png" width="200" alt="Full-screen player with lyrics and the track's waveform as the seek bar">
+<img src="docs/screenshots/artist.png" width="200" alt="An artist's page with their albums">
 <img src="docs/screenshots/soulseek.png" width="200" alt="An album streamed from Soulseek">
 
 </div>
@@ -32,7 +35,7 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 - **Picks the release for you.** For each album Peerlude searches Rutor, NNM-Club and Knaben, checks that the torrent really holds that album, and prefetches the likeliest releases of the top results while you look at the list.
 - **Plays while it downloads.** libtorrent fetches the pieces of the tapped track first and queues the rest of the album, so the next track is ready in time. Seeking works on parts that are not downloaded yet.
 - **Soulseek fallback.** When no torrent has the album, Peerlude searches Soulseek and races several users for the same folder.
-- **Player and discovery.** A player bar with like and pause, a full-screen player with synced lyrics from lrclib.net, crossfade, and artists recommended from your likes.
+- **Player and discovery.** A player bar with like and pause, a full-screen player with synced lyrics from lrclib.net and the track's waveform as the seek bar, crossfade, artist pages, and artists recommended from your likes.
 - **Library.** "My albums" holds the albums you like; everything you open goes to the listening history and plays again offline from the cache. The library can be saved to and loaded from a file.
 - **Android TV.** Shows up in the TV launcher and the whole path, from search to playback, works with the remote.
 - **Background and car.** Media3 playback service with media buttons, notification controls and Android Auto browsing. The APK also installs directly on head units without Google Play Services (x86 and ARM).

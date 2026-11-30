@@ -618,6 +618,7 @@ done || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
   fail "A tap on the artist in the player does not open the artist's page"
 }
+adb exec-out screencap -p > screen-artist.png
 adb shell input keyevent 4
 await_desc "Трек " 10 || fail "Back from the artist's page did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
