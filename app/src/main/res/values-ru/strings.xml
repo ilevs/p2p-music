@@ -72,6 +72,9 @@
   <string name="crossfade">Кроссфейд между треками</string>
   <string name="crossfade_off">Выключен</string>
   <string name="crossfade_seconds">%1$d с</string>
+  <string name="tracks_ahead">Заранее качать найденные треки</string>
+  <string name="tracks_ahead_off">Выключено: трек начинает качаться только после нажатия</string>
+  <string name="tracks_ahead_count">Треков поиска, которые включаются сразу: %1$d, каждый 5–9 МБ</string>
   <string name="cache_downloaded">Кешировать скачанное</string>
   <string name="cache_downloaded_hint">Хранить то, что подкачано заранее: остаток альбома и начала треков, которые вы не слушали. Выключено: удаляется при следующем запуске.</string>
   <string name="cache_played">Кешировать воспроизводимое</string>

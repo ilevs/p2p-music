@@ -71,10 +71,6 @@ private const val ALBUMS_PREFETCHED = 6
 // The albums of the top tracks found, for a tap in the tracks tab.
 private const val TRACKS_PREFETCHED = 3
 
-// About two phone screens of the tracks tab get their opening fetched (ilia, 2026-11-30), one at a time, so the
-// playing track keeps its bandwidth.
-private const val TRACKS_WARMED = 16
-
 // Shows in logcat under the tag "peerlude": which release was opened and how long each try took.
 private val log = Logger.getLogger("peerlude")
 
@@ -204,7 +200,8 @@ class CatalogController(
                         warming =
                             scope.launch(io) {
                                 val list = { album: Album -> tracklist(album, TRACKS_WAIT_MS) }
-                                for (track in found.take(TRACKS_WARMED)) {
+                                // One at a time, so the playing track keeps its bandwidth.
+                                for (track in found.take(settings.load().tracksAhead)) {
                                     warmTrack(track, tapMagnet, stream, list) { !isActive }
                                 }
                             }
