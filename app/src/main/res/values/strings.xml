@@ -105,7 +105,7 @@
   <string name="poll_picked">Picked</string>
   <string name="for_you">For you</string>
   <string name="popular_artists">Popular artists</string>
-  <string name="not_heard_yet">You haven\'t heard these yet</string>
+  <string name="not_heard_yet">You haven’t heard these yet</string>
   <string name="favorite_artists">Favorite artists</string>
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>

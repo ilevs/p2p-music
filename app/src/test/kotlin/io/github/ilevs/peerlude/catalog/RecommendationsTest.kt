@@ -80,7 +80,7 @@ class RecommendationsTest {
 
     @Test
     fun unheardLeavesOutArtistsInTheHistory() {
-        val a = Album("deezer:1", "Blood", "Kino", "")
+        val a = Album("deezer:1", "Blood", "Кино", "")
         val b = Album("deezer:2", "Animals", "Pink Floyd", "")
         assertEquals(listOf(b), unheard(listOf(a, b), listOf(Album("mb", "Другое", "кино", "1990"))))
     }
