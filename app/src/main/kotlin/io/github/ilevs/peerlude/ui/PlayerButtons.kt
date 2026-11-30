@@ -82,7 +82,7 @@ internal fun PlayModes(
     player: Player,
     karaoke: Karaoke,
     showLyrics: Boolean,
-    onLyrics: (Boolean) -> Unit,
+    onLyrics: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // Only these buttons change the modes, so the player's value is read once.
@@ -118,7 +118,7 @@ internal fun PlayModes(
             checked = isKaraoke,
             onCheckedChange = {
                 karaoke.setOn(it)
-                if (it) onLyrics(true)
+                if (it) onLyrics?.invoke(true)
             },
             modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
         ) {
@@ -139,15 +139,19 @@ internal fun PlayModes(
     }
 }
 
-/** Swaps the cover for the playing track's lyrics: filled while they show; the label says what a tap shows. */
+/**
+ * Swaps the cover for the playing track's lyrics: filled while they show, greyed out without [onLyrics] (no lyrics
+ * found); the label says what a tap shows.
+ */
 @Composable
 private fun LyricsToggle(
     showLyrics: Boolean,
-    onLyrics: (Boolean) -> Unit,
+    onLyrics: ((Boolean) -> Unit)?,
 ) {
     FilledTonalIconToggleButton(
         checked = showLyrics,
-        onCheckedChange = onLyrics,
+        onCheckedChange = { onLyrics?.invoke(it) },
+        enabled = onLyrics != null,
         modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
     ) {
         val label = if (showLyrics) R.string.show_cover else R.string.show_lyrics

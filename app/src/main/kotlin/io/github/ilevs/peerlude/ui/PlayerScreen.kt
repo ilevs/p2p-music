@@ -84,7 +84,10 @@ fun PlayerScreen(
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     // Fetched as the player opens, so the lyrics button shows them at once.
     val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
-    val onLyrics = { show: Boolean -> showLyrics = show }
+    // ilia, 2026-11-30: a track without lyrics greys the button out instead of a card saying so.
+    val hasLyrics = lyrics != LyricsLoad.Missing
+    val onLyrics = { show: Boolean -> showLyrics = show }.takeIf { hasLyrics }
+    val isLyricsShown = showLyrics && hasLyrics
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     if (fullLyrics) {
         LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)
@@ -92,7 +95,7 @@ fun PlayerScreen(
     }
     val onExpand = { fullLyrics = true }
     val controls = @Composable { controlsModifier: Modifier ->
-        PlayerControls(controller, catalog, karaoke, playback, onArtist, showLyrics, onLyrics, controlsModifier)
+        PlayerControls(controller, catalog, karaoke, playback, onArtist, isLyricsShown, onLyrics, controlsModifier)
     }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
@@ -103,7 +106,7 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                if (showLyrics) {
+                if (isLyricsShown) {
                     LyricsCard(controller, lyrics, onExpand, Modifier.fillMaxHeight().aspectRatio(1f))
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
@@ -117,7 +120,7 @@ fun PlayerScreen(
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    if (showLyrics) {
+                    if (isLyricsShown) {
                         LyricsCard(controller, lyrics, onExpand, Modifier.aspectRatio(1f))
                     } else {
                         PlayerCover(controller, playback)
@@ -175,7 +178,7 @@ private fun PlayerControls(
     playback: Playback,
     onArtist: (String) -> Unit,
     showLyrics: Boolean,
-    onLyrics: (Boolean) -> Unit,
+    onLyrics: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
