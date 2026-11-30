@@ -1,7 +1,11 @@
 package io.github.ilevs.peerlude.catalog
 
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,54 +55,62 @@ class ListenBrainzTest {
         val client = OkHttpClient()
         val mb = MusicBrainz(client)
         val seeds = listOf("Radiohead", "Кино", "Portishead", "Burial", "Daft Punk").mapNotNull { mb.artistId(it) }
-        val variants =
-            listOf("easy" to "0,100", "easy" to "0,50", "medium" to "0,100", "hard" to "0,100", "hard" to "0,50")
-        for ((mode, pop) in variants) {
-            val (begin, end) = pop.split(",")
-            val users = mutableListOf<Long>()
+        for ((mode, asked) in listOf("easy" to 10, "easy" to 40, "medium" to 40, "hard" to 40)) {
+            val picked = mutableListOf<Pair<String, Long>>()
             val names = mutableListOf<String>()
             for (seed in seeds) {
                 val url =
-                    "https://api.listenbrainz.org/1/lb-radio/artist/$seed?mode=$mode&max_similar_artists=10" +
-                        "&max_recordings_per_artist=1&pop_begin=$begin&pop_end=$end"
-                val json =
-                    runCatching {
-                        client
-                            .newCall(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
-                            .execute()
-                            .use { checkNotNull(it.body).string() }
-                    }.getOrElse { "{}" }
-                val obj = runCatching { org.json.JSONObject(json) }.getOrElse { org.json.JSONObject() }
-                val ids = obj.keys().asSequence().filter { it != seed }.toList()
-                names += parseRadioArtists(json, seed)
-                if (ids.isEmpty()) continue
-                val body =
-                    org.json.JSONObject().put("artist_mbids", org.json.JSONArray(ids)).toString()
-                val answer =
-                    runCatching {
-                        client
-                            .newCall(
-                                okhttp3.Request
-                                    .Builder()
-                                    .url("https://api.listenbrainz.org/1/popularity/artist")
-                                    .header("User-Agent", USER_AGENT)
-                                    .post(body.toRequestBody())
-                                    .build(),
-                            ).execute()
-                            .use { checkNotNull(it.body).string() }
-                    }.getOrElse { "[]" }
-                println("explore pop answer head: ${answer.take(200)}")
-                runCatching {
-                    val arr = org.json.JSONArray(answer)
-                    for (i in 0 until arr.length()) users += arr.getJSONObject(i).optLong("total_user_count", -1)
-                }
+                    "https://api.listenbrainz.org/1/lb-radio/artist/$seed?mode=$mode&max_similar_artists=$asked" +
+                        "&max_recordings_per_artist=1&pop_begin=0&pop_end=100"
+                val json = fetch(client, url, null)
+                val obj = runCatching { JSONObject(json) }.getOrElse { JSONObject() }
+                if (obj.length() == 0) println("EXPLORE $mode answer: ${json.take(300)}")
+                val artists =
+                    obj
+                        .keys()
+                        .asSequence()
+                        .filter { it != seed }
+                        .mapNotNull { obj.optJSONArray(it)?.optJSONObject(0) }
+                        .map { Triple(it.optString("similar_artist_mbid"), it.optString("similar_artist_name"), it) }
+                        .toList()
+                val least =
+                    artists
+                        .sortedBy { it.third.optLong("total_listen_count") }
+                        .take(LEAST)
+                names += least.map { it.second }
+                picked += least.map { it.first to it.third.optLong("total_listen_count") }
             }
-            val sorted = users.filter { it >= 0 }.sorted()
-            val median = sorted.getOrNull(sorted.size / 2)
-            val under1k = sorted.count { it < 1000 }
-            println("EXPLORE mode=$mode pop=$pop artists=${names.size} median_users=$median")
-            println("EXPLORE under_1k=$under1k/${sorted.size}")
-            println("EXPLORE names $mode $pop: ${names.take(40)}")
+            val body = JSONObject().put("artist_mbids", JSONArray(picked.map { it.first })).toString()
+            val answer = fetch(client, "https://api.listenbrainz.org/1/popularity/artist", body)
+            val users =
+                runCatching {
+                    val arr = JSONArray(answer)
+                    (0 until arr.length()).map { arr.getJSONObject(it).optLong("total_user_count", -1) }
+                }.getOrElse {
+                    println("EXPLORE popularity answer: ${answer.take(300)}")
+                    emptyList()
+                }.filter { it >= 0 }
+                    .sorted()
+            val listens = picked.map { it.second }.sorted()
+            println("EXPLORE mode=$mode asked=$asked artists=${picked.size}")
+            println("EXPLORE median_recording_listens=${listens.getOrNull(listens.size / 2)}")
+            println("EXPLORE median_artist_users=${users.getOrNull(users.size / 2)} of ${users.size}")
+            println("EXPLORE under_1k_users=${users.count { it < UNDERGROUND_USERS }}")
+            println("EXPLORE names $mode $asked: $names")
         }
     }
+
+    private fun fetch(
+        client: OkHttpClient,
+        url: String,
+        body: String?,
+    ): String {
+        val builder = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+        if (body != null) builder.post(body.toRequestBody("application/json".toMediaType()))
+        return runCatching { client.newCall(builder.build()).execute().use { checkNotNull(it.body).string() } }
+            .getOrElse { it.toString() }
+    }
 }
+
+private const val LEAST = 10
+private const val UNDERGROUND_USERS = 1000
