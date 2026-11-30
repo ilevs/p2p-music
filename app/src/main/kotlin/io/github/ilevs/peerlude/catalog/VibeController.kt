@@ -329,7 +329,8 @@ class VibeController(
     }
 }
 
-private fun VibeTrack.toJson() =
+// Not private: called from the class's lambdas, and lint forbids synthetic accessors.
+internal fun VibeTrack.toJson() =
     JSONObject()
         .put("id", id)
         .put("title", title)
@@ -346,7 +347,8 @@ internal fun SharedPreferences.readyTrack(): VibeTrack? =
         }.getOrNull()
     }
 
-private fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
+// Not private: called from the class's lambdas, and lint forbids synthetic accessors.
+internal fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
 
 // Not private: read in the class's initializer, and lint forbids synthetic accessors.
 internal fun SharedPreferences.vibeSettings() =

@@ -123,6 +123,12 @@ internal fun playingMediaId(player: Player): String? {
 internal fun CatalogState.album(id: String?): Album? =
     id?.let { (liked + library + albums + opened).firstOrNull { album -> album.id == it } }
 
+/** The artist of the track playing: its catalog album's, else the one in the track's metadata. */
+internal fun artistOf(
+    album: Album?,
+    playback: Playback,
+) = album?.artist ?: playback.artist
+
 /** "Played / length", which the screen reader, and the install check, read off the progress bar. */
 @Composable
 internal fun positionText(playback: Playback): String =
@@ -176,11 +182,10 @@ fun MiniPlayer(
                             .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     playback.coverUrl?.let { Cover(it, Modifier.size(40.dp)) }
-                    val artist = album?.artist ?: playback.artist
                     Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                         Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = if (playback.isBuffering) bufferingText(controller) else artist,
+                            text = if (playback.isBuffering) bufferingText(controller) else artistOf(album, playback),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
