@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude
 
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.catalog.withLike
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,16 @@ class LibraryJsonTest {
         val history = (0..LIBRARY_LIMIT).map { SavedAlbum(Album("$it", "", "", ""), "$it") }
         assertEquals(history, trimHistory(history, setOf("$LIBRARY_LIMIT")))
         assertEquals(history.dropLast(1), trimHistory(history, emptySet()))
+    }
+
+    @Test
+    fun aLikedArtistIsKeptOnceNewestFirst() {
+        val wall = Album("1", "The Wall", "Pink Floyd", "1979")
+        val kino = Album("2", "Группа крови", "Кино", "1988")
+        val animals = Album("3", "Animals", "Pink Floyd", "1977")
+        val liked = withLike(withLike(emptyList(), wall, true, Album::artist), kino, true, Album::artist)
+        assertEquals(listOf(animals, kino), withLike(liked, animals, true, Album::artist))
+        assertEquals(listOf(kino), withLike(liked, animals, false, Album::artist))
     }
 
     @Test
