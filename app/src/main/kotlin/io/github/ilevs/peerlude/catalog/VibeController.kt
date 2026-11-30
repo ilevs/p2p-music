@@ -425,7 +425,11 @@ class VibeController(
 }
 
 private fun VibeTrack.toJson() =
-    JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album.toJson())
+    JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("artist", artist)
+        .put("album", album.toJson())
 
 // A pick saved by an older version, or broken, is no pick.
 internal fun SharedPreferences.readyTrack(): VibeTrack? =
