@@ -1,19 +1,15 @@
 package io.github.ilevs.peerlude.ui
 
 import android.content.Intent
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -142,7 +137,7 @@ internal fun PlayModes(
     }
 }
 
-/** Swaps the cover for the playing track's lyrics: outlined while they show; the label says what a tap shows. */
+/** Swaps the cover for the playing track's lyrics: filled while they show; the label says what a tap shows. */
 @Composable
 private fun LyricsToggle(
     showLyrics: Boolean,
@@ -151,21 +146,7 @@ private fun LyricsToggle(
     FilledTonalIconToggleButton(
         checked = showLyrics,
         onCheckedChange = onLyrics,
-        colors =
-            IconButtonDefaults.filledTonalIconToggleButtonColors(
-                checkedContainerColor = Color.Transparent,
-                checkedContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        modifier =
-            Modifier
-                .size(MODE_WIDTH, MODE_HEIGHT)
-                .then(
-                    if (showLyrics) {
-                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                    } else {
-                        Modifier
-                    },
-                ),
+        modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
     ) {
         val label = if (showLyrics) R.string.show_cover else R.string.show_lyrics
         Icon(painterResource(R.drawable.ic_lyrics), stringResource(label))
