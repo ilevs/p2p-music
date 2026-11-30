@@ -551,6 +551,10 @@ command -v ffprobe > /dev/null || { sudo apt-get update -qq && sudo apt-get inst
 receiver_modules=$(mktemp -d)
 npm install -s --no-audit --no-fund --prefix "$receiver_modules" playwright-core@1.56.1 shaka-player@4.16.0 \
   mux.js@7.1.0 > /dev/null || fail "Could not install the Cast receiver's player"
+# Repeat one track: a track change turns karaoke off, and a short track can end while the model downloads.
+python3 "$here/tap.py" "=Повтор выключен" || fail "No repeat button in the player"
+python3 "$here/tap.py" "=Повтор очереди" || fail "The repeat button did not switch to the queue"
+await_desc "Повтор трека" 5 || fail "The repeat button did not switch to one track"
 karaoke_tapped=$(date +%s)
 python3 "$here/tap.py" "=Караоке" || fail "No karaoke button in the player"
 await_desc "Громкость голоса: 0 %" 5 || fail "Karaoke shows no voice slider"
@@ -609,6 +613,7 @@ python3 "$here/tap.py" "Следующий трек" || fail "No next button in 
 await_desc "Караоке" 5 || fail "Karaoke stayed on after the track changed"
 python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
 await_desc "Пауза" 30 || fail "The previous track did not play again"
+python3 "$here/tap.py" "=Повтор трека" || fail "No repeat button to turn repeat off"
 # The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
 python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
 await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"
@@ -742,19 +747,23 @@ adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
 # No search key: the search runs as the typing pauses (ilia, 2026-11-29).
 typed=$(date +%s)
 counted=
-for _ in $(seq 20); do
+# 75 s: with MusicBrainz down (2026-11-30) the catalog answers only after its timeout, about a minute.
+for _ in $(seq 75); do
   sleep 1
   # Any release group by the band: the catalog lists several named like the album, and the 1975 one
   # can be below a small screen.
   # The rows of the first search stay until the answer comes: wait for a row titled as the second album.
+  # Back hides the keyboard, which covers the rows below the first and would take a tap on one; with no
+  # keyboard it would leave the search.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
   [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
-  # Back hides the keyboard, which would take the tap on a row; with no keyboard it would leave the search.
-  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
+# The loop ends quietly when no row came (its last command is the continue).
+[ -n "$counted" ] || fail "The catalog shows no Wish You Were Here row in 75 s"
 switched=$(date +%s)
 # The first album plays on while the second opens and until a track of the second is tapped: the silence is
 # the time from that tap, which stops the first album, to the second's sound.
@@ -924,12 +933,17 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
 python3 "$here/tap.py" "Найти" || fail "No search button"
-for _ in $(seq 20); do
+found=
+for _ in $(seq 75); do
   sleep 1
+  # As for the second album: the keyboard covers the rows below the first.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
+  found=yes
   python3 "$here/tap.py" "Pink Floyd · " && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
+[ -n "$found" ] || fail "The catalog shows no Wish You Were Here row in 75 s on the way back"
 returned=$(date +%s)
 playing=
 if await_tracks 60; then

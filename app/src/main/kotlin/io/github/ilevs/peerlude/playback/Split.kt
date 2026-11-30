@@ -81,8 +81,11 @@ class Split(
         buffer: ByteBuffer,
         channels: Int,
     ) = synchronized(lock) {
-        val room = maxAhead - (size - trim) - outFrames
-        val frames = minOf(buffer.remaining() / (2 * channels), room)
+        // No more than the next chunk: the rest stays in the player's buffer, and a player holding a buffer counts
+        // as ready and keeps handing it over, which is when it takes the mix. Taking in all it had left the player
+        // waiting for more from a slow torrent, with the mix already made and never played.
+        val room = minOf(maxAhead - (size - trim) - outFrames, model.chunk - size)
+        val frames = minOf(buffer.remaining() / (2 * channels), maxOf(room, 0))
         repeat(frames) {
             val l = buffer.getShort() / FULL_SCALE
             left[size] = l
