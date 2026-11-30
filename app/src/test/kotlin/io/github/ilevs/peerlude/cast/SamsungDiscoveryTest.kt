@@ -47,7 +47,7 @@ class SamsungDiscoveryTest {
                 val packet = DatagramPacket(buffer, buffer.size)
                 runCatching { tv.receive(packet) }.onFailure { return@thread }
                 val search = String(packet.data, 0, packet.length)
-                val target = Regex("ST: (\\S+)").find(search)?.groupValues?.get(1)
+                val target = Regex("(?m)^ST: (\\S+)").find(search)?.groupValues?.get(1)
                 synchronized(searches) { searches += "$target from ${packet.socketAddress}" }
                 if (target == "urn:schemas-upnp-org:device:MediaRenderer:1" || target == "upnp:rootdevice") {
                     val answer = "HTTP/1.1 200 OK\r\nST: $target\r\nLOCATION: $location\r\n\r\n"
@@ -58,12 +58,7 @@ class SamsungDiscoveryTest {
         val started = System.nanoTime()
         val found = ssdpRenderers(OkHttpClient(), waitMs = 2_000)
         println("METRIC cast_dlna_discovery_ms=${(System.nanoTime() - started) / 1_000_000}")
-        val networks =
-            NetworkInterface.getNetworkInterfaces().toList().map {
-                "${it.name} up=${it.isUp} ${it.inetAddresses.toList()}"
-            }
-        val seen = "TV heard: $searches; descriptions served: ${description.requestCount}; networks: $networks"
-        println(seen)
+        val seen = "TV heard: $searches; descriptions served: ${description.requestCount}"
         assertEquals(seen, listOf("[TV] Samsung Q60 Series (55)"), found.map { it.name })
         assertEquals("DLNA", found.single().kind)
     }
