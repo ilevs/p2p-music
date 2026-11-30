@@ -158,11 +158,14 @@ echo "::group::Settings with the remote"
 # Back collapses the full player to the album, under which are the tabs.
 key BACK
 screen | grep -q 'content-desc="Collapse the player"' && fail "Back does not collapse the player"
-dpad "Settings" DOWN 20 || dpad "Settings" RIGHT 4 || dpad "Settings" LEFT 4 || fail "The settings tab cannot be reached by remote"
+# The settings open from the library tab's corner: down to the tabs, along to the library, up to its gear.
+dpad "Library" DOWN 20 || dpad "Library" RIGHT 4 || dpad "Library" LEFT 4 || fail "The library tab cannot be reached by remote"
 key CENTER
-# The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
-# passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
-dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
+dpad "Settings" UP 20 || dpad "Settings" RIGHT 3 || fail "The library's settings button cannot be reached by remote"
+key CENTER
+# Up climbs to the first field, then down passes every field, scrolling, to the buttons. No field may catch the
+# remote or pop the keyboard up.
+dpad "Login" UP 20 || dpad "Login" DOWN 20 || fail "The settings fields cannot be climbed by remote"
 dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png

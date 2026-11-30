@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,7 @@ fun LibraryScreen(
     settings: SettingsStore,
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
@@ -77,13 +80,19 @@ fun LibraryScreen(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PillField(
-            query = query,
-            onQuery = { query = it },
-            name = R.string.library_search_field,
-            hint = R.string.library_search_hint,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        )
+        // The settings live in the library's corner, not in the tabs (ilia, 2026-11-30).
+        Row(modifier = Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillField(
+                query = query,
+                onQuery = { query = it },
+                name = R.string.library_search_field,
+                hint = R.string.library_search_hint,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.tab_settings))
+            }
+        }
         LibraryChips(shelf, artist, onAllArtists = { artist = null }) {
             shelf = it
             if (it != Shelf.Albums) artist = null
@@ -105,6 +114,7 @@ private fun LibraryList(
     ofArtist: (List<Album>) -> List<Album>,
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()

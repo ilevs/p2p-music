@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -47,11 +46,13 @@ private enum class Tab(
     Vibe(R.string.tab_vibe, Icons.Filled.Star),
     Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
-    Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug and taste poll. */
-private enum class Screen { Album, Player, ArtistPage, Debug, Artists }
+/**
+ * A screen over the tabs: the opened album's tracks, the full player, an artist's page, the settings (from the
+ * library's corner), the debug and taste poll.
+ */
+private enum class Screen { Album, Player, ArtistPage, Settings, Debug, Artists }
 
 /**
  * The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album, and of
@@ -198,10 +199,23 @@ private fun ScreenContent(
             modifier,
         )
     }
+    val settings = @Composable {
+        SettingsScreen(
+            store = graph.settings,
+            catalog = graph.catalog,
+            onSave = { graph.engine.setSeeding(it.seeding) },
+            cacheBytes = graph::cacheBytes,
+            clearCache = graph::clearCache,
+            onDebug = { onScreen(Screen.Debug) },
+            onArtists = { onScreen(Screen.Artists) },
+            modifier = modifier,
+        )
+    }
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)
         Screen.Player -> player()
         Screen.ArtistPage -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
+        Screen.Settings -> settings()
         Screen.Debug -> DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
@@ -219,7 +233,15 @@ private fun TabContent(
 ) {
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, graph.stream, graph.settings, openAlbum, onArtist, modifier = modifier)
+            LibraryScreen(
+                graph.catalog,
+                graph.stream,
+                graph.settings,
+                openAlbum,
+                onArtist,
+                onSettings = { onScreen(Screen.Settings) },
+                modifier = modifier,
+            )
         }
 
         Tab.Search -> {
@@ -244,19 +266,6 @@ private fun TabContent(
 
         Tab.Vibe -> {
             VibeScreen(graph.vibe, graph.stream, modifier = modifier)
-        }
-
-        Tab.Settings -> {
-            SettingsScreen(
-                store = graph.settings,
-                catalog = graph.catalog,
-                onSave = { graph.engine.setSeeding(it.seeding) },
-                cacheBytes = graph::cacheBytes,
-                clearCache = graph::clearCache,
-                onDebug = { onScreen(Screen.Debug) },
-                onArtists = { onScreen(Screen.Artists) },
-                modifier = modifier,
-            )
         }
     }
 }

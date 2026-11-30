@@ -88,7 +88,7 @@ fail() {
   adb logcat -d -s peerlude:I | tail -30
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40
   # The stats line (peers, trackers, DHT) is on the debug screen of the settings.
-  python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
+  python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml | grep -o 'text="Старт[^"]*"'
   adb shell ls -lR "/sdcard/Android/data/$package/files/torrent/downloads" | head -20
   adb shell dumpsys media_session | grep -E "state=|error" | head -10
@@ -107,9 +107,9 @@ open_magnet() {
   adb logcat -c
   adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
   for _ in $(seq 20); do
-    python3 "$here/tap.py" "Настройки" > /dev/null && break
+    python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && break
     sleep 1
-  done || fail "No settings tab"
+  done || fail "No settings button on the library tab"
   tap_scrolling "Отладка" || fail "No debug button in the settings"
   # A slow emulator can drop keys typed while its keyboard still opens, or the tap before focus: tap and type again.
   for typing in 1 2 3; do
@@ -1189,7 +1189,7 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Пропустить" || fail "No skip button on the taste poll after clearing the data"
-python3 "$here/tap.py" "Настройки" || fail "No settings tab"
+python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" || fail "No settings button on the library tab"
 type_into "Логин" "$user"
 type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
@@ -1284,9 +1284,9 @@ echo "::group::Play a Soulseek folder from the debug screen's release search"
 adb shell am force-stop "$package"
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 for _ in $(seq 20); do
-  python3 "$here/tap.py" "Настройки" > /dev/null && break
+  python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && break
   sleep 1
-done || fail "No settings tab"
+done || fail "No settings button on the library tab"
 tap_scrolling "Отладка" || fail "No debug button in the settings"
 sleep 1
 python3 "$here/tap.py" "Раздачи" || fail "No release search on the debug screen"
