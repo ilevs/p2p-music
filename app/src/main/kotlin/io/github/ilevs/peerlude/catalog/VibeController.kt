@@ -36,6 +36,9 @@ private const val TASTE = "taste"
 private const val MOOD = "mood"
 private const val LANGUAGE = "language"
 
+// Tracks of a known tempo out of the asked one skipped before a pick gives up.
+private const val TEMPO_CHECKS = 10
+
 // Shows in logcat under the tag "peerlude", next to the catalog's lines.
 private val log = Logger.getLogger("peerlude")
 
@@ -125,7 +128,7 @@ class VibeController(
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
-                        pickFrom(track.artist)?.let { catalog.prefetch(it.album) }
+                        upNext()?.let { catalog.prefetch(it.album) }
                         return@launch
                     }
                     if (!state.value.isOn) return@launch
@@ -152,15 +155,23 @@ class VibeController(
     }
 
     private suspend fun pick(): VibeTrack? {
-        pickFrom(state.value.track?.artist)?.let { return it }
         val settings = state.value.settings
-        // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
-        candidates = withContext(io) { findTracks(settings) }
-        log.info { "vibe: ${candidates.size} tracks for $settings" }
-        return pickFrom(state.value.track?.artist)
+        var picked: VibeTrack? = null
+        var checks = 0
+        while (picked == null && checks++ < TEMPO_CHECKS) {
+            if (upNext() == null) {
+                // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
+                candidates = withContext(io) { findTracks(settings) }
+                log.info { "vibe: ${candidates.size} tracks for $settings" }
+            }
+            val track = upNext() ?: break
+            val bpm = settings.bpm()?.let { withContext(io) { deezerOr(0, "bpm") { deezer.bpm(track.id) } } } ?: 0
+            if (fitsTempo(bpm, settings.bpm())) picked = track else played += track.id
+        }
+        return picked
     }
 
-    private fun pickFrom(lastArtist: String?) = nextTrack(candidates, played, lastArtist, state.value.settings.language)
+    private fun upNext() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
@@ -168,23 +179,35 @@ class VibeController(
             artists(settings.taste)
                 .shuffled()
                 .take(ARTISTS_ASKED)
-                .map { artist -> async { tracksOf(settings.trackQuery(artist)) } }
-                .awaitAll()
+                .map { artist ->
+                    async {
+                        // Plain words find other artists' tracks too.
+                        deezerOr(emptyList(), artist) {
+                            deezer.searchTracks(settings.trackQuery(artist)).filter {
+                                normalize(it.artist) == normalize(artist)
+                            }
+                        }
+                    }
+                }.awaitAll()
                 .flatMap { it.withIndex() }
                 .sortedBy { it.index }
                 .map { it.value }
         }
 
-    // One artist's search failing leaves the others' tracks.
-    private fun tracksOf(query: String): List<VibeTrack> =
+    // One failed Deezer call leaves the rest of the stream.
+    private fun <T> deezerOr(
+        fallback: T,
+        what: String,
+        call: () -> T,
+    ): T =
         try {
-            deezer.searchTracks(query)
+            call()
         } catch (e: IOException) {
-            log.warning("vibe «$query»: ${e.message}")
-            emptyList()
+            log.warning("vibe «$what»: ${e.message}")
+            fallback
         } catch (e: JSONException) {
-            log.warning("vibe «$query»: ${e.message}")
-            emptyList()
+            log.warning("vibe «$what»: ${e.message}")
+            fallback
         }
 
     private fun artists(taste: Taste?): List<String> {

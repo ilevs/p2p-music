@@ -2,7 +2,7 @@ package io.github.ilevs.peerlude.catalog
 
 import java.util.Locale
 
-// Tempos in beats per minute, for Deezer's bpm_min and bpm_max.
+// Tempos in beats per minute, checked against the bpm Deezer gives each track.
 private val WAKING_UP_BPM = 90..120
 private val ON_THE_ROAD_BPM = 100..135
 private val WORKING_BPM = 70..110
@@ -56,13 +56,18 @@ internal fun VibeSettings.bpm(): IntRange? {
     return if (both.isEmpty()) m else both
 }
 
-/** A Deezer advanced search for [artist]'s tracks in the settings' tempo and language. */
+/**
+ * A Deezer search for [artist]'s tracks. Plain words: in CI the advanced `artist:"..." bpm_min:...` search found
+ * nothing at all, so the tempo is checked per track instead.
+ */
 internal fun VibeSettings.trackQuery(artist: String): String =
-    listOfNotNull(
-        "artist:\"$artist\"",
-        bpm()?.let { "bpm_min:${it.first} bpm_max:${it.last}" },
-        "instrumental".takeIf { language == Language.NoWords },
-    ).joinToString(" ")
+    listOfNotNull(artist, "instrumental".takeIf { language == Language.NoWords }).joinToString(" ")
+
+/** Whether a track of [bpm] fits the asked [tempo]; Deezer's 0 is an unknown tempo, which fits any. */
+internal fun fitsTempo(
+    bpm: Int,
+    tempo: IntRange?,
+) = bpm == 0 || tempo == null || bpm in tempo
 
 private val Wordless = Regex("""instrumental|\binst\.?\)|без слов""", RegexOption.IGNORE_CASE)
 

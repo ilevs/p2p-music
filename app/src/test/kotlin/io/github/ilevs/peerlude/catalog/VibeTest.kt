@@ -27,12 +27,13 @@ class VibeTest {
     }
 
     @Test
-    fun queryAsksForTheTempoAndNoWords() {
-        assertEquals("artist:\"Kino\"", VibeSettings().trackQuery("Kino"))
-        assertEquals(
-            "artist:\"Kino\" bpm_min:40 bpm_max:100 instrumental",
-            VibeSettings(mood = Mood.Calm, language = Language.NoWords).trackQuery("Kino"),
-        )
+    fun queryAsksForNoWordsAndTheTempoIsCheckedPerTrack() {
+        assertEquals("Kino", VibeSettings(mood = Mood.Calm).trackQuery("Kino"))
+        assertEquals("Kino instrumental", VibeSettings(language = Language.NoWords).trackQuery("Kino"))
+        assertTrue(fitsTempo(80, Mood.Calm.bpm))
+        assertFalse(fitsTempo(150, Mood.Calm.bpm))
+        assertTrue(fitsTempo(0, Mood.Calm.bpm))
+        assertTrue(fitsTempo(150, null))
     }
 
     @Test
