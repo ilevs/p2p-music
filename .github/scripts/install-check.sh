@@ -752,14 +752,17 @@ for _ in $(seq 20); do
   # Any release group by the band: the catalog lists several named like the album, and the 1975 one
   # can be below a small screen.
   # The rows of the first search stay until the answer comes: wait for a row titled as the second album.
+  # Back hides the keyboard, which covers the rows below the first and would take a tap on one; with no
+  # keyboard it would leave the search.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
   [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
-  # Back hides the keyboard, which would take the tap on a row; with no keyboard it would leave the search.
-  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
+# The loop ends quietly when no row came (its last command is the continue).
+[ -n "$counted" ] || fail "The catalog shows no Wish You Were Here row in 20 s"
 switched=$(date +%s)
 # The first album plays on while the second opens and until a track of the second is tapped: the silence is
 # the time from that tap, which stops the first album, to the second's sound.
