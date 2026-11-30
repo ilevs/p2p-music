@@ -346,7 +346,8 @@ class CatalogController(
             else -> {
                 log.info { "race «${album.title}»: «${winner.opened.name}» sent first, plays instead of the shown" }
                 mutableState.choose(race, winner, settings, soulseekAlbums)
-                stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, stream.playingIndex(waiting = true)) {
+                val waiting = stream.playingIndex(waiting = true)
+                stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, waiting) {
                     matchTracks(album, tracklist(album, TRACKS_WAIT_MS), winner.opened)
                 }
             }
