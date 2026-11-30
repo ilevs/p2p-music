@@ -189,6 +189,8 @@ fun VibeScreen(
     val state by vibe.state.collectAsState()
     val settings = state.settings
     val set = vibe::set
+    // Back on the tab after the stream stopped: its next track's opening comes in before the tap.
+    LaunchedEffect(Unit) { vibe.prepare() }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

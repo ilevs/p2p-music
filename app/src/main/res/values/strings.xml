@@ -55,7 +55,7 @@
   <string name="cached_tracks">On this device</string>
   <string name="cached_empty">Tracks downloaded in full will show up here: they play without the internet too.</string>
   <string name="library_empty">Albums you liked or listened to will show up here.</string>
-  <string name="recent_queries">Recent searches</string>
+  <string name="new_releases">New releases for you</string>
   <string name="like">Add to my albums: %1$s</string>
   <string name="unlike">Remove from my albums: %1$s</string>
   <string name="like_artist">Add to favorite artists: %1$s</string>
@@ -97,6 +97,9 @@
   <string name="cast_mirror">Screen mirroring</string>
   <string name="cast_mirror_hint">Miracast, Smart View and others: in the system menu</string>
   <string name="cast_failed">Could not play on %1$s</string>
+  <string name="cast_vpn">the VPN on this phone blocks the home network. Allow local network (LAN) access in the VPN settings</string>
+  <string name="cast_not_fetched">the TV did not ask this phone for the track at %1$s. Are the phone and the TV on the same Wi-Fi, not a guest network?</string>
+  <string name="cast_not_playing">the TV took %1$d KB of the track but does not play it (%2$s)</string>
   <string name="cast_close">Close</string>
   <string name="poll_title">Who do you listen to?</string>
   <string name="poll_hint">Pick a few artists. Recommendations will follow them and the albums you like.</string>
@@ -106,7 +109,7 @@
   <string name="poll_picked">Picked</string>
   <string name="for_you">For you</string>
   <string name="popular_artists">Popular artists</string>
-  <string name="popular_albums">Popular albums</string>
+  <string name="not_heard_yet">You haven’t heard these yet</string>
   <string name="favorite_artists">Favorite artists</string>
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>
@@ -131,8 +134,6 @@
   <string name="karaoke_download_broken">the model downloaded damaged, please try again</string>
   <string name="karaoke_not_saved">the model was not saved</string>
   <string name="karaoke_sample_rate">karaoke does not work at %1$d Hz</string>
-  <string name="lyrics_loading">Looking for the lyrics…</string>
-  <string name="lyrics_missing">No lyrics found for this song</string>
   <string name="lyrics_unsynced">Lyrics of another edition, not synced</string>
   <string name="album_not_on_trackers">Album “%1$s” was not found on the trackers (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; Soulseek doesn’t have “%2$s” either</string>
@@ -205,5 +206,6 @@
   <string name="vibe_icon_other_languages" translatable="false">🌍</string>
   <string name="vibe_icon_no_words" translatable="false">🎵</string>
   <string name="vibe_no_tracks">No tracks found for this vibe</string>
+  <string name="vibe_offline_empty">No internet, and no tracks whole on the device yet</string>
   <string name="vibe_no_albums">Could not play the vibe’s tracks: the trackers have none of their albums</string>
 </resources>

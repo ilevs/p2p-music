@@ -13,6 +13,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
@@ -46,6 +47,7 @@ class MediaServer(
     private val open: (uri: String, position: Long) -> MediaStream,
 ) {
     private val published = ConcurrentHashMap<String, Pair<String, String>>()
+    private val served = ConcurrentHashMap<String, Long>()
     private val server by lazy { ServerSocket(0).also { socket -> thread(isDaemon = true) { accept(socket) } } }
 
     /** The URL of [path] on this server for a TV reached through [localAddress]. */
@@ -65,6 +67,9 @@ class MediaServer(
         published[path] = uri to mime
         return "http://$localAddress:${server.localPort}$path"
     }
+
+    /** Bytes of [url] the TV has fetched, or null when it has not asked for it at all. */
+    fun bytesServed(url: String): Long? = served[URI(url).path]
 
     private fun accept(socket: ServerSocket) {
         while (true) {
@@ -95,7 +100,9 @@ class MediaServer(
         range: Pair<Long, Long?>?,
         output: OutputStream,
     ) {
-        val (uri, mime) = published[request.getOrNull(1)] ?: ("" to "")
+        val path = request.getOrNull(1).orEmpty()
+        val (uri, mime) = published[path] ?: ("" to "")
+        if (uri.isNotEmpty()) served.merge(path, 0L, Long::plus)
         val start = range?.first ?: 0L
         val media = uri.takeIf { it.isNotEmpty() }?.let { runCatching { open(it, start) }.getOrNull() }
         if (media == null) {
@@ -111,7 +118,11 @@ class MediaServer(
                     (if (range != null) "Content-Range: bytes $start-$end/$total\r\n" else "") +
                     DLNA_HEADERS + CORS_HEADERS + "Connection: close\r\n\r\n"
             output.write(head.toByteArray(Charsets.ISO_8859_1))
-            if (request[0] != "HEAD") copy(input, output, end - start + 1)
+            if (request[0] !=
+                "HEAD"
+            ) {
+                copy(input, output, end - start + 1) { served.merge(path, it.toLong(), Long::plus) }
+            }
             output.flush()
         }
     }
@@ -121,6 +132,7 @@ internal fun copy(
     input: InputStream,
     output: OutputStream,
     count: Long,
+    onWrite: (Int) -> Unit = {},
 ) {
     val buffer = ByteArray(BUFFER_BYTES)
     var left = count
@@ -128,6 +140,7 @@ internal fun copy(
         val read = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
         if (read < 0) return
         output.write(buffer, 0, read)
+        onWrite(read)
         left -= read
     }
 }
@@ -141,6 +154,7 @@ internal fun parseRange(header: String): Pair<Long, Long?>? {
 /** This phone's address on the network that leads to [host]: a UDP connect picks the route and sends nothing. */
 internal fun localAddressFacing(host: String): String =
     DatagramSocket().use {
+        LocalNetwork.bind(it)
         it.connect(InetAddress.getByName(host), ANY_PORT)
         requireNotNull(it.localAddress.hostAddress)
     }

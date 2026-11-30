@@ -1,6 +1,8 @@
 package io.github.ilevs.peerlude
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
 import android.net.nsd.NsdManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -17,6 +19,7 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.cast.Discovery
 import io.github.ilevs.peerlude.cast.KaraokeCast
 import io.github.ilevs.peerlude.cast.KaraokeVideo
+import io.github.ilevs.peerlude.cast.LocalNetwork
 import io.github.ilevs.peerlude.cast.MediaServer
 import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
@@ -24,6 +27,7 @@ import io.github.ilevs.peerlude.catalog.Deezer
 import io.github.ilevs.peerlude.catalog.DeezerArtists
 import io.github.ilevs.peerlude.catalog.Discogs
 import io.github.ilevs.peerlude.catalog.ITunes
+import io.github.ilevs.peerlude.catalog.LocalTrack
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.LyricLine
 import io.github.ilevs.peerlude.catalog.MusicBrainz
@@ -44,9 +48,12 @@ import io.github.ilevs.peerlude.library.CachedAlbum
 import io.github.ilevs.peerlude.library.albumKey
 import io.github.ilevs.peerlude.library.at
 import io.github.ilevs.peerlude.library.cacheLimitBytes
+import io.github.ilevs.peerlude.library.cachedTracks
 import io.github.ilevs.peerlude.library.evict
 import io.github.ilevs.peerlude.library.folders
 import io.github.ilevs.peerlude.library.pinnedKeys
+import io.github.ilevs.peerlude.library.playCached
+import io.github.ilevs.peerlude.library.toVibeTrack
 import io.github.ilevs.peerlude.library.unlessOpening
 import io.github.ilevs.peerlude.playback.ALBUM_ID
 import io.github.ilevs.peerlude.playback.Crossfader
@@ -197,11 +204,19 @@ class AppGraph(
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
+    init {
+        LocalNetwork.watch(context.getSystemService(ConnectivityManager::class.java))
+    }
+
     val cast =
         CastController(
             player,
             MediaServer(karaokeVideo::serve) { uri, position -> openMedia(mediaSources, uri, position) },
-            Discovery(context.getSystemService(NsdManager::class.java), OkHttpClient(), io),
+            Discovery(
+                context.getSystemService(NsdManager::class.java),
+                OkHttpClient.Builder().socketFactory(LocalNetwork.sockets).build(),
+                io,
+            ),
             scope,
             KaraokeCast(
                 karaokeVideo,
@@ -254,7 +269,27 @@ class AppGraph(
         )
 
     val vibe =
-        VibeController(recs, catalog, stream, context.getSharedPreferences("vibe", Context.MODE_PRIVATE), scope, io)
+        VibeController(
+            recs,
+            catalog,
+            stream,
+            context.getSharedPreferences("vibe", Context.MODE_PRIVATE),
+            scope,
+            io,
+            localTracks = {
+                settings.cachedTracks(engine).map { cached ->
+                    val track = cached.toVibeTrack()
+                    LocalTrack(
+                        track,
+                        cached.file.ref.fileIndex,
+                    ) { stream.playCached(cached, track.album.id, play = false) }
+                }
+            },
+            online = {
+                val network = context.getSystemService(ConnectivityManager::class.java)
+                network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NET_CAPABILITY_INTERNET) == true
+            },
+        )
 
     /** Opens the catalogs' connections before a search needs them: TLS through a VPN costs several round trips. */
     fun warmCatalogs() {

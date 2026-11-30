@@ -62,14 +62,18 @@ internal fun ShareButton(
     }
 }
 
-/** Takes the track playing out of the queue; the next one plays. */
+/** Remembers the dislike ([onDislike]) and takes the track playing out of the queue; the next one plays. */
 @Composable
 internal fun DislikeButton(
     player: Player,
+    onDislike: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // shortcut: forgotten once the album is opened again, remember dislikes when recommendations need them.
-    IconButton(onClick = { player.removeMediaItem(player.currentMediaItemIndex) }, modifier = modifier) {
+    val onClick = {
+        onDislike()
+        player.removeMediaItem(player.currentMediaItemIndex)
+    }
+    IconButton(onClick = onClick, modifier = modifier) {
         Icon(painterResource(R.drawable.ic_dislike), stringResource(R.string.dislike))
     }
 }
@@ -80,6 +84,7 @@ internal fun PlayModes(
     player: Player,
     karaoke: Karaoke,
     showLyrics: Boolean,
+    hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,7 +115,7 @@ internal fun PlayModes(
                 }
             Icon(painterResource(icon), stringResource(label))
         }
-        LyricsToggle(showLyrics, onLyrics)
+        LyricsToggle(showLyrics, hasLyrics, onLyrics)
         // Karaoke shows the lyrics too; the label says what a tap does.
         FilledTonalIconToggleButton(
             checked = isKaraoke,
@@ -141,11 +146,13 @@ internal fun PlayModes(
 @Composable
 private fun LyricsToggle(
     showLyrics: Boolean,
+    hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
 ) {
     FilledTonalIconToggleButton(
         checked = showLyrics,
         onCheckedChange = onLyrics,
+        enabled = hasLyrics,
         modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
     ) {
         val label = if (showLyrics) R.string.show_cover else R.string.show_lyrics

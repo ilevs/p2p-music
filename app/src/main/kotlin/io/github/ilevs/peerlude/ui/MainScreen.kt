@@ -196,6 +196,7 @@ private fun ScreenContent(
             onBack,
             toAlbum,
             onArtist,
+            graph.vibe::dislike,
             modifier,
         )
     }
@@ -247,7 +248,6 @@ private fun TabContent(
         Tab.Search -> {
             SearchScreen(
                 catalog = graph.catalog,
-                controller = graph.search,
                 recs = graph.recs,
                 onAlbum = openAlbum,
                 onArtist = onArtist,

@@ -95,8 +95,9 @@ data class StreamState(
     val coverUrl: String? = null,
     /** The catalog album in the player, whose source can be changed; null for a release or magnet opened as is. */
     val albumId: String? = null,
-    /** What is being opened, for the user while it loads: the catalog album's artist and title. */
-    val opening: String? = null,
+    /** The catalog album's artist and title: shown while it loads, and in every track's metadata. */
+    val artist: String? = null,
+    val albumTitle: String? = null,
     val startupMs: Long? = null,
     val seekMs: Long? = null,
     val peers: Int = 0,
@@ -220,7 +221,8 @@ class StreamController(
     fun openAlbum(
         coverUrl: String?,
         albumId: String? = null,
-        opening: String? = null,
+        artist: String? = null,
+        albumTitle: String? = null,
         playAt: Int? = null,
         onOpened: (OpenedAlbum) -> Unit = {},
         playFile: ((AudioFile) -> Boolean)? = null,
@@ -228,7 +230,9 @@ class StreamController(
     ) {
         val before = state.value
         val linked = linkedFile.also { linkedFile = null } ?: playFile
-        mutableState.update { StreamState(isLoading = true, albumId = albumId, opening = opening) }
+        mutableState.update {
+            StreamState(isLoading = true, albumId = albumId, artist = artist, albumTitle = albumTitle)
+        }
         watchStats()
         val mine = ++opens
         scope.launch {
@@ -291,7 +295,9 @@ class StreamController(
                     MediaMetadata
                         .Builder()
                         .setTitle(it.title)
-                        .setAlbumTitle(current.torrentName)
+                        .setArtist(current.artist)
+                        // A release opened as is has no catalog album: its name stands in.
+                        .setAlbumTitle(current.albumTitle ?: current.torrentName)
                         // The notification and the car show it too.
                         .setArtworkUri(current.coverUrl?.let(Uri::parse))
                         .setIsBrowsable(false)

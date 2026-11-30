@@ -51,7 +51,7 @@
   <string name="cached_tracks">На устройстве</string>
   <string name="cached_empty">Здесь будут треки, скачанные целиком: они играют и без интернета.</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
-  <string name="recent_queries">Недавние запросы</string>
+  <string name="new_releases">Новые релизы для вас</string>
   <string name="like">В мои альбомы: %1$s</string>
   <string name="unlike">Убрать из моих альбомов: %1$s</string>
   <string name="like_artist">В любимые исполнители: %1$s</string>
@@ -92,6 +92,9 @@
   <string name="cast_mirror">Повтор экрана</string>
   <string name="cast_mirror_hint">Miracast, Smart View и другие: системное меню</string>
   <string name="cast_failed">Не получилось включить на %1$s</string>
+  <string name="cast_vpn">VPN на телефоне не пускает в домашнюю сеть. Разрешите в настройках VPN доступ к локальной сети (LAN)</string>
+  <string name="cast_not_fetched">телевизор не запросил трек у телефона по адресу %1$s. Телефон и телевизор в одной сети Wi-Fi, не в гостевой?</string>
+  <string name="cast_not_playing">телевизор взял %1$d КБ трека, но не играет его (%2$s)</string>
   <string name="cast_close">Закрыть</string>
   <string name="poll_title">Кого вы слушаете?</string>
   <string name="poll_hint">Выберите нескольких исполнителей. Рекомендации будут по ним и по альбомам, которые вы лайкнете.</string>
@@ -101,7 +104,7 @@
   <string name="poll_picked">Выбран</string>
   <string name="for_you">Для вас</string>
   <string name="popular_artists">Популярные исполнители</string>
-  <string name="popular_albums">Популярные альбомы</string>
+  <string name="not_heard_yet">Вы ещё не слушали</string>
   <string name="favorite_artists">Любимые исполнители</string>
   <string name="favorite_artists_hint">По ним и по лайкам подбираются рекомендации на вкладке поиска.</string>
   <string name="favorite_artists_change">Изменить</string>
@@ -126,8 +129,6 @@
   <string name="karaoke_download_broken">модель скачалась с ошибкой, попробуйте ещё раз</string>
   <string name="karaoke_not_saved">модель не сохранилась</string>
   <string name="karaoke_sample_rate">караоке не работает с частотой %1$d Гц</string>
-  <string name="lyrics_loading">Ищу текст…</string>
-  <string name="lyrics_missing">Текста этой песни не нашлось</string>
   <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>
   <string name="album_not_on_trackers">Альбом «%1$s» не найден на трекерах (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; в Soulseek «%2$s» тоже нет</string>
@@ -188,5 +189,6 @@
   <string name="vibe_other_languages">На других языках</string>
   <string name="vibe_no_words">Без слов</string>
   <string name="vibe_no_tracks">Не нашлось треков для этого вайба</string>
+  <string name="vibe_offline_empty">Нет интернета, а целиком скачанных треков на устройстве пока нет</string>
   <string name="vibe_no_albums">Не удалось включить треки вайба: на трекерах нет их альбомов</string>
 </resources>
