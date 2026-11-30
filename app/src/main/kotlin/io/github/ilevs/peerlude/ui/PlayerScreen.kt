@@ -87,7 +87,8 @@ fun PlayerScreen(
     val load by lyricsState(lrclib, album?.artist.orEmpty(), playback)
     // No lyrics (yet) keeps the cover and greys the button out instead of a "not found" card.
     val lyrics = (load as? LyricsLoad.Found)?.lyrics
-    val onLyrics = { show: Boolean -> showLyrics = show }
+    // While a TV plays, the lyrics button shows them there too.
+    val onLyrics = { show: Boolean -> showLyrics = show.also { cast.lyricsOnTv.value = it } }
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     if (fullLyrics && lyrics != null) {
         LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)

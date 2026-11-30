@@ -13,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,8 +56,8 @@ private val MIME_TYPES =
  * the queue and drives the notification, the car and the UI. Each of its tracks, pauses and seeks goes to the TV,
  * and the TV's position pulls the phone's back when they drift apart.
  *
- * With karaoke on the TV plays [karaoke]'s video instead, live: the phone renders the lyrics and the karaoke mix, so
- * the TV follows the phone and gets no seeks or pauses.
+ * With karaoke or the lyrics on the TV plays [karaoke]'s video instead, live: the phone renders the lyrics and the
+ * sound it plays, so the TV follows the phone and gets no seeks or pauses.
  */
 class CastController(
     private val player: Player,
@@ -65,6 +67,9 @@ class CastController(
     private val karaoke: KaraokeCast,
 ) {
     private val video = karaoke.video
+
+    /** The lyrics button's state: on, the TV shows the lyrics video, with the track as it plays (karaoke or not). */
+    val lyricsOnTv = MutableStateFlow(false)
     private val mutableDevices = MutableStateFlow<List<Renderer>>(emptyList())
     val devices: StateFlow<List<Renderer>> = mutableDevices.asStateFlow()
     private val mutableSearching = MutableStateFlow(false)
@@ -119,7 +124,7 @@ class CastController(
             },
         )
         scope.launch {
-            karaoke.isOn.collect { on ->
+            combine(karaoke.isOn, lyricsOnTv) { sings, reads -> sings || reads }.distinctUntilChanged().collect { on ->
                 // The address the emulator check fetches the karaoke video from.
                 if (on) log.info("karaoke video: ${server.url(video.tsPath, "127.0.0.1")}")
                 isLive = false
@@ -162,7 +167,7 @@ class CastController(
             // The live karaoke video goes on across tracks.
             isLive -> Unit
 
-            karaoke.isOn.value -> loadVideo(renderer)
+            karaoke.isOn.value || lyricsOnTv.value -> loadVideo(renderer)
 
             else -> player.currentMediaItem?.let(::loadTrack)
         }
