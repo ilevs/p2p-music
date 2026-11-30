@@ -32,6 +32,15 @@ class DeezerArtists(
 
     fun search(query: String): List<Artist> = parseArtists(get("search/artist", query))
 
+    fun topTracks(artist: Long): List<VibeTrack> = parseTracks(get("artist/$artist/top"))
+
+    fun chartTracks(): List<VibeTrack> = parseTracks(get("chart/0/tracks"))
+
+    fun searchTracks(query: String): List<VibeTrack> = parseTracks(get("search", query))
+
+    /** The track's tempo in beats per minute, 0 when Deezer does not know it. */
+    fun bpm(track: Long): Int = JSONObject(get("track/$track")).optDouble("bpm", 0.0).toInt()
+
     /** The artist called [name], or null when Deezer has none by that name. */
     fun find(name: String): Artist? = search(name).firstOrNull { normalize(it.name) == normalize(name) }
 
@@ -50,12 +59,41 @@ class DeezerArtists(
     }
 }
 
-internal fun parseArtists(json: String): List<Artist> {
+/** A track of the vibe stream and the catalog album that holds it. */
+data class VibeTrack(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: Album,
+)
+
+internal fun parseArtists(json: String): List<Artist> = deezerData(json).map { it.toArtist() }
+
+internal fun parseTracks(json: String): List<VibeTrack> =
+    deezerData(json).mapNotNull { track ->
+        val album = track.optJSONObject("album") ?: return@mapNotNull null
+        val artist = track.optJSONObject("artist")?.optString("name").orEmpty()
+        VibeTrack(
+            id = track.getLong("id"),
+            title = track.optString("title"),
+            artist = artist,
+            album =
+                Album(
+                    id = "deezer:${album.getLong("id")}",
+                    title = storeTitle(album.optString("title")),
+                    artist = artist,
+                    year = "",
+                    cover = album.optString("cover_medium"),
+                ),
+        )
+    }
+
+private fun deezerData(json: String): List<JSONObject> {
     val root = JSONObject(json)
     // Deezer answers its errors, such as too many requests, with HTTP 200.
     root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
     val data = root.getJSONArray("data")
-    return (0 until data.length()).map { i -> data.getJSONObject(i).toArtist() }
+    return (0 until data.length()).map(data::getJSONObject)
 }
 
 internal fun Artist.toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("picture", picture)

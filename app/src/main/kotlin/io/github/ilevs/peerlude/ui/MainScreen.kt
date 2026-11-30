@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -44,6 +45,7 @@ private enum class Tab(
 ) {
     Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
+    Vibe(R.string.tab_vibe, Icons.Filled.Star),
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
@@ -216,6 +218,10 @@ private fun TabContent(
                 },
                 modifier = modifier,
             )
+        }
+
+        Tab.Vibe -> {
+            VibeScreen(graph.vibe, modifier = modifier)
         }
 
         Tab.Settings -> {

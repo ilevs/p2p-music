@@ -166,18 +166,23 @@ class CatalogController(
             for (album in albums.take(ALBUMS_PREFETCHED)) {
                 // The track list shows the moment the album is tapped.
                 scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
-                scope.launch(io) {
-                    val started = System.nanoTime()
-                    // The release a tap opens first, when it opens it by its magnet; see lookInto.
-                    val pick = runCatching { rankTorrents(album, searches.search("${album.artist} ${album.title}")) }
-                    val first = pick.getOrNull()?.firstOrNull()?.takeIf { namesAlbum(album, it) }
-                    val magnet = runCatching { first?.let { source.prefetch(it, stream.engine) } }
-                    val ms = (System.nanoTime() - started) / NANOS_IN_MS
-                    log.info { "prefetch «${album.title}»: ${first?.source} «${first?.title}» $magnet in $ms ms" }
-                }
+                prefetch(album)
             }
             null
         }.let { searching = it }
+    }
+
+    /** Makes the search a tap on [album] would and fetches its release's metadata, in the background. */
+    fun prefetch(album: Album) {
+        scope.launch(io) {
+            val started = System.nanoTime()
+            // The release a tap opens first, when it opens it by its magnet; see lookInto.
+            val pick = runCatching { rankTorrents(album, searches.search("${album.artist} ${album.title}")) }
+            val first = pick.getOrNull()?.firstOrNull()?.takeIf { namesAlbum(album, it) }
+            val magnet = runCatching { first?.let { source.prefetch(it, stream.engine) } }
+            val ms = (System.nanoTime() - started) / NANOS_IN_MS
+            log.info { "prefetch «${album.title}»: ${first?.source} «${first?.title}» $magnet in $ms ms" }
+        }
     }
 
     /**
@@ -266,34 +271,12 @@ class CatalogController(
         val saved = settings.library().firstOrNull { it.album.id == album.id }
         // Older versions saved releases that do not hold the album; such a one is searched for again.
         val kept = runCatching { saved?.let { torrentAlbum(stream.engine.handle(it.hash), album.title) } }
-        val opened = kept.getOrNull() ?: torrentAlbum(openRelease(album), album.title)
+        val opened =
+            kept.getOrNull()
+                ?: torrentAlbum(openRelease(album, searches, source, stream.engine, mutableState), album.title)
         settings.addToLibrary(SavedAlbum(album, checkNotNull(opened.hash)))
         mutableState.update { it.copy(library = settings.library().map { saved -> saved.album }) }
         return opened
-    }
-
-    // Tries the releases found for the album, then those found by the artist alone, until one holds the album:
-    // the artist's most seeded release is often another album. The second search runs only if the first gave none.
-    private fun openRelease(album: Album): TorrentHandle {
-        val searched = System.nanoTime()
-        val exact = runCatching { searches.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
-        val searchMs = (System.nanoTime() - searched) / NANOS_IN_MS
-        log.info { "search «${album.artist} ${album.title}»: ${exact.size} found in $searchMs ms" }
-        mutableState.showSources(album, exact)
-        val wide by lazy { runCatching { searches.search(album.artist) } }
-        val picks =
-            sequence {
-                yieldAll(rankTorrents(album, exact))
-                yieldAll(rankTorrents(album, wide.getOrDefault(emptyList()) - exact.toSet()))
-            }
-        val opened =
-            picks.take(MAX_RELEASES_TRIED).firstNotNullOfOrNull { pick ->
-                lookInto(source, stream.engine, album, pick).getOrNull()?.also {
-                    mutableState.update { state -> state.copy(picked = pick) }
-                }
-            }
-        val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
-        return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
     }
 
     /**
@@ -473,4 +456,35 @@ internal fun connectSoulseek(
 ) {
     if (user.soulseekLogin.isBlank()) throw IOException(text(R.string.album_soulseek_no_login, why))
     soulseek.connect(user.soulseekLogin.trim(), user.soulseekPassword, user.seeding)
+}
+
+// Tries the releases found for the album, then those found by the artist alone, until one holds the album:
+// the artist's most seeded release is often another album. The second search runs only if the first gave none.
+// Not in the class: detekt caps its functions.
+internal fun openRelease(
+    album: Album,
+    searches: SearchCache,
+    source: TorrentSource,
+    engine: TorrentEngine,
+    state: MutableStateFlow<CatalogState>,
+): TorrentHandle {
+    val searched = System.nanoTime()
+    val exact = runCatching { searches.search("${album.artist} ${album.title}") }.getOrDefault(emptyList())
+    val searchMs = (System.nanoTime() - searched) / NANOS_IN_MS
+    log.info { "search «${album.artist} ${album.title}»: ${exact.size} found in $searchMs ms" }
+    state.showSources(album, exact)
+    val wide by lazy { runCatching { searches.search(album.artist) } }
+    val picks =
+        sequence {
+            yieldAll(rankTorrents(album, exact))
+            yieldAll(rankTorrents(album, wide.getOrDefault(emptyList()) - exact.toSet()))
+        }
+    val opened =
+        picks.take(MAX_RELEASES_TRIED).firstNotNullOfOrNull { pick ->
+            lookInto(source, engine, album, pick).getOrNull()?.also {
+                state.update { it.copy(picked = pick) }
+            }
+        }
+    val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
+    return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
 }

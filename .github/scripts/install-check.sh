@@ -933,6 +933,32 @@ grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
 echo "::endgroup::"
 
+# "Мой вайб": one tap plays a stream of tracks by the user's favorite artists (Pink Floyd from the poll), each from
+# its album's release; "Дальше" skips to the next one.
+echo "::group::My vibe"
+await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
+python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
+await_text "Слушать" 10 || fail "No play button on the vibe tab"
+python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
+python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
+started=$(date +%s)
+await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
+metric vibe_play_to_sound_s "$started"
+adb exec-out screencap -p > screen-vibe.png
+python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+started=$(date +%s)
+sleep 1
+for _ in $(seq 240); do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
+  sleep 1
+done
+grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
+metric vibe_next_to_sound_s "$started"
+adb logcat -d -s peerlude:I | grep -i vibe | tail -10
+echo "::endgroup::"
+
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
 # must come from Soulseek, the way a user hears an album the trackers do not have. A new account per run and
 # emulator: the server drops a session when the same name logs in elsewhere, and a fixed name once stopped

@@ -52,7 +52,7 @@ data class RecommendState(
  * the next launch while a new one loads. Network failures keep what is shown.
  */
 class RecommendController(
-    private val deezer: DeezerArtists,
+    val deezer: DeezerArtists,
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
