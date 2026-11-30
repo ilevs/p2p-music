@@ -12,6 +12,7 @@ echo "Package $package"
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
 adb shell pm list features | grep -E "leanback|touchscreen" || true
+# The TV image allows no adb root to switch the system to Russian, so this check runs in English, the default.
 
 fail() {
   adb exec-out screencap -p > screen-tv-failed.png
@@ -35,7 +36,7 @@ position() {
   screen | grep -o 'content-desc="[0-9]*:[0-9]* / [^"]*"' | head -1 | sed -E 's/content-desc="([0-9]+):([0-9]+) .*/\1 \2/' |
     awk '{ print $1 * 60 + $2 }'
 }
-playing() { screen | grep -q 'content-desc="Пауза"'; }
+playing() { screen | grep -q 'content-desc="Pause"'; }
 
 adb install -r "$apk" || fail "The APK does not install on Android TV"
 # The TV launcher lists only apps with a LEANBACK_LAUNCHER activity; monkey starts it the same way.
@@ -45,19 +46,19 @@ adb logcat -c
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LEANBACK_LAUNCHER 1
 for _ in $(seq 20); do
-  screen | grep -qE 'text="(Поиск|Кого вы слушаете\?)"' && break
+  screen | grep -qE 'text="(Search|Who do you listen to\?)"' && break
   sleep 1
 done || fail "No search screen after launch"
 # The first launch asks for the user's taste: its grid and buttons must be reachable by remote too.
-if screen | grep -q 'text="Кого вы слушаете'; then
+if screen | grep -q 'text="Who do you listen to'; then
   # The field may hold the focus with the keyboard up, which then takes the remote's keys; back closes it.
   adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
   metric tv_launch_to_poll_s "$launched"
-  dpad "Пропустить" DOWN 4 || fail "The taste poll's skip button cannot be reached by remote"
+  dpad "Skip" DOWN 4 || fail "The taste poll's skip button cannot be reached by remote"
   key CENTER
   skipped=$(date +%s)
   for _ in $(seq 10); do
-    screen | grep -q 'text="Поиск"' && break
+    screen | grep -q 'text="Search"' && break
     sleep 1
   done
   metric tv_poll_skip_to_ui_s "$skipped"
@@ -68,7 +69,7 @@ fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Строка поиска" DOWN 6 || dpad "Строка поиска" RIGHT 4 || fail "The search field cannot be reached by remote"
+dpad "Search field" DOWN 6 || dpad "Search field" RIGHT 4 || fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
@@ -82,7 +83,7 @@ searched=$(date +%s)
 for i in $(seq 60); do
   sleep 1
   # MusicBrainz answers 503 to the runners' shared addresses at times: search again, as a user would.
-  [ $((i % 15)) -eq 0 ] && dpad "Найти" RIGHT 3 && key CENTER
+  [ $((i % 15)) -eq 0 ] && dpad "Find" RIGHT 3 && key CENTER
   screen | grep -q 'text="Pink Floyd · 1973"' && break
 done || fail "The catalog shows no Pink Floyd album of 1973"
 metric tv_search_to_albums_s "$searched"
@@ -110,27 +111,27 @@ adb exec-out screencap -p > screen-tv-playing.png
 echo "::endgroup::"
 
 echo "::group::Pause, resume and seek with the remote"
-# Pause on the player bar under the tracks, beside the part that opens the full player. The button reads "Играть"
+# Pause on the player bar under the tracks, beside the part that opens the full player. The button reads "Play"
 # while the track rebuffers: reach it either way, then wait for the sound to pause it.
-dpad "Открыть плеер" DOWN 25 || fail "The player bar cannot be reached by remote"
-dpad "Пауза|Играть" RIGHT 3 || fail "The pause button cannot be reached by remote"
+dpad "Open the player" DOWN 25 || fail "The player bar cannot be reached by remote"
+dpad "Pause|Play" RIGHT 3 || fail "The pause button cannot be reached by remote"
 for _ in $(seq 30); do
   playing && break
   sleep 1
 done || fail "The track does not play again after buffering"
 key CENTER
 sleep 2
-screen | grep -q 'content-desc="Играть"' || fail "OK on the pause button does not pause"
+screen | grep -q 'content-desc="Play"' || fail "OK on the pause button does not pause"
 paused="$(position)"
 sleep 3
 [ "$(position)" = "$paused" ] || fail "The position moves while paused"
 key CENTER
 sleep 2
 playing || fail "OK on the play button does not resume"
-dpad "Открыть плеер" LEFT 3 || fail "The player bar cannot be reached by remote"
+dpad "Open the player" LEFT 3 || fail "The player bar cannot be reached by remote"
 key CENTER
 sleep 2
-screen | grep -q 'content-desc="Свернуть плеер"' || fail "OK on the player bar does not open the player"
+screen | grep -q 'content-desc="Collapse the player"' || fail "OK on the player bar does not open the player"
 dpad "class:android.widget.SeekBar" DOWN 6 || fail "The seek bar cannot be reached by remote"
 before="$(position)"
 # shellcheck disable=SC2046  # one key per word
@@ -148,13 +149,13 @@ echo "::endgroup::"
 echo "::group::Settings with the remote"
 # Back collapses the full player to the album, under which are the tabs.
 key BACK
-screen | grep -q 'content-desc="Свернуть плеер"' && fail "Back does not collapse the player"
-dpad "Настройки" DOWN 20 || dpad "Настройки" RIGHT 4 || dpad "Настройки" LEFT 4 || fail "The settings tab cannot be reached by remote"
+screen | grep -q 'content-desc="Collapse the player"' && fail "Back does not collapse the player"
+dpad "Settings" DOWN 20 || dpad "Settings" RIGHT 4 || dpad "Settings" LEFT 4 || fail "The settings tab cannot be reached by remote"
 key CENTER
 # The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
 # passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
-dpad "Логин" UP 20 || fail "The settings fields cannot be climbed by remote"
-dpad "Сохранить" DOWN 20 || fail "The save button cannot be reached by remote"
+dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
+dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"
