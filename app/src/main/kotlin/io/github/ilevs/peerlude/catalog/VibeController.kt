@@ -26,10 +26,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 // Deezer allows 50 requests in 5 s: one search per artist.
 private const val ARTISTS_ASKED = 8
+
+// Favorites whose similar artists ListenBrainz is asked for: each ask is two requests, MusicBrainz's a second apart.
+private const val SEEDS_ASKED = 3
 
 // Tracks tried in a row before the vibe gives up: the trackers do not hold every album.
 private const val TRIES = 5
@@ -79,6 +83,8 @@ class VibeController(
     private val localTracks: suspend () -> List<LocalTrack> = { emptyList() },
     /** Whether the phone has a network with the internet. */
     private val online: () -> Boolean = { true },
+    /** Artists like the given one, by their listeners (ListenBrainz); blocking. */
+    private val similarArtists: (String) -> List<String> = { emptyList() },
 ) {
     private val mutableState = MutableStateFlow(VibeState(settings = prefs.vibeSettings()))
     val state: StateFlow<VibeState> = mutableState.asStateFlow()
@@ -91,6 +97,9 @@ class VibeController(
     // The stream's tracks come from the device: no internet when it was picked.
     private var offline = false
     private var local = emptyMap<Long, LocalTrack>()
+
+    // ListenBrainz's artists like each favorite, by its normalized name, for the app's run; failed asks are retried.
+    private val similar = ConcurrentHashMap<String, List<String>>()
     private val learning = VibeLearning(prefs)
 
     // The first track, picked and its opening fetched before the tap; see prepare.
@@ -345,11 +354,27 @@ class VibeController(
         val recommended = recs.state.value
         val liked = catalog.state.value.liked
         val favorite = (recommended.favorites.map { it.name } + liked.map { it.artist }).distinct()
-        val unfamiliar =
-            recommended.forYou
-                .takeIf { recommended.isPersonal }
-                .orEmpty()
-                .map { it.name }
+        val unfamiliar by lazy {
+            // ListenBrainz's listeners name underground artists Deezer's related lists lack.
+            val listenedWith =
+                favorite.take(SEEDS_ASKED).flatMap { seed ->
+                    similar[normalize(seed)] ?: run {
+                        val started = System.nanoTime()
+                        val found = runCatching { similarArtists(seed) }.getOrDefault(emptyList())
+                        val ms = (System.nanoTime() - started) / NANOS_IN_MS
+                        // The CI's vibe_listenbrainz_ms.
+                        log.info { "vibe listenbrainz: ${found.size} artists like «$seed» in $ms ms" }
+                        found.also { if (it.isNotEmpty()) similar[normalize(seed)] = it }
+                    }
+                }
+            val related =
+                recommended.forYou
+                    .takeIf { recommended.isPersonal }
+                    .orEmpty()
+                    .map { it.name }
+            val known = favorite.mapTo(HashSet(), ::normalize)
+            (listenedWith + related).filter { normalize(it) !in known }.distinctBy(::normalize)
+        }
         val popular by lazy { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()).map { it.name } }
         // Without the user's own artists, the country's chart.
         return when (taste) {
