@@ -1,0 +1,283 @@
+package io.github.ilevs.peerlude.catalog
+
+import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.SavedAlbum
+import io.github.ilevs.peerlude.SettingsStore
+import io.github.ilevs.peerlude.UserSettings
+import io.github.ilevs.peerlude.engine.SoulseekEngine
+import io.github.ilevs.peerlude.engine.SoulseekFile
+import io.github.ilevs.peerlude.engine.TorrentEngine
+import io.github.ilevs.peerlude.engine.TorrentRef
+import io.github.ilevs.peerlude.engine.prefetchStart
+import io.github.ilevs.peerlude.engine.toUri
+import io.github.ilevs.peerlude.playback.AudioFile
+import io.github.ilevs.peerlude.playback.OpenedAlbum
+import io.github.ilevs.peerlude.playback.torrentAlbum
+import io.github.ilevs.peerlude.search.SOULSEEK
+import io.github.ilevs.peerlude.search.SearchResult
+import io.github.ilevs.peerlude.search.TorrentSource
+import io.github.ilevs.peerlude.search.folderResult
+import io.github.ilevs.peerlude.search.raceOpening
+import io.github.ilevs.peerlude.text
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Logger
+import kotlin.concurrent.thread
+
+// The first track of this many Soulseek users is requested at once; the first to send wins.
+internal const val RACE_SIZE = 5
+internal const val RACE_ROUNDS = 2
+
+// Soulseek folders listed among an album's sources, besides the automatic choice.
+internal const val FOLDERS_LISTED = 8
+
+// Tracker releases named after the album that fetch their first track's opening at once.
+private const val RACED_TORRENTS = 3
+
+// How long a source may take to send its first track's opening before it is out of the race.
+internal const val START_WAIT_MS = 60_000L
+private const val POLL_MS = 250L
+private const val NANOS_IN_MS = 1_000_000
+
+private val log = Logger.getLogger("peerlude")
+
+/**
+ * A source of an album as the race saw it: [opened] lists its files, and [startMs], when not null, says how many ms
+ * after the tap its first track's opening was on disk. [chosen] runs when it plays, [lost] when another one does.
+ */
+internal data class Lap(
+    val pick: SearchResult,
+    val opened: OpenedAlbum,
+    val startMs: Long? = null,
+    val chosen: () -> Unit = {},
+    val lost: () -> Unit = {},
+)
+
+/**
+ * The sources of [album], tracker releases and Soulseek users alike, each fetching its first track's opening at
+ * once: whichever has it on disk first is the fastest to sound, whatever its seeds or speed on paper promised
+ * (a Rutor release with one seed opened at once and then sent nothing, while Soulseek users were never asked:
+ * ilia, 2026-11-30). Each runner is a thread of its own; [next] hands their laps over in the order they came.
+ * [stop] is the user leaving the album.
+ */
+internal class SourceRace(
+    val album: Album,
+    val state: MutableStateFlow<CatalogState>,
+    private val stop: () -> Boolean,
+) {
+    private val laps = LinkedBlockingQueue<Lap>()
+    private val running = AtomicInteger()
+    private val begun = System.nanoTime()
+    private val started = mutableListOf<Lap>()
+    private val errors = ConcurrentHashMap.newKeySet<String>()
+
+    /** Why Soulseek gave nothing, as a string that takes the trackers' answer and the album; null if it did. */
+    @Volatile
+    var soulseekMiss: Int? = R.string.album_soulseek_no_login
+
+    @Volatile
+    private var over = false
+
+    val isOver: Boolean get() = over || stop()
+
+    /** Runs [block] on a thread of its own; its failure only takes it out of the race, with its reason kept. */
+    fun run(
+        name: String,
+        block: () -> Unit,
+    ) {
+        running.incrementAndGet()
+        thread(isDaemon = true, name = "race $name") {
+            runCatching(block).onFailure {
+                log.info { "race «${album.title}» $name: $it" }
+                errors += it.message ?: it.toString()
+            }
+            running.decrementAndGet()
+            laps.put(TickLap)
+        }
+    }
+
+    fun listed(
+        pick: SearchResult,
+        opened: OpenedAlbum,
+    ) = laps.put(Lap(pick, opened))
+
+    fun started(lap: Lap) {
+        val ms = (System.nanoTime() - begun) / NANOS_IN_MS
+        val done = lap.copy(startMs = ms)
+        synchronized(started) { started += done }
+        log.info { "race «${album.title}»: ${lap.pick.source} «${lap.pick.title}» sent its opening in $ms ms" }
+        state.update {
+            val starts = it.starts + (lap.pick.id to ms)
+            it.copy(starts = starts, sources = if (it.sourcesOf == album.id) ranked(it.sources, starts) else it.sources)
+        }
+        // Too late: another source plays already.
+        if (over) done.lost() else laps.put(done)
+    }
+
+    /** The next lap, waiting at most [timeoutMs]; null after that or once every runner is done. */
+    fun next(timeoutMs: Long): Lap? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val lap = laps.poll(POLL_MS, TimeUnit.MILLISECONDS)
+            if (lap != null && lap !== TickLap) return lap
+            if (running.get() == 0 && laps.isEmpty()) return null
+        }
+        return null
+    }
+
+    /** The first lap to send its opening, or null if none does in [timeoutMs] or the user left. */
+    fun firstStart(timeoutMs: Long): Lap? {
+        synchronized(started) { started.firstOrNull() }?.let { return it }
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!stop()) {
+            val lap = next(deadline - System.currentTimeMillis()) ?: return null
+            if (lap.startMs != null) return lap
+        }
+        return null
+    }
+
+    /** Ends the race; with [lap] playing, it gets the rest of its album and the others drop what they sent. */
+    fun finish(lap: Lap?) {
+        over = true
+        lap ?: return
+        lap.chosen()
+        synchronized(started) { started.filter { it.pick != lap.pick }.forEach { it.lost() } }
+    }
+
+    /** What to tell the user when no source holds the album. */
+    fun failure(trackers: String): String {
+        val why = errors.joinToString(" ").ifEmpty { text(R.string.album_not_on_trackers, album.title, trackers) }
+        return soulseekMiss?.let { text(it, why, album.title) } ?: why
+    }
+}
+
+// Wakes [SourceRace.next] when a runner ends; never handed out.
+private val TickLap = Lap(SearchResult("", "", "", 0, 0, 0), OpenedAlbum(null, "", emptyList()))
+
+/** Races the release saved for the album, [pick] by its hash: it lists at once, and sends at once when cached. */
+internal fun SourceRace.raceSaved(
+    engine: TorrentEngine,
+    pick: SearchResult,
+) = run("saved") { raceOpened(engine, pick, torrentAlbum(engine.handle(pick.id), album.title)) }
+
+/**
+ * Searches the trackers and races the best few releases named after the album. When none of them holds it, the
+ * other releases found, by the album and then by the artist alone, are tried one after another, as before.
+ */
+internal fun SourceRace.raceTrackers(
+    searches: SearchCache,
+    source: TorrentSource,
+    engine: TorrentEngine,
+) = run("trackers") {
+    val found = searches.search("${album.artist} ${album.title}")
+    state.showSources(album, found)
+    val raced = rankTorrents(album, found).filter { namesAlbum(album, it) }.take(RACED_TORRENTS)
+    val tried = CountDownLatch(raced.size)
+    val held = AtomicBoolean()
+    raced.forEach { pick ->
+        run(pick.title) {
+            val opened = runCatching { torrentAlbum(lookInto(source, engine, album, pick).getOrThrow(), album.title) }
+            if (opened.isSuccess) held.set(true)
+            tried.countDown()
+            // A release that does not hold the album is no reason to tell the user anything.
+            opened.onSuccess { raceOpened(engine, pick, it) }
+        }
+    }
+    tried.await()
+    if (!held.get()) {
+        val (pick, handle) = openRelease(album, searches, source, engine, raced)
+        raceOpened(engine, pick, torrentAlbum(handle, album.title))
+    }
+}
+
+private fun SourceRace.raceOpened(
+    engine: TorrentEngine,
+    pick: SearchResult,
+    opened: OpenedAlbum,
+) {
+    listed(pick, opened)
+    val ref = TorrentRef(checkNotNull(opened.hash), opened.files.first().index)
+    if (prefetchStart(engine, ref, START_WAIT_MS) { isOver }) started(Lap(pick, opened))
+}
+
+/**
+ * Searches Soulseek and races the first track of the best few users with the album in a folder of its own; the
+ * winner sends the rest of the album only once it plays. The users found join the album's sources.
+ */
+internal fun SourceRace.raceSoulseek(
+    soulseek: SoulseekEngine,
+    user: UserSettings,
+) = run(SOULSEEK) {
+    soulseekMiss = null
+    connectSoulseek(soulseek, user, SOULSEEK)
+    val found = soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) }
+    val folders = soulseekFolders(album, found).sortedBy { it[0].user in soulseek.failedUsers }
+    if (folders.isEmpty()) soulseekMiss = R.string.album_not_on_soulseek
+    state.showFolders(album, folders.take(FOLDERS_LISTED))
+    val files =
+        folders
+            .take(RACE_SIZE * RACE_ROUNDS)
+            .chunked(RACE_SIZE)
+            .firstNotNullOfOrNull { round -> if (isOver) null else raceOpening(soulseek, round) }
+    if (files == null) {
+        if (folders.isNotEmpty()) soulseekMiss = R.string.album_soulseek_busy
+        return@run
+    }
+    val folder = folders.first { it[0] == files[0] }
+    val opened = OpenedAlbum(null, album.title, files.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
+    started(
+        Lap(
+            folderResult(folder),
+            opened,
+            chosen = { files.drop(1).forEach { runCatching { soulseek.download(it) } } },
+            lost = { soulseek.cancel(files[0]) },
+        ),
+    )
+}
+
+/**
+ * Ends [race] with [lap] playing: a release is kept for the album, so it opens offline next time; a Soulseek album
+ * is kept for this run in [soulseekAlbums], its files still downloading.
+ */
+internal fun MutableStateFlow<CatalogState>.choose(
+    race: SourceRace,
+    lap: Lap,
+    settings: SettingsStore,
+    soulseekAlbums: MutableMap<String, OpenedAlbum>,
+) {
+    race.finish(lap)
+    val hash = lap.opened.hash
+    if (hash == null) {
+        soulseekAlbums[race.album.id] = lap.opened
+    } else {
+        settings.addToLibrary(SavedAlbum(race.album, hash))
+    }
+    update { it.copy(picked = lap.pick, library = settings.library().map { saved -> saved.album }) }
+}
+
+/** Adds the Soulseek [folders] of [album] to its sources, once each. */
+internal fun MutableStateFlow<CatalogState>.showFolders(
+    album: Album,
+    folders: List<List<SoulseekFile>>,
+) = update { state ->
+    // Found before the trackers answered: the trackers' releases join them then (showSources).
+    val sources = if (state.sourcesOf == album.id) state.sources else listOf(SoulseekSource)
+    val listed = folders.map(::folderResult).filter { result -> sources.none { it.id == result.id } }
+    state.copy(
+        sourcesOf = album.id,
+        sources = ranked(sources + listed, state.starts),
+        folders = state.folders + listed.map(SearchResult::id).zip(folders),
+    )
+}
+
+/** [sources] by how soon each sent its opening; the ones not measured after them, in the order they came. */
+internal fun ranked(
+    sources: List<SearchResult>,
+    starts: Map<String, Long>,
+): List<SearchResult> = sources.sortedBy { starts[it.id] ?: Long.MAX_VALUE }

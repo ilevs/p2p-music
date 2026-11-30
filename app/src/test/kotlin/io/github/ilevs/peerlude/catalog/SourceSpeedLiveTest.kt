@@ -49,10 +49,17 @@ class SourceSpeedLiveTest {
         val results =
             engine.use {
                 ALBUMS.map { album ->
-                    val found = runCatching { trackers.search(query(album)) }.getOrDefault(emptyList())
-                    val files = soulseek.search(query(album)) { enoughToRace(album, it, FOLDERS) }
-                    val torrents = rankTorrents(album, found).take(TORRENTS)
-                    measure(album, torrents, soulseekFolders(album, files).take(FOLDERS))
+                    // Each kind's search time counts too: the race starts both searches at the tap.
+                    val (found, trackersMs) = timed { runCatching { trackers.search(query(album)) } }
+                    val (files, soulseekMs) = timed { soulseek.search(query(album)) { enoughToRace(album, it, RACE) } }
+                    println("SPEED ${album.title}: trackers searched in $trackersMs ms, Soulseek in $soulseekMs ms")
+                    val torrents = rankTorrents(album, found.getOrDefault(emptyList())).take(TORRENTS)
+                    measure(album, torrents, soulseekFolders(album, files).take(FOLDERS)).map {
+                        it.copy(
+                            firstByteMs = it.firstByteMs?.plus(soulseekMs),
+                            openingMs = it.openingMs?.plus(if (it.kind == TORRENT) trackersMs else soulseekMs),
+                        )
+                    }
                 }
             }
         report(results)
@@ -66,10 +73,15 @@ class SourceSpeedLiveTest {
         val started = System.currentTimeMillis()
         val opening = ConcurrentHashMap<Int, Long>()
         val hashes = ConcurrentHashMap.newKeySet<String>()
+        val listed = ConcurrentHashMap.newKeySet<Int>()
         val workers =
             torrents.mapIndexed { rank, pick ->
                 thread(isDaemon = true) {
-                    runCatching { startTorrent(album, pick, started, hashes) }
+                    val onListed = { hash: String ->
+                        hashes += hash
+                        listed += rank
+                    }
+                    runCatching { startTorrent(album, pick, started, onListed) }
                         .onSuccess { ms -> ms?.let { opening[rank] = it } }
                         .onFailure { println("SPEED ${album.title}: torrent #$rank failed: $it") }
                 }
@@ -78,17 +90,17 @@ class SourceSpeedLiveTest {
         val firstByte = watchSoulseek(firsts, started) { i, ms -> opening.putIfAbsent(torrents.size + i, ms) }
         workers.forEach { it.join(WAIT_MS) }
         engine.remove(hashes)
-        val starts =
+        val releases =
             torrents.mapIndexed { rank, it ->
                 val features = "${it.source} s${it.seeds} l${it.leeches} ${it.sizeBytes / MB}MB «${it.title}»"
-                Start(album.title, TORRENT, rank, features, null, opening[rank])
-            } +
-                firsts.mapIndexed { rank, f ->
-                    val features = "${f.user} ${f.speed / KB}KB/s slots${f.freeSlots} q${f.queue} ${f.size / MB}MB"
-                    Start(album.title, SOULSEEK_KIND, rank, features, firstByte[rank], opening[torrents.size + rank])
-                }
-        starts.forEach(::println)
-        return starts
+                Start(album.title, TORRENT, rank, features, null, opening[rank], rank in listed)
+            }
+        val users =
+            firsts.mapIndexed { rank, f ->
+                val features = "${f.user} ${f.speed / KB}KB/s slots${f.freeSlots} q${f.queue} ${f.size / MB}MB"
+                Start(album.title, SOULSEEK_KIND, rank, features, firstByte[rank], opening[torrents.size + rank])
+            }
+        return releases + users
     }
 
     // Ms from [started] until the opening of the album's first track is on disk, or null if not in time.
@@ -96,11 +108,11 @@ class SourceSpeedLiveTest {
         album: Album,
         pick: SearchResult,
         started: Long,
-        hashes: MutableSet<String>,
+        listed: (String) -> Unit,
     ): Long? {
         val handle = lookInto(trackers, engine, album, pick).getOrThrow()
-        hashes += handle.infoHash().toHex()
         val first = listAudio(handle, album.title).second.first()
+        listed(handle.infoHash().toHex())
         val left = WAIT_MS - (System.currentTimeMillis() - started)
         val ref = TorrentRef(handle.infoHash().toHex(), first.index)
         return if (prefetchStart(engine, ref, left, handle) { false }) System.currentTimeMillis() - started else null
@@ -129,26 +141,46 @@ class SourceSpeedLiveTest {
     }
 
     private fun report(results: List<List<Start>>) {
-        val picks = results.filter { it.any { start -> start.openingMs != null } }.map(::appPick)
-        val regrets = picks.map { (app, best) -> (app - best) / MS_IN_S }.sorted()
-        println("METRIC source_albums_measured=${picks.size}")
-        println("METRIC source_pick_regret_median_s=${median(regrets)}")
-        println("METRIC source_pick_wrong=${regrets.count { it > WRONG_S }}/${picks.size}")
-        println("METRIC source_pick_opening_median_s=${median(picks.map { it.first / MS_IN_S })}")
-        println("METRIC source_best_opening_median_s=${median(picks.map { it.second / MS_IN_S })}")
+        results.flatten().forEach(::println)
+        val measured = results.filter { it.any { start -> start.openingMs != null } }
+        println("METRIC source_albums_measured=${measured.size}")
+        // Before: the first tracker release that holds the album, else the Soulseek user who sends first.
+        val old = { starts: List<Start> -> (oldPick(starts) ?: soulseekPick(starts))?.openingMs }
+        printPicks("old", measured.map { old(it) to best(it) })
+        // After: the race, the first of the best three releases and the Soulseek winner to send the opening.
+        val race = { starts: List<Start> ->
+            (starts.filter { it.kind == TORRENT && it.rank < RACED_TORRENTS } + listOfNotNull(soulseekPick(starts)))
+                .mapNotNull(Start::openingMs)
+                .minOrNull()
+        }
+        printPicks("race", measured.map { race(it) to best(it) })
     }
 
-    // The app's pick today, the first tracker release that opens, else the Soulseek user who sends first; and the best.
-    private fun appPick(starts: List<Start>): Pair<Long, Long> {
-        val best = starts.mapNotNull(Start::openingMs).min()
-        val torrent = starts.firstOrNull { it.kind == TORRENT && it.openingMs != null }
-        val soulseek =
-            starts
-                .filter { it.kind == SOULSEEK_KIND && it.rank < RACE }
-                .minByOrNull { it.firstByteMs ?: Long.MAX_VALUE }
-        val app = (torrent ?: soulseek)?.openingMs ?: WAIT_MS
-        println("SPEED pick ${starts[0].album}: app $app ms, best $best ms")
-        return app to best
+    private fun printPicks(
+        name: String,
+        picks: List<Pair<Long?, Long>>,
+    ) {
+        val opening = picks.map { (it.first ?: WAIT_MS * 2) / MS_IN_S }
+        val regrets = picks.zip(opening).map { (pick, s) -> s - pick.second / MS_IN_S }
+        println("SPEED $name picks (s, best s): ${picks.zip(opening).map { (pick, s) -> s to pick.second / MS_IN_S }}")
+        println("METRIC source_pick_${name}_opening_median_s=${median(opening)}")
+        println("METRIC source_pick_${name}_regret_median_s=${median(regrets)}")
+        println("METRIC source_pick_${name}_wrong=${regrets.count { it > WRONG_S }}/${picks.size}")
+    }
+
+    private fun best(starts: List<Start>) = starts.mapNotNull(Start::openingMs).min()
+
+    private fun oldPick(starts: List<Start>) = starts.firstOrNull { it.kind == TORRENT && it.listed }
+
+    // The Soulseek user the app's race takes: the first of the best few to send a byte.
+    private fun soulseekPick(starts: List<Start>) =
+        starts
+            .filter { it.kind == SOULSEEK_KIND && it.rank < RACE && it.firstByteMs != null }
+            .minByOrNull { it.firstByteMs ?: Long.MAX_VALUE }
+
+    private fun <T> timed(block: () -> T): Pair<T, Long> {
+        val start = System.currentTimeMillis()
+        return block() to System.currentTimeMillis() - start
     }
 
     // The client's threads must stop before the JVM exits, or the test process dies with SIGSEGV.
@@ -162,6 +194,7 @@ class SourceSpeedLiveTest {
         val features: String,
         val firstByteMs: Long?,
         val openingMs: Long?,
+        val listed: Boolean = true,
     ) {
         override fun toString() =
             "SPEED $album | $kind #$rank | first byte ${firstByteMs ?: "-"} ms | " +
@@ -192,6 +225,7 @@ class SourceSpeedLiveTest {
 
         // The app races this many Soulseek users at once.
         const val RACE = 5
+        const val RACED_TORRENTS = 3
         const val WAIT_MS = 60_000L
         const val POLL_MS = 100L
         const val OPENING_BYTES = 1L shl 20

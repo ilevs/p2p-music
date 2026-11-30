@@ -30,7 +30,8 @@
   <string name="source">Источник: %1$s</string>
   <string name="sources_searching">Ищу раздачи…</string>
   <string name="source_current">Сейчас · %1$s</string>
-  <string name="soulseek_details">Авто: играет тот, кто первым начнёт отдавать; звук через 40–120 с</string>
+  <string name="soulseek_details">Авто: играет тот, кто первым начнёт отдавать</string>
+  <string name="source_started">%1$s · начало за %2$.1f с</string>
   <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f МБ · %4$.1f МБ/с · %5$s</string>
   <string name="soulseek_slot_free">слот свободен</string>
   <string name="soulseek_queue">очередь: %1$d</string>

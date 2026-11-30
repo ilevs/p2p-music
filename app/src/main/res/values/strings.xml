@@ -34,7 +34,8 @@
   <string name="source">Source: %1$s</string>
   <string name="sources_searching">Looking for releases…</string>
   <string name="source_current">Now · %1$s</string>
-  <string name="soulseek_details">Auto: the first user to start sending plays; sound in 40–120 s</string>
+  <string name="soulseek_details">Auto: the first user to start sending plays</string>
+  <string name="source_started">%1$s · sent its start in %2$.1f s</string>
   <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f MB · %4$.1f MB/s · %5$s</string>
   <string name="soulseek_slot_free">slot free</string>
   <string name="soulseek_queue">queue: %1$d</string>

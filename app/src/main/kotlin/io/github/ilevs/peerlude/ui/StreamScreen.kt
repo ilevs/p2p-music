@@ -46,6 +46,7 @@ import io.github.ilevs.peerlude.playback.StreamState
 import io.github.ilevs.peerlude.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
+private const val MS_PER_SECOND = 1_000f
 
 /** The opened album: its cover and name, where it plays from, and its tracks; a tap on one plays it. */
 @Composable
@@ -191,7 +192,10 @@ private fun SourcePicker(
             }
             val sources = if (catalogState.sourcesOf == albumId) catalogState.sources else emptyList()
             sources.forEach { source ->
-                val details = sourceDetails(source, catalogState.folders[source.id])
+                val measured = catalogState.starts[source.id]
+                val listed = sourceDetails(source, catalogState.folders[source.id])
+                val details =
+                    measured?.let { stringResource(R.string.source_started, listed, it / MS_PER_SECOND) } ?: listed
                 val current = source == picked
                 DropdownMenuItem(
                     text = {

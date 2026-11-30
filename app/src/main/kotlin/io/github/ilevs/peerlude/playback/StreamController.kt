@@ -311,6 +311,12 @@ class StreamController(
         return queueItems().indexOfFirst { it.mediaId == playing }.takeIf { it >= 0 }
     }
 
+    /** The place in the album's queue of the track tapped and still waiting for its sound, or null. */
+    fun waitingIndex(): Int? {
+        val waiting = player.currentMediaItem?.mediaId?.takeIf { player.playWhenReady && !player.isPlaying }
+        return queueItems().indexOfFirst { it.mediaId == waiting }.takeIf { waiting != null && it >= 0 }
+    }
+
     /** Plays [file] and the album's tracks after it, or the [alone] file (a track of "Мой вайб"). */
     fun play(
         file: AudioFile,
