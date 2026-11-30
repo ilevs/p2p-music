@@ -16,7 +16,7 @@ class CatalogCoverageLiveTest {
         val client = OkHttpClient()
         val catalogs =
             listOf(
-                "musicbrainz" to { query: String -> MusicBrainz(client).searchAlbums(query) },
+                "musicbrainz" to MusicBrainz(client)::searchAlbums,
                 "itunes" to ITunes(client)::searchAlbums,
                 "deezer" to Deezer(client)::searchAlbums,
                 "discogs" to Discogs(client)::searchAlbums,
