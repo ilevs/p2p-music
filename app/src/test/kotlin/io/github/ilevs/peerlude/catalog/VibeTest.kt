@@ -74,4 +74,12 @@ class VibeTest {
         val album = Album("deezer:70", "Chorny Albom", "Kino", "", "https://e-cdns/70.jpg")
         assertEquals(listOf(VibeTrack(7, "Kukushka", "Kino", album)), parseTracks(json))
     }
+
+    @Test
+    fun aDislikedTrackIsKnownUnderAnotherSpellingAndItsArtistComesLast() {
+        // The file's title from the release, the catalog's from Deezer: one track.
+        assertEquals(dislikeKey("Кино", "Кукушка"), dislikeKey("КИНО", "Кукушка (Remastered)"))
+        val disliked = setOf(dislikeKey("Kino", "Kukushka"), dislikeKey("Kino", "Gruppa krovi"), dislikeKey("Aria", "X"))
+        assertEquals(listOf("Pink Floyd", "Aria", "Kino"), byDislikes(listOf("Kino", "Pink Floyd", "Aria"), disliked))
+    }
 }

@@ -194,6 +194,7 @@ private fun ScreenContent(
             onBack,
             toAlbum,
             onArtist,
+            graph.vibe::dislike,
             modifier,
         )
     }

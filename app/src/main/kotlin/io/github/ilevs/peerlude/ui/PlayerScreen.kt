@@ -76,6 +76,7 @@ fun PlayerScreen(
     onClose: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playback by playbackState(controller)
@@ -92,7 +93,17 @@ fun PlayerScreen(
     }
     val onExpand = { fullLyrics = true }
     val controls = @Composable { controlsModifier: Modifier ->
-        PlayerControls(controller, catalog, karaoke, playback, onArtist, showLyrics, onLyrics, controlsModifier)
+        PlayerControls(
+            controller,
+            catalog,
+            karaoke,
+            playback,
+            onArtist,
+            onDislike,
+            showLyrics,
+            onLyrics,
+            controlsModifier,
+        )
     }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
@@ -174,6 +185,7 @@ private fun PlayerControls(
     karaoke: Karaoke,
     playback: Playback,
     onArtist: (String) -> Unit,
+    onDislike: (artist: String, title: String) -> Unit,
     showLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -201,7 +213,9 @@ private fun PlayerControls(
             ShareButton(controller)
         }
         Seek(controller, playback)
-        Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
+        val isLiked = catalogState.liked.any { it.id == album?.id }
+        val dislike = { onDislike(album?.artist ?: playback.artist, playback.title) }
+        Transport(controller, playback, album, isLiked, catalog::toggleLike, dislike)
         PlayModes(controller.player, karaoke, showLyrics, onLyrics)
         KaraokePanel(karaoke)
     }
@@ -287,6 +301,7 @@ private fun Transport(
     album: Album?,
     isLiked: Boolean,
     onLike: (Album) -> Unit,
+    onDislike: () -> Unit,
 ) {
     val player = controller.player
     Row(
@@ -294,7 +309,7 @@ private fun Transport(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        DislikeButton(player)
+        DislikeButton(player, onDislike)
         IconButton(onClick = player::seekToPreviousMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }

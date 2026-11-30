@@ -44,6 +44,9 @@ private const val LANGUAGE = "language"
 private const val READY = "ready"
 private const val READY_FOR = "ready_for"
 
+// The user's "Не нравится" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
+private const val DISLIKED = "disliked"
+
 // Tracks of a known tempo out of the asked one skipped before a pick gives up.
 private const val TEMPO_CHECKS = 10
 
@@ -186,6 +189,21 @@ class VibeController(
             }
     }
 
+    /**
+     * The user's "Не нравится" on the track playing, the vibe's or any other: that track never comes in the stream
+     * again, and an artist with more disliked tracks comes after the others. The player then skips the track.
+     */
+    fun dislike(
+        artist: String,
+        title: String,
+    ) {
+        // The file's title can differ from the catalog's one the stream knows the track by.
+        val track = state.value.track?.takeIf { state.value.isOn }
+        val key = dislikeKey(track?.artist ?: artist, track?.title ?: title)
+        log.info { "vibe dislike $key" }
+        prefs.edit { putStringSet(DISLIKED, prefs.disliked() + key) }
+    }
+
     /** Skips to the next track of the stream. */
     fun next() {
         job?.cancel()
@@ -202,7 +220,7 @@ class VibeController(
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
                         // Kept for the next start too, even after a restart: prepare fetches its opening then.
-                        upNext()?.let {
+                        upNext?.let {
                             warmed = null
                             ready = it
                             catalog.prefetch(it.album)
@@ -239,33 +257,34 @@ class VibeController(
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
-            if (upNext() == null) {
+            if (upNext == null) {
                 // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
                 candidates = withContext(io) { findTracks(settings) }
                 log.info { "vibe: ${candidates.size} tracks for $settings" }
             }
-            val track = upNext() ?: break
+            val track = upNext ?: break
             val bpm = settings.bpm()?.let { withContext(io) { deezerOr(0, "bpm") { deezer.bpm(track.id) } } } ?: 0
             if (fitsTempo(bpm, settings.bpm())) picked = track else played += track.id
         }
         return picked
     }
 
-    private fun upNext() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
+    private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
         coroutineScope {
-            artists(settings.taste)
-                .shuffled()
+            val disliked = prefs.disliked()
+            byDislikes(artists(settings.taste).shuffled(), disliked)
                 .take(ARTISTS_ASKED)
                 .map { artist ->
                     async {
                         // Plain words find other artists' tracks too.
                         deezerOr(emptyList(), artist) {
-                            deezer.searchTracks(settings.trackQuery(artist)).filter {
-                                normalize(it.artist) == normalize(artist)
-                            }
+                            deezer
+                                .searchTracks(settings.trackQuery(artist))
+                                .filter { normalize(it.artist) == normalize(artist) }
+                                .filterNot { dislikeKey(it.artist, it.title) in disliked }
                         }
                     }
                 }.awaitAll()
@@ -322,6 +341,8 @@ internal fun SharedPreferences.readyTrack(): VibeTrack? =
             VibeTrack(json.getLong("id"), json.getString("title"), json.getString("artist"), album)
         }.getOrNull()
     }
+
+private fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
 
 // Not private: read in the class's initializer, and lint forbids synthetic accessors.
 internal fun SharedPreferences.vibeSettings() =
