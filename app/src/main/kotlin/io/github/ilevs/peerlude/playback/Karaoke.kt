@@ -23,6 +23,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.FloatBuffer
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.logging.Logger
 
 private class ModelFile(
@@ -203,7 +204,7 @@ class Karaoke(
         val started = SystemClock.elapsedRealtime()
         model.instrumental(FloatArray(model.chunk), FloatArray(model.chunk))
         val rtf = (SystemClock.elapsedRealtime() - started) * MDX_RATE / MS_PER_S / model.chunk
-        log.info { "karaoke model: test chunk rtf ${"%.3f".format(rtf)}" }
+        log.info { "karaoke model: test chunk rtf ${"%.3f".format(Locale.ROOT, rtf)}" }
         return rtf <= MAX_MDX_RTF
     }
 
@@ -307,6 +308,7 @@ class Karaoke(
         ) {
             log.info {
                 "karaoke chunk: $computeMs ms for $audioMs ms, rtf ${"%.3f".format(
+                    Locale.ROOT,
                     computeMs.toFloat() / audioMs,
                 )}"
             }
