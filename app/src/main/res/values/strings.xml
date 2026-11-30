@@ -77,6 +77,9 @@
   <string name="crossfade">Crossfade between tracks</string>
   <string name="crossfade_off">Off</string>
   <string name="crossfade_seconds">%1$d s</string>
+  <string name="tracks_ahead">Found tracks fetched ahead</string>
+  <string name="tracks_ahead_off">Off: a tapped track starts downloading only then</string>
+  <string name="tracks_ahead_count">Tracks of a search that start at once: %1$d, 5–9 MB each</string>
   <string name="cache_downloaded">Cache downloaded music</string>
   <string name="cache_downloaded_hint">Keep what was fetched ahead: the rest of the album and the starts of tracks you didn’t play. Off: deleted at the next launch.</string>
   <string name="cache_played">Cache played music</string>

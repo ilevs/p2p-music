@@ -105,9 +105,10 @@ fun prefetchStart(
     engine: TorrentEngine,
     ref: TorrentRef,
     timeoutMs: Long,
+    // A torrent only prefetched is not opened by handle(), so the engine may still push it out.
+    handle: TorrentHandle = engine.handle(ref.hash),
     stop: () -> Boolean,
 ): Boolean {
-    val handle = engine.handle(ref.hash)
     val info = handle.torrentFile()
     val files = info.files()
     val span = FileSpan(files.fileOffset(ref.fileIndex), files.fileSize(ref.fileIndex), info.pieceLength())

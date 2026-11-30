@@ -29,6 +29,8 @@ data class UserSettings(
     val soulseekPassword: String = "",
     // 0 is off: tracks of a gapless album must join without a mix.
     val crossfadeSeconds: Int = 0,
+    // Found tracks whose opening is fetched before a tap, about two phone screens (ilia, 2026-11-30); 5-9 MB each.
+    val tracksAhead: Int = DEFAULT_TRACKS_AHEAD,
 )
 
 /** Null when the proxy is not filled in, so requests go direct. */
@@ -56,6 +58,7 @@ fun UserSettings.keepFile(played: Set<String>): ((String, Int) -> Boolean)? =
 
 // Fits next to the system on a 32 GB head unit, and holds about 300 MP3 albums or 30 hi-res ones.
 private const val DEFAULT_CACHE_LIMIT_GB = "10"
+private const val DEFAULT_TRACKS_AHEAD = 16
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
 private const val QUERIES_SIZE = 10
@@ -132,6 +135,7 @@ class SettingsStore(
             soulseekLogin = prefs.getString(SOULSEEK_LOGIN, "").orEmpty(),
             soulseekPassword = prefs.getString(SOULSEEK_PASSWORD, "").orEmpty(),
             crossfadeSeconds = prefs.getInt(CROSSFADE, 0),
+            tracksAhead = prefs.getInt(TRACKS_AHEAD, DEFAULT_TRACKS_AHEAD),
         )
 
     fun save(settings: UserSettings) {
@@ -151,6 +155,7 @@ class SettingsStore(
             putString(SOULSEEK_LOGIN, settings.soulseekLogin)
             putString(SOULSEEK_PASSWORD, settings.soulseekPassword)
             putInt(CROSSFADE, settings.crossfadeSeconds)
+            putInt(TRACKS_AHEAD, settings.tracksAhead)
         }
     }
 
@@ -262,5 +267,6 @@ class SettingsStore(
         const val SOULSEEK_LOGIN = "soulseek_login"
         const val SOULSEEK_PASSWORD = "soulseek_password"
         const val CROSSFADE = "crossfade_seconds"
+        const val TRACKS_AHEAD = "tracks_ahead"
     }
 }

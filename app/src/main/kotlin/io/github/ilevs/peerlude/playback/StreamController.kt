@@ -129,8 +129,10 @@ class StreamController(
     private val mutableState = MutableStateFlow(StreamState())
     val state: StateFlow<StreamState> = mutableState.asStateFlow()
 
+    /** The torrent of the album the player shows, null for none or a Soulseek one. */
     @Volatile
-    private var hash: String? = null
+    var hash: String? = null
+        private set
 
     // Read by a prefetch on the io thread, to stop as soon as another album is tapped.
     @Volatile
@@ -439,7 +441,7 @@ internal fun prefetchTrack(
     if (hash == null || first == null) return true
     val started = SystemClock.elapsedRealtime()
     // A failure here only means the player waits for the track, as it did before.
-    val ready = runCatching { prefetchStart(engine, TorrentRef(hash, first.index), PREFETCH_MS, stop) }
+    val ready = runCatching { prefetchStart(engine, TorrentRef(hash, first.index), PREFETCH_MS, stop = stop) }
     log.info { "prefetch «${first.title}»: $ready in ${SystemClock.elapsedRealtime() - started} ms" }
     return ready.getOrDefault(false)
 }
