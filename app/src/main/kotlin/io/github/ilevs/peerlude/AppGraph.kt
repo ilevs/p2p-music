@@ -76,11 +76,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
 
 // Start playing after half a second of audio; keep up to two minutes decoded ahead,
 // the file is on disk anyway. Tune with the startup numbers from the stream screen.
 private const val MIN_BUFFER_MS = 15_000
+private const val CATALOG_TIMEOUT_S = 15L
 private const val MAX_BUFFER_MS = 120_000
 private const val START_BUFFER_MS = 500
 private const val REBUFFER_MS = 1_000
@@ -190,7 +192,8 @@ class AppGraph(
     val search = SearchController(sources, soulseek, engine, settings, scope, io)
 
     // The catalog is not blocked anywhere, so it goes direct, without the tracker proxy.
-    private val catalogClient = OkHttpClient()
+    // A whole call ends in 15 s: a catalog that trickles its answer (MusicBrainz on 2026-11-30) never holds the search.
+    private val catalogClient = OkHttpClient.Builder().callTimeout(CATALOG_TIMEOUT_S, TimeUnit.SECONDS).build()
     private val musicBrainz = MusicBrainz(catalogClient)
     private val itunes = ITunes(catalogClient)
     private val deezer = Deezer(catalogClient)

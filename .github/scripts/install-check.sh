@@ -863,7 +863,8 @@ for i in $(seq 40); do
   [ $((i % 15)) -eq 0 ] && python3 "$here/tap.py" "Найти" > /dev/null
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -qi 'text="Antipositive' || continue
-  python3 "$here/tap.py" "Little Big · " && break
+  # Without MusicBrainz (HTTP 502 and timeouts on 2026-11-30) the album row has no year: "Little Big" alone.
+  { python3 "$here/tap.py" "Little Big · " || python3 "$here/tap.py" "=Little Big"; } && break
 done || fail "The catalog shows no Little Big album for Antipositive"
 tapped=$(date +%s)
 playing=
