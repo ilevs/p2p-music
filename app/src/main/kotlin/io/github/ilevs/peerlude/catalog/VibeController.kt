@@ -406,20 +406,3 @@ internal fun SharedPreferences.vibeSettings() =
         mood = getString(MOOD, null)?.let { runCatching { Mood.valueOf(it) }.getOrNull() },
         language = getString(LANGUAGE, null)?.let { runCatching { Language.valueOf(it) }.getOrNull() },
     )
-
-// One failed Deezer call leaves the rest of the stream.
-// Not private: the stream's coroutines call it, and lint forbids synthetic accessors.
-internal fun <T> deezerOr(
-    fallback: T,
-    what: String,
-    call: () -> T,
-): T =
-    try {
-        call()
-    } catch (e: IOException) {
-        log.warning("vibe «$what»: ${e.message}")
-        fallback
-    } catch (e: JSONException) {
-        log.warning("vibe «$what»: ${e.message}")
-        fallback
-    }
