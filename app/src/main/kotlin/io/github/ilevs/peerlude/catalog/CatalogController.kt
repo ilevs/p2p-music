@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.catalog
 
+import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.UserSettings
@@ -21,6 +22,7 @@ import io.github.ilevs.peerlude.search.open
 import io.github.ilevs.peerlude.search.openFolder
 import io.github.ilevs.peerlude.search.prefetch
 import io.github.ilevs.peerlude.search.raceOpening
+import io.github.ilevs.peerlude.text
 import io.github.ilevs.peerlude.toJson
 import io.github.ilevs.peerlude.toSavedAlbum
 import kotlinx.coroutines.CancellationException
@@ -203,7 +205,7 @@ class CatalogController(
                     soulseekAlbums.getOrPut(pick.id) { openFolder(stream.soulseek, listOf(folder), pick.title) }
                 } else if (pick.source == SOULSEEK) {
                     soulseekAlbums.getOrPut(album.id) {
-                        soulseekAlbum(stream.soulseek, settings.load(), album, "Выбран источник $SOULSEEK")
+                        soulseekAlbum(stream.soulseek, settings.load(), album, text(R.string.source_picked, SOULSEEK))
                     }
                 } else {
                     torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
@@ -269,7 +271,7 @@ class CatalogController(
                 }
             }
         val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
-        return opened ?: throw IOException("Альбом «${album.title}» не найден на трекерах (${source.name}).$answers")
+        return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
     }
 
     /** Writes the history with each album's .torrent, and the liked albums, so another device plays them offline. */
@@ -283,7 +285,7 @@ class CatalogController(
             val liked = JSONArray(settings.liked().map { it.toJson() })
             val file = JSONObject().put("albums", JSONArray(albums)).put("liked", liked)
             output.use { it.write(file.toString().toByteArray()) }
-            "Сохранено альбомов: ${albums.size}"
+            text(R.string.albums_saved, albums.size)
         }
     }
 
@@ -310,7 +312,7 @@ class CatalogController(
             }
             val library = settings.library().map { it.album }
             mutableState.update { it.copy(library = library, liked = settings.liked()) }
-            "Добавлено альбомов: ${albums.length()}"
+            text(R.string.albums_added, albums.length())
         }
     }
 
@@ -399,13 +401,13 @@ internal fun soulseekAlbum(
             album,
             soulseek.search("${album.artist} ${album.title}") { enoughToRace(album, it, RACE_SIZE) },
         ).sortedBy { it[0].user in soulseek.failedUsers }
-    if (folders.isEmpty()) throw IOException("$why; в Soulseek «${album.title}» тоже нет")
+    if (folders.isEmpty()) throw IOException(text(R.string.album_not_on_soulseek, why, album.title))
     val tracks =
         folders
             .take(RACE_SIZE * RACE_ROUNDS)
             .chunked(RACE_SIZE)
             .firstNotNullOfOrNull { round -> raceOpening(soulseek, round) }
-            ?: throw IOException("$why; в Soulseek все, у кого есть «${album.title}», сейчас заняты")
+            ?: throw IOException(text(R.string.album_soulseek_busy, why, album.title))
     tracks.drop(1).forEach { runCatching { soulseek.download(it) } }
     return OpenedAlbum(null, album.title, tracks.mapIndexed { i, f -> AudioFile(i, f.name, f.size, f.toUri()) })
 }
@@ -427,6 +429,6 @@ internal fun connectSoulseek(
     user: UserSettings,
     why: String,
 ) {
-    if (user.soulseekLogin.isBlank()) throw IOException("$why. Впишите логин Soulseek в настройках, чтобы искать и там")
+    if (user.soulseekLogin.isBlank()) throw IOException(text(R.string.album_soulseek_no_login, why))
     soulseek.connect(user.soulseekLogin.trim(), user.soulseekPassword, user.seeding)
 }

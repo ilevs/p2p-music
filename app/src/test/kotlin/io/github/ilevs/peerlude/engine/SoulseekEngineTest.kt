@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.engine
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.FAILED
 import io.github.ilevs.peerlude.engine.SoulseekApi.Companion.QUEUED
 import io.github.ilevs.peerlude.search.raceOpening
+import io.github.ilevs.peerlude.useEnglishTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,6 +11,10 @@ import org.junit.Test
 import java.nio.file.Files
 
 class SoulseekEngineTest {
+    init {
+        useEnglishTexts()
+    }
+
     @Test
     fun parsesSearchLinesAndSkipsBrokenOnes() {
         val lines = "anna\t1\t500000\t3\t9000000\tMusic\\Kino\\1988 - Gruppa krovi\\01 Gruppa krovi.mp3\nbroken line\n"
@@ -33,7 +38,7 @@ class SoulseekEngineTest {
     @Test
     fun aRefusedLoginSaysWhyInTheUsersWords() {
         assertEquals(
-            "Soulseek: неверный пароль, или это имя уже занял кто-то другой",
+            "Soulseek: wrong password, or someone else already took this name",
             loginError("Authentication failed: INVALIDPASS"),
         )
         assertEquals("Soulseek: Operation timed out", loginError("Operation timed out"))
