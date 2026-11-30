@@ -100,20 +100,13 @@ class VibeTest {
     fun skippedArtistsComeLaterButStillCome() {
         val random = Random(7)
         val scores = mapOf(normalize("Kino") to ArtistScore(minus = 6.0), normalize("Aria") to ArtistScore(plus = 6.0))
-        val firsts =
-            (1..2_000).map {
-                byTaste(
-                    listOf("Kino", "Aria", "Pink Floyd"),
-                    scores,
-                    emptySet(),
-                    random,
-                ).first()
-            }
-        val counts = firsts.groupingBy { it }.eachCount()
-        assertTrue(counts.getValue("Aria") > counts.getValue("Pink Floyd"))
-        assertTrue(counts.getValue("Pink Floyd") > counts.getOrDefault("Kino", 0))
-        // Exploration: the skipped artist still leads now and then.
-        assertTrue(counts.getOrDefault("Kino", 0) > 0)
+        val orders = (1..2_000).map { byTaste(listOf("Kino", "Aria", "Pink Floyd"), scores, emptySet(), random) }
+        val firsts = orders.groupingBy { it.first() }.eachCount()
+        assertTrue(firsts.getValue("Aria") > firsts.getValue("Pink Floyd"))
+        assertTrue(firsts.getValue("Pink Floyd") > firsts.getOrDefault("Kino", 0))
+        // Exploration: the skipped artist still comes before an unknown one now and then (1 in 8 on average).
+        val kinoAhead = orders.count { it.indexOf("Kino") < it.indexOf("Pink Floyd") }
+        assertTrue(kinoAhead in 150..350)
         // A liked artist starts ahead of an unknown one.
         val liked =
             (1..2_000).count {
