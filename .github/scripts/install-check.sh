@@ -863,8 +863,12 @@ for i in $(seq 40); do
   [ $((i % 15)) -eq 0 ] && python3 "$here/tap.py" "Найти" > /dev/null
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -qi 'text="Antipositive' || continue
-  # Without MusicBrainz (HTTP 502 and timeouts on 2026-11-30) the album row has no year: "Little Big" alone.
-  { python3 "$here/tap.py" "Little Big · " || python3 "$here/tap.py" "=Little Big"; } && break
+  python3 "$here/tap.py" "Little Big · " && break
+  # Without MusicBrainz (HTTP 502 and timeouts on 2026-11-30) the row has no year: its title, not the search field's.
+  adb shell cat /sdcard/ui.xml > ui.xml
+  xy="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text", "").startswith("Antipositive")][0]; print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)' ui.xml)"
+  # shellcheck disable=SC2086  # "x y": two arguments
+  [ -n "$xy" ] && adb shell input tap $xy && break
 done || fail "The catalog shows no Little Big album for Antipositive"
 tapped=$(date +%s)
 playing=
