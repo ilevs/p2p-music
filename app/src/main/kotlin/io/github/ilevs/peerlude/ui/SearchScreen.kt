@@ -134,7 +134,11 @@ private fun KindChips(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
     ) {
         Kind.entries.forEach {
-            FilterChip(selected = kind == it, onClick = { onKind(it) }, label = { Text(stringResource(it.title)) })
+            FilterChip(
+                selected = kind == it,
+                onClick = { onKind(it) },
+                label = { Text(stringResource(it.title), maxLines = 1) },
+            )
         }
     }
 }
