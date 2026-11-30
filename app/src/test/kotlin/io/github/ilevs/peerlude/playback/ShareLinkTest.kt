@@ -69,7 +69,7 @@ class ShareLinkTest {
             )
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
         val album = soulseekFolder(engine, USER, "anna", "$folder\\02 Zakroj za mnoj dver.mp3")
-        assertEquals("anna" to "Kino 1988 Gruppa krovi", api.user to api.query)
+        assertEquals("anna" to "Gruppa krovi 1988", api.user to api.query)
         assertEquals("1988 - Gruppa krovi", album.name)
         assertEquals(listOf(10L, 30L), album.files.map { it.size })
         assertEquals(listOf("$folder\\02 Zakroj za mnoj dver.mp3", "$folder\\01 Gruppa krovi.mp3"), api.downloads)

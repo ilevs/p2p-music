@@ -19,8 +19,8 @@ private val LinkPattern = Regex("(magnet:\\?|slsk://)\\S+")
 private val FileParam = Regex("&so=(\\d+)")
 private val NotWord = Regex("[^\\p{L}\\p{N}]+")
 
-// The folder and the one above it name the album well enough for a search: "Artist\Album (2001)".
-private const val QUERY_FOLDERS = 2
+private const val QUERY_WORDS = 3
+private const val MIN_WORD = 3
 
 /** What to share of the track playing: its release's magnet pointing at it, or its `slsk://` link. */
 fun StreamController.shareTarget(): String? {
@@ -90,13 +90,16 @@ internal fun soulseekFolder(
     connectSoulseek(soulseek, user, text(R.string.link_to_soulseek))
     val folder = SoulseekFile(owner, path, 0).folder
     val name = folder.substringAfterLast('\\')
+    // The folder name's longest words: the user alone answers, so a few words are enough, and a long name's
+    // short tokens ("5.1", "ed.") made the search miss (API 27, 2026-11-30).
     val query =
-        folder
-            .split('\\')
-            .takeLast(QUERY_FOLDERS)
+        name
+            .split(NotWord)
+            .filter { it.length >= MIN_WORD }
+            .sortedByDescending { it.length }
+            .take(QUERY_WORDS)
             .joinToString(" ")
-            .replace(NotWord, " ")
-            .trim()
+            .ifEmpty { name }
     val files =
         soulseek
             .search(query, owner) { found -> found.any { it.user == owner } }
