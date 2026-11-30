@@ -23,7 +23,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -36,7 +35,6 @@ private const val ARTISTS_ASKED = 8
 private const val TRIES = 5
 private const val OPEN_TIMEOUT_MS = 60_000L
 private const val NANOS_IN_MS = 1_000_000
-private const val MS_IN_S = 1000
 private const val ACTIVITY = "activity"
 private const val TASTE = "taste"
 private const val MOOD = "mood"
@@ -48,9 +46,6 @@ private const val READY_FOR = "ready_for"
 
 // The user's "Не нравится" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
 private const val DISLIKED = "disliked"
-
-// What the vibe learned of each artist, as JSON {normalized artist: [plus, minus]}.
-private const val SCORES = "scores"
 
 // Tracks of a known tempo out of the asked one skipped before a pick gives up.
 private const val TEMPO_CHECKS = 10
@@ -96,15 +91,7 @@ class VibeController(
     // The stream's tracks come from the device: no internet when it was picked.
     private var offline = false
     private var local = emptyMap<Long, LocalTrack>()
-    private val scores = prefs.scores().toMutableMap()
-
-    // Whether the track playing was skipped or disliked, so its end does not count as heard; skips in a row.
-    private var judged = false
-    private var skipsInRow = 0
-
-    // The session's counts, for the log and the CI's vibe_early_skip_rate.
-    private var heard = 0
-    private var earlySkips = 0
+    private val learning = VibeLearning(prefs)
 
     // The first track, picked and its opening fetched before the tap; see prepare.
     private var ready: VibeTrack? =
@@ -127,12 +114,8 @@ class VibeController(
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState != Player.STATE_ENDED || !state.value.isOn) return
-                    // A disliked track is taken out of the queue, which ends it too.
-                    state.value.track?.takeUnless { judged }?.let {
-                        skipsInRow = 0
-                        heard++
-                        learn(it.artist, plus = 1.0)
-                    }
+                    // A disliked track is taken out of the queue, which ends it too: learning knows it was judged.
+                    state.value.track?.let { learning.ended(it.artist) }
                     next()
                 }
 
@@ -165,38 +148,6 @@ class VibeController(
         }
         mutableState.update { it.copy(isOn = true, message = null) }
         next()
-    }
-
-    /**
-     * The user's skip of the track playing: one in the first 30 s counts against its artist, less in a run of skips.
-     * The next track plays.
-     */
-    fun skip() {
-        val track = state.value.track
-        if (track != null && !judged && !state.value.isLoading) {
-            judged = true
-            val position = stream.player.currentPosition
-            val weight = skipWeight(position, ++skipsInRow)
-            if (position < EARLY_SKIP_MS) earlySkips++
-            log.info { "vibe skip «${track.artist}» at ${position / MS_IN_S} s, weight $weight" }
-            if (weight > 0) learn(track.artist, minus = weight)
-        }
-        next()
-    }
-
-    // Adds to what the vibe knows of the artist, kept over restarts.
-    private fun learn(
-        artist: String,
-        plus: Double = 0.0,
-        minus: Double = 0.0,
-    ) {
-        val key = normalize(artist)
-        val score = scores[key] ?: ArtistScore()
-        scores[key] = ArtistScore(score.plus + plus, score.minus + minus)
-        prefs.edit { putString(SCORES, scores.toJson()) }
-        val judgedTracks = heard + earlySkips
-        // The CI reads the last line: vibe_early_skip_rate.
-        log.info { "vibe learned «$key» ${scores[key]}; early skips $earlySkips of $judgedTracks" }
     }
 
     /** Ends the stream; [message] tells the user why, when the vibe stopped by itself. */
@@ -264,12 +215,18 @@ class VibeController(
         val key = dislikeKey(track?.artist ?: artist, track?.title ?: title)
         log.info { "vibe dislike $key" }
         prefs.edit { putStringSet(DISLIKED, prefs.disliked() + key) }
-        if (track != null) judged = true
-        learn(track?.artist ?: artist, minus = DISLIKE_WEIGHT)
+        learning.disliked(track?.artist ?: artist, playing = track != null)
     }
 
-    /** Skips to the next track of the stream. */
-    fun next() {
+    /**
+     * Skips to the next track of the stream; a [skipped] track (the user's tap) counts against its artist when it
+     * played less than 30 s, less so in a run of skips.
+     */
+    fun next(skipped: Boolean = false) {
+        val playing = state.value.track
+        if (skipped && playing != null && !state.value.isLoading) {
+            learning.skipped(playing.artist, stream.player.currentPosition)
+        }
         job?.cancel()
         job =
             scope.launch {
@@ -304,7 +261,7 @@ class VibeController(
         val started = System.nanoTime()
         // Set before the open, so the album change does not read as the user's own.
         mutableState.update { it.copy(track = track) }
-        judged = false
+        learning.started()
         val onDevice = local[track.id]
         onDevice?.open?.invoke() ?: catalog.open(track.album)
         val opened =
@@ -332,10 +289,14 @@ class VibeController(
             offline = !offline
             candidates = emptyList()
         }
-        if (offline) {
-            if (upNext == null) candidates = onDevice()
-            return upNext
+        if (offline && upNext == null) {
+            // The tracks whole on the device, ordered as the vibe learned; no tempo is checked without the internet.
+            local = localTracks().associateBy { it.track.id }
+            candidates = learning.local(local.values.map { it.track }, prefs.disliked(), likedArtists)
+            // The CI checks this line when the network is off.
+            log.info { "vibe: offline, ${candidates.size} tracks on the device" }
         }
+        if (offline) return upNext
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
@@ -351,16 +312,7 @@ class VibeController(
         return picked
     }
 
-    // The tracks whole on the device, ordered as the vibe learned; without the internet, so no tempo is checked.
-    private suspend fun onDevice(): List<VibeTrack> {
-        local = localTracks().associateBy { it.track.id }
-        val tracks = localStream(local.values.map { it.track }, prefs.disliked(), scores, likedArtists())
-        // The CI checks this line when the network is off.
-        log.info { "vibe: offline, ${tracks.size} tracks on the device" }
-        return tracks
-    }
-
-    private fun likedArtists() =
+    private val likedArtists get() =
         catalog.state.value.likedArtists
             .mapTo(HashSet()) { normalize(it.artist) }
 
@@ -370,7 +322,8 @@ class VibeController(
     private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
         coroutineScope {
             val disliked = prefs.disliked()
-            byTaste(artists(settings.taste).shuffled(), scores, likedArtists())
+            learning
+                .order(artists(settings.taste).shuffled(), likedArtists)
                 .take(ARTISTS_ASKED)
                 .map { artist ->
                     async {
@@ -386,22 +339,6 @@ class VibeController(
                 .flatMap { it.withIndex() }
                 .sortedBy { it.index }
                 .map { it.value }
-        }
-
-    // One failed Deezer call leaves the rest of the stream.
-    private fun <T> deezerOr(
-        fallback: T,
-        what: String,
-        call: () -> T,
-    ): T =
-        try {
-            call()
-        } catch (e: IOException) {
-            log.warning("vibe «$what»: ${e.message}")
-            fallback
-        } catch (e: JSONException) {
-            log.warning("vibe «$what»: ${e.message}")
-            fallback
         }
 
     private fun artists(taste: Taste?): List<String> {
@@ -424,7 +361,8 @@ class VibeController(
     }
 }
 
-private fun VibeTrack.toJson() =
+// Not private: the ready track's setter and the stream's coroutines read these; lint forbids synthetic accessors.
+internal fun VibeTrack.toJson() =
     JSONObject()
         .put("id", id)
         .put("title", title)
@@ -441,20 +379,7 @@ internal fun SharedPreferences.readyTrack(): VibeTrack? =
         }.getOrNull()
     }
 
-private fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
-
-// Broken or older data is no data: the vibe learns anew. Not private: read in the class's initializer.
-internal fun SharedPreferences.scores(): Map<String, ArtistScore> =
-    runCatching {
-        val json = JSONObject(getString(SCORES, null) ?: "{}")
-        json.keys().asSequence().associateWith {
-            val pair = json.getJSONArray(it)
-            ArtistScore(pair.getDouble(0), pair.getDouble(1))
-        }
-    }.getOrDefault(emptyMap())
-
-private fun Map<String, ArtistScore>.toJson() =
-    JSONObject(mapValues { JSONArray(listOf(it.value.plus, it.value.minus)) }).toString()
+internal fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
 
 // Not private: read in the class's initializer, and lint forbids synthetic accessors.
 internal fun SharedPreferences.vibeSettings() =
@@ -464,3 +389,20 @@ internal fun SharedPreferences.vibeSettings() =
         mood = getString(MOOD, null)?.let { runCatching { Mood.valueOf(it) }.getOrNull() },
         language = getString(LANGUAGE, null)?.let { runCatching { Language.valueOf(it) }.getOrNull() },
     )
+
+// One failed Deezer call leaves the rest of the stream.
+// Not private: the stream's coroutines call it, and lint forbids synthetic accessors.
+internal fun <T> deezerOr(
+    fallback: T,
+    what: String,
+    call: () -> T,
+): T =
+    try {
+        call()
+    } catch (e: IOException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    } catch (e: JSONException) {
+        log.warning("vibe «$what»: ${e.message}")
+        fallback
+    }
