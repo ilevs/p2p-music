@@ -152,7 +152,8 @@ class Karaoke(
                 }
             when {
                 !isOn -> {
-                    return@launch
+                    // Switched off while loading: the download may have shown its progress since.
+                    mutableState.value = KaraokeState.Off
                 }
 
                 failure != null -> {

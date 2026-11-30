@@ -551,6 +551,10 @@ command -v ffprobe > /dev/null || { sudo apt-get update -qq && sudo apt-get inst
 receiver_modules=$(mktemp -d)
 npm install -s --no-audit --no-fund --prefix "$receiver_modules" playwright-core@1.56.1 shaka-player@4.16.0 \
   mux.js@7.1.0 > /dev/null || fail "Could not install the Cast receiver's player"
+# Repeat one track: a track change turns karaoke off, and a short track can end while the model downloads.
+python3 "$here/tap.py" "=Повтор выключен" || fail "No repeat button in the player"
+python3 "$here/tap.py" "=Повтор очереди" || fail "The repeat button did not switch to the queue"
+await_desc "Повтор трека" 5 || fail "The repeat button did not switch to one track"
 karaoke_tapped=$(date +%s)
 python3 "$here/tap.py" "=Караоке" || fail "No karaoke button in the player"
 await_desc "Громкость голоса: 0 %" 5 || fail "Karaoke shows no voice slider"
@@ -609,6 +613,7 @@ python3 "$here/tap.py" "Следующий трек" || fail "No next button in 
 await_desc "Караоке" 5 || fail "Karaoke stayed on after the track changed"
 python3 "$here/tap.py" "Предыдущий трек" || fail "No previous button in the player"
 await_desc "Пауза" 30 || fail "The previous track did not play again"
+python3 "$here/tap.py" "=Повтор трека" || fail "No repeat button to turn repeat off"
 # The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
 python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
 await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"
