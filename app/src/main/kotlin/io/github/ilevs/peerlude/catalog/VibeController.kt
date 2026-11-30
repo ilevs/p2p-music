@@ -207,7 +207,8 @@ class VibeController(
     }
 }
 
-private fun SharedPreferences.vibeSettings() =
+// Not private: read in the class's initializer, and lint forbids synthetic accessors.
+internal fun SharedPreferences.vibeSettings() =
     VibeSettings(
         activity = getString(ACTIVITY, null)?.let { runCatching { Activity.valueOf(it) }.getOrNull() },
         taste = getString(TASTE, null)?.let { runCatching { Taste.valueOf(it) }.getOrNull() },
