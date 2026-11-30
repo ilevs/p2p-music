@@ -151,8 +151,9 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         val queue = ArrayBlockingQueue<ByteArray>(CLIENT_QUEUE)
         clients += queue
         try {
-            val head = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n$DLNA_LIVE_HEADERS$CORS_HEADERS" +
-                "Connection: close\r\n\r\n"
+            val head =
+                "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n$DLNA_LIVE_HEADERS$CORS_HEADERS" +
+                    "Connection: close\r\n\r\n"
             out.write(head.toByteArray(Charsets.ISO_8859_1))
             while (true) {
                 requestedAt = SystemClock.elapsedRealtime()
@@ -171,11 +172,10 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         mime: String,
         body: ByteArray,
     ) {
-        out.write(
+        val head =
             "HTTP/1.1 200 OK\r\nContent-Type: $mime\r\nContent-Length: ${body.size}\r\n$CORS_HEADERS" +
                 "Connection: close\r\n\r\n"
-                .toByteArray(Charsets.ISO_8859_1),
-        )
+        out.write(head.toByteArray(Charsets.ISO_8859_1))
         out.write(body)
         out.flush()
     }
