@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +63,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val PLAY_SIZE = 168.dp
-private val ICON_SIZE = 56.dp
+private val ICON_SIZE = 72.dp
 private val GLOW_SIZE = 280.dp
 
 private const val MS_PER_SECOND = 1_000f
@@ -193,7 +193,7 @@ fun VibeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.tab_vibe), style = MaterialTheme.typography.headlineSmall)
-        PlayButton(state.isOn, stream, onClick = if (state.isOn) vibe::next else vibe::play)
+        PlayButton(state.isOn, stream, onPlay = vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
         Options(R.string.vibe_activity, ActivityLabels, settings.activity, { Emoji(ActivityIcons.getValue(it)) }) {
@@ -230,7 +230,7 @@ private fun status(state: VibeState): String =
 private fun PlayButton(
     isOn: Boolean,
     stream: StreamController,
-    onClick: () -> Unit,
+    onPlay: () -> Unit,
 ) {
     var seconds by remember { mutableFloatStateOf(0f) }
     var pulse by remember { mutableFloatStateOf(0f) }
@@ -259,17 +259,24 @@ private fun PlayButton(
                 drawAura(path, (pulse + breath).coerceAtMost(1f), seconds, colors, background)
             },
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        // No words on it (ilia, 2026-11-30): play starts the vibe or the paused track, pause pauses it.
+        val isPlaying = isOn && playback.isPlaying
+        val onClick = {
+            when {
+                !isOn -> onPlay()
+                isPlaying -> stream.player.pause()
+                else -> stream.player.play()
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier.size(PLAY_SIZE).clip(CircleShape).clickable(onClick = onClick),
         ) {
-            val icon = if (isOn) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.PlayArrow
-            Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
-            Text(
-                stringResource(if (isOn) R.string.vibe_next else R.string.vibe_play),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            if (isPlaying) {
+                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause), Modifier.size(ICON_SIZE))
+            } else {
+                Icon(Icons.Filled.PlayArrow, stringResource(R.string.vibe_play), Modifier.size(ICON_SIZE))
+            }
         }
     }
 }

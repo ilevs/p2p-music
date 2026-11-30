@@ -95,12 +95,15 @@ class VibeController(
         played.clear()
         candidates = emptyList()
         mutableState.update { it.copy(isOn = true, message = null) }
+        // The vibe has no button of its own to skip: the player's next one does it.
+        stream.skip = ::next
         next()
     }
 
     /** Ends the stream; [message] tells the user why, when the vibe stopped by itself. */
     fun stop(message: String? = null) {
         job?.cancel()
+        stream.skip = null
         message?.let { log.info { "vibe stopped: $it" } }
         mutableState.update { it.copy(isOn = false, isLoading = false, message = message) }
     }

@@ -214,7 +214,7 @@ adb exec-out screencap -p > screen-recommendations.png
 adb shell am force-stop "$package"
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
-await_text "Слушать" 20 || fail "The app did not open on its vibe tab"
+await_desc "Слушать" 20 || fail "The app did not open on its vibe tab"
 python3 "$here/tap.py" "Поиск" > /dev/null || fail "No search tab"
 await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
 metric launch_to_recommendations_s "$launched"
@@ -1138,11 +1138,11 @@ frame_cost() {
   } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
 # "Мой вайб": one tap plays a stream of tracks by the user's favorite artists (Pink Floyd from the poll), each from
-# its album's release; "Дальше" skips to the next one.
+# its album's release; the player's next button skips to the next one (the vibe button has no skip of its own).
 echo "::group::My vibe"
 await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
-await_text "Слушать" 10 || fail "No play button on the vibe tab"
+await_desc "Слушать" 10 || fail "No play button on the vibe tab"
 frame_cost vibe_idle
 adb exec-out screencap -p > screen-vibe-idle.png
 echo "SCREEN vibe-idle.jpg base64: $(convert screen-vibe-idle.png -resize 540x -quality 75 jpg:- | base64 -w0)"
@@ -1157,8 +1157,12 @@ frame_cost vibe_playing
 adb shell screenrecord --time-limit 8 --bit-rate 1500000 /sdcard/vibe.mp4 || true
 adb pull /sdcard/vibe.mp4 vibe.mp4 > /dev/null 2>&1 && echo "VIDEO vibe.mp4 base64: $(base64 -w0 vibe.mp4)"
 echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
-python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays"
+await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays"
+python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays"
 started=$(date +%s)
+# Back to the vibe tab, whose status says when the next track is still being picked.
+adb shell input keyevent 4
 sleep 1
 for _ in $(seq 240); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null

@@ -127,6 +127,10 @@ class StreamController(
     private val onShown: (String) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(StreamState())
+
+    /** What the player's next button does instead of the queue's next track, while a stream like "Мой вайб" plays. */
+    var skip: (() -> Unit)? = null
+
     val state: StateFlow<StreamState> = mutableState.asStateFlow()
 
     /** The torrent of the album the player shows, null for none or a Soulseek one. */

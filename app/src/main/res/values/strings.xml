@@ -171,7 +171,6 @@
   <string name="tab_vibe">My vibe</string>
   <string name="vibe_hint">An endless stream of tracks for your mood</string>
   <string name="vibe_play">Listen</string>
-  <string name="vibe_next">Next</string>
   <string name="vibe_stop">Turn the vibe off</string>
   <string name="vibe_loading">Picking a track…</string>
   <string name="vibe_activity">Activity</string>
