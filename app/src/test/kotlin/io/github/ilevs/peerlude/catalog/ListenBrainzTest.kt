@@ -42,4 +42,61 @@ class ListenBrainzTest {
         println("ListenBrainz: like Radiohead $similar")
         assertTrue("ListenBrainz named no artists like Radiohead", similar.isNotEmpty())
     }
+
+    // shortcut: exploratory measurement of the radio's popularity mix, removed before merge.
+    @Test
+    fun explorePopularityMix() {
+        assumeTrue("LIVE_TESTS is not set", System.getenv("LIVE_TESTS") == "true")
+        val client = OkHttpClient()
+        val mb = MusicBrainz(client)
+        val seeds = listOf("Radiohead", "Кино", "Portishead", "Burial", "Daft Punk").mapNotNull { mb.artistId(it) }
+        val variants =
+            listOf("easy" to "0,100", "easy" to "0,50", "medium" to "0,100", "hard" to "0,100", "hard" to "0,50")
+        for ((mode, pop) in variants) {
+            val (begin, end) = pop.split(",")
+            val users = mutableListOf<Long>()
+            val names = mutableListOf<String>()
+            for (seed in seeds) {
+                val url =
+                    "https://api.listenbrainz.org/1/lb-radio/artist/$seed?mode=$mode&max_similar_artists=10" +
+                        "&max_recordings_per_artist=1&pop_begin=$begin&pop_end=$end"
+                val json =
+                    runCatching {
+                        client
+                            .newCall(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
+                            .execute()
+                            .use { it.body!!.string() }
+                    }.getOrElse { "{}" }
+                val obj = runCatching { org.json.JSONObject(json) }.getOrElse { org.json.JSONObject() }
+                val ids = obj.keys().asSequence().filter { it != seed }.toList()
+                names += parseRadioArtists(json, seed)
+                if (ids.isEmpty()) continue
+                val body =
+                    org.json.JSONObject().put("artist_mbids", org.json.JSONArray(ids)).toString()
+                val pop =
+                    runCatching {
+                        client
+                            .newCall(
+                                okhttp3.Request
+                                    .Builder()
+                                    .url("https://api.listenbrainz.org/1/popularity/artist")
+                                    .header("User-Agent", USER_AGENT)
+                                    .post(okhttp3.RequestBody.create(null, body))
+                                    .build(),
+                            ).execute()
+                            .use { it.body!!.string() }
+                    }.getOrElse { "[]" }
+                println("explore pop answer head: ${pop.take(200)}")
+                runCatching {
+                    val arr = org.json.JSONArray(pop)
+                    for (i in 0 until arr.length()) users += arr.getJSONObject(i).optLong("total_user_count", -1)
+                }
+            }
+            val sorted = users.filter { it >= 0 }.sorted()
+            val median = sorted.getOrNull(sorted.size / 2)
+            val under1k = sorted.count { it < 1000 }
+            println("EXPLORE mode=$mode pop=$pop artists=${names.size} median_users=$median under_1k=$under1k/${sorted.size}")
+            println("EXPLORE names $mode $pop: ${names.take(40)}")
+        }
+    }
 }
