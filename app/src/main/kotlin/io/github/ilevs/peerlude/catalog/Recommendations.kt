@@ -36,8 +36,11 @@ class DeezerArtists(
 
     fun chartTracks(): List<VibeTrack> = parseTracks(get("chart/0/tracks"))
 
-    /** Tracks for Deezer's advanced search, such as `artist:"Kino" bpm_min:120 bpm_max:200`. */
-    fun searchTracks(query: String): List<VibeTrack> = parseTracks(get("search/track", query))
+    /**
+     * Tracks for Deezer's advanced search, such as `artist:"Kino" bpm_min:120 bpm_max:200`, on `search`, the endpoint
+     * Deezer documents it for: on `search/track` the vibe's searches found nothing in CI.
+     */
+    fun searchTracks(query: String): List<VibeTrack> = parseTracks(get("search", query))
 
     /** The artist called [name], or null when Deezer has none by that name. */
     fun find(name: String): Artist? = search(name).firstOrNull { normalize(it.name) == normalize(name) }
