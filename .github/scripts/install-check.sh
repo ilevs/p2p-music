@@ -747,7 +747,8 @@ adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
 # No search key: the search runs as the typing pauses (ilia, 2026-11-29).
 typed=$(date +%s)
 counted=
-for _ in $(seq 20); do
+# 75 s: with MusicBrainz down (2026-11-30) the catalog answers only after its timeout, about a minute.
+for _ in $(seq 75); do
   sleep 1
   # Any release group by the band: the catalog lists several named like the album, and the 1975 one
   # can be below a small screen.
@@ -762,7 +763,7 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
 # The loop ends quietly when no row came (its last command is the continue).
-[ -n "$counted" ] || fail "The catalog shows no Wish You Were Here row in 20 s"
+[ -n "$counted" ] || fail "The catalog shows no Wish You Were Here row in 75 s"
 switched=$(date +%s)
 # The first album plays on while the second opens and until a track of the second is tapped: the silence is
 # the time from that tap, which stops the first album, to the second's sound.
@@ -907,7 +908,7 @@ adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
 python3 "$here/tap.py" "Найти" || fail "No search button"
 found=
-for _ in $(seq 20); do
+for _ in $(seq 75); do
   sleep 1
   # As for the second album: the keyboard covers the rows below the first.
   adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
@@ -916,7 +917,7 @@ for _ in $(seq 20); do
   found=yes
   python3 "$here/tap.py" "Pink Floyd · " && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
-[ -n "$found" ] || fail "The catalog shows no Wish You Were Here row in 20 s on the way back"
+[ -n "$found" ] || fail "The catalog shows no Wish You Were Here row in 75 s on the way back"
 returned=$(date +%s)
 playing=
 if await_tracks 60; then
