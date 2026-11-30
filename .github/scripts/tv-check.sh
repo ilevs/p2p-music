@@ -87,6 +87,8 @@ for i in $(seq 60); do
   screen | grep -q 'text="Pink Floyd · 1973"' && break
 done || fail "The catalog shows no Pink Floyd album of 1973"
 metric tv_search_to_albums_s "$searched"
+# A repeated search may have brought the keyboard back up, and it takes the remote's keys.
+adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
 dpad "Pink Floyd · 1973" DOWN 15 || fail "The album row cannot be reached by remote"
 adb exec-out screencap -p > screen-tv-album-focused.png
 key CENTER
