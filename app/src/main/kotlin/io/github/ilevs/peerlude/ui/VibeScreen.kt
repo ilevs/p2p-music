@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -85,6 +86,8 @@ fun VibeScreen(
     val state by vibe.state.collectAsState()
     val settings = state.settings
     val set = vibe::set
+    // Back on the tab after the stream stopped: its next track's opening comes in before the tap.
+    LaunchedEffect(Unit) { vibe.prepare() }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

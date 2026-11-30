@@ -6,6 +6,8 @@ import androidx.media3.common.Player
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.text
+import io.github.ilevs.peerlude.toAlbum
+import io.github.ilevs.peerlude.toJson
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,10 +19,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
+import org.json.JSONObject
 import java.io.IOException
 import java.util.logging.Logger
 
@@ -35,6 +39,10 @@ private const val ACTIVITY = "activity"
 private const val TASTE = "taste"
 private const val MOOD = "mood"
 private const val LANGUAGE = "language"
+
+// The track the next tap on "Слушать" plays, kept over app restarts with the settings it was picked for.
+private const val READY = "ready"
+private const val READY_FOR = "ready_for"
 
 // Tracks of a known tempo out of the asked one skipped before a pick gives up.
 private const val TEMPO_CHECKS = 10
@@ -73,14 +81,38 @@ class VibeController(
     private val played = mutableSetOf<Long>()
     private var job: Job? = null
 
+    // The first track, picked and its opening fetched before the tap; see prepare.
+    private var ready: VibeTrack? =
+        prefs.readyTrack()?.takeIf { prefs.getString(READY_FOR, null) == "${state.value.settings}" }
+        set(track) {
+            field = track
+            prefs.edit {
+                putString(READY, track?.toJson()?.toString())
+                putString(READY_FOR, "${state.value.settings}")
+            }
+        }
+    private var warmed: Long? = null
+    private var preparing: Job? = null
+
+    // When "Слушать" was tapped, for the log's tap-to-sound time; 0 once it sounded.
+    private var tappedAt = 0L
+
     init {
         stream.player.addListener(
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && state.value.isOn) next()
                 }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (!isPlaying || tappedAt == 0L || !state.value.isOn) return
+                    // The CI's vibe_tap_to_sound_ms: ilia wants the first tap to sound at once.
+                    log.info { "vibe tap to sound: ${(System.nanoTime() - tappedAt) / NANOS_IN_MS} ms" }
+                    tappedAt = 0L
+                }
             },
         )
+        prepare()
         // An album the user opens ends the vibe; the vibe's own albums open with its track set first.
         scope.launch {
             stream.state.collect { opened ->
@@ -92,8 +124,13 @@ class VibeController(
 
     /** Starts the stream anew. */
     fun play() {
-        played.clear()
-        candidates = emptyList()
+        tappedAt = System.nanoTime()
+        preparing?.cancel()
+        // The prepared track came from these, and prepare skipped the played ones; a start without one begins anew.
+        if (ready == null) {
+            played.clear()
+            candidates = emptyList()
+        }
         mutableState.update { it.copy(isOn = true, message = null) }
         next()
     }
@@ -114,7 +151,39 @@ class VibeController(
             putString(LANGUAGE, settings.language?.name)
         }
         candidates = emptyList()
+        ready = null
+        preparing?.cancel()
         mutableState.update { it.copy(settings = settings) }
+        prepare()
+    }
+
+    /**
+     * Picks the stream's first track and fetches its release and opening ahead, so a tap on "Слушать" sounds at once:
+     * at app start, and after the settings change. A track no tracker release has is skipped, as the stream would.
+     * The pick is kept over restarts, and the opening stays on the device with the cache.
+     */
+    fun prepare() {
+        if (state.value.isOn || preparing?.isActive == true) return
+        preparing =
+            scope.launch {
+                val started = System.nanoTime()
+                repeat(TRIES) {
+                    val track = ready?.takeIf { it.id !in played } ?: pick() ?: return@launch
+                    if (warmed == track.id) return@launch
+                    ready = track
+                    val found = FoundTrack(track.title, track.album)
+                    if (withContext(io) { catalog.warm(found) { !isActive } } != null) {
+                        warmed = track.id
+                        val ms = (System.nanoTime() - started) / NANOS_IN_MS
+                        // The CI waits for this line before it taps "Слушать": vibe_prepare_ms.
+                        log.info { "vibe ready «${track.artist} — ${track.title}» in $ms ms" }
+                        return@launch
+                    }
+                    if (!isActive) return@launch
+                    played += track.id
+                    ready = null
+                }
+            }
     }
 
     /** Skips to the next track of the stream. */
@@ -124,11 +193,20 @@ class VibeController(
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
-                    val track = pick() ?: return@launch stop(text(R.string.vibe_no_tracks))
+                    val track =
+                        ready?.takeIf { it.id !in played }
+                            ?: pick()
+                            ?: return@launch stop(text(R.string.vibe_no_tracks))
+                    ready = null
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
-                        upNext()?.let { catalog.prefetch(it.album) }
+                        // Kept for the next start too, even after a restart: prepare fetches its opening then.
+                        upNext()?.let {
+                            warmed = null
+                            ready = it
+                            catalog.prefetch(it.album)
+                        }
                         return@launch
                     }
                     if (!state.value.isOn) return@launch
@@ -149,7 +227,9 @@ class VibeController(
             }?.takeIf { it.albumId == track.album.id }
         val match = opened?.let { matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files) }
         val ms = (System.nanoTime() - started) / NANOS_IN_MS
-        log.info { "vibe «${track.artist} — ${track.title}»: ${match?.file?.name} in $ms ms" }
+        // The CI checks the player names this album and its artist.
+        val album = "${track.album.artist} — ${track.album.title}"
+        log.info { "vibe «${track.artist} — ${track.title}» of «$album»: ${match?.file?.name} in $ms ms" }
         match?.let { stream.play(it.file, alone = true) }
         return match != null
     }
@@ -229,6 +309,19 @@ class VibeController(
         }
     }
 }
+
+private fun VibeTrack.toJson() =
+    JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album.toJson())
+
+// A pick saved by an older version, or broken, is no pick.
+internal fun SharedPreferences.readyTrack(): VibeTrack? =
+    getString(READY, null)?.let {
+        runCatching {
+            val json = JSONObject(it)
+            val album = json.getJSONObject("album").toAlbum()
+            VibeTrack(json.getLong("id"), json.getString("title"), json.getString("artist"), album)
+        }.getOrNull()
+    }
 
 // Not private: read in the class's initializer, and lint forbids synthetic accessors.
 internal fun SharedPreferences.vibeSettings() =

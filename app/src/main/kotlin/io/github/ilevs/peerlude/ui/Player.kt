@@ -57,6 +57,7 @@ internal data class Playback(
     // The playing track's, which can be another album than the one opened in the track list.
     val coverUrl: String? = null,
     val albumTitle: String? = null,
+    val artist: String = "",
     val albumId: String? = null,
     val mediaId: String? = null,
     val positionMs: Long = 0L,
@@ -81,6 +82,7 @@ internal fun playbackState(controller: StreamController): State<Playback> =
                     title = metadata.title?.toString().orEmpty(),
                     coverUrl = metadata.artworkUri?.toString(),
                     albumTitle = metadata.albumTitle?.toString(),
+                    artist = metadata.artist?.toString().orEmpty(),
                     albumId =
                         player.currentMediaItem
                             ?.mediaMetadata
@@ -119,7 +121,7 @@ internal fun playingMediaId(player: Player): String? {
 
 /** The catalog album [id] among the liked, played and found ones. */
 internal fun CatalogState.album(id: String?): Album? =
-    id?.let { (liked + library + albums).firstOrNull { album -> album.id == it } }
+    id?.let { (liked + library + albums + opened).firstOrNull { album -> album.id == it } }
 
 /** "Played / length", which the screen reader, and the install check, read off the progress bar. */
 @Composable
@@ -177,7 +179,7 @@ fun MiniPlayer(
                     Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                         Text(text = playback.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = if (playback.isBuffering) bufferingText(controller) else album?.artist.orEmpty(),
+                            text = if (playback.isBuffering) bufferingText(controller) else album?.artist ?: playback.artist,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

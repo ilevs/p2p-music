@@ -190,7 +190,7 @@ private fun PlayerControls(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = album?.artist.orEmpty(),
+                    text = album?.artist ?: playback.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -257,7 +257,8 @@ internal fun StatusText(
 ) {
     val text =
         when {
-            state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
+            state.isLoading && state.artist != null ->
+                stringResource(R.string.opening, "${state.artist} — ${state.albumTitle}")
             state.isLoading -> stringResource(R.string.loading_metadata)
             state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
