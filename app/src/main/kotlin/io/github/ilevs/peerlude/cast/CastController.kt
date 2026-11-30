@@ -3,6 +3,8 @@ package io.github.ilevs.peerlude.cast
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -14,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.logging.Logger
 import kotlin.math.abs
@@ -255,7 +259,8 @@ class CastController(
         scope.launch {
             withContext(remote) { runCatching { renderer.block() } }.onFailure {
                 log.warning("cast: $it")
-                mutableError.value = "${renderer.name}: ${it.message ?: it}"
+                val vpn = LocalNetwork.behindVpn && (it is SocketException || it is SocketTimeoutException)
+                mutableError.value = "${renderer.name}: ${if (vpn) text(R.string.cast_vpn) else it.message ?: it}"
                 if (isLoad && mutableActive.value === renderer) disconnect()
             }
         }

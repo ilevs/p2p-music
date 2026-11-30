@@ -141,6 +141,7 @@ internal fun parseRange(header: String): Pair<Long, Long?>? {
 /** This phone's address on the network that leads to [host]: a UDP connect picks the route and sends nothing. */
 internal fun localAddressFacing(host: String): String =
     DatagramSocket().use {
+        LocalNetwork.bind(it)
         it.connect(InetAddress.getByName(host), ANY_PORT)
         requireNotNull(it.localAddress.hostAddress)
     }

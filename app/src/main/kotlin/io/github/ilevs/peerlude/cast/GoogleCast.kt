@@ -156,8 +156,9 @@ class GoogleCastRenderer(
     private fun launch(): String {
         runCatching { socket?.close() }
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(CastDeviceTrust), null) }
-        val connected = context.socketFactory.createSocket() as SSLSocket
-        connected.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+        val plain = LocalNetwork.sockets.createSocket()
+        plain.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+        val connected = context.socketFactory.createSocket(plain, host, port, true) as SSLSocket
         connected.startHandshake()
         socket = connected
         output = DataOutputStream(connected.outputStream)

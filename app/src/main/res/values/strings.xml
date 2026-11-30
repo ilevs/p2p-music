@@ -97,6 +97,7 @@
   <string name="cast_mirror">Screen mirroring</string>
   <string name="cast_mirror_hint">Miracast, Smart View and others: in the system menu</string>
   <string name="cast_failed">Could not play on %1$s</string>
+  <string name="cast_vpn">the VPN on this phone blocks the home network. Allow local network (LAN) access in the VPN settings</string>
   <string name="cast_close">Close</string>
   <string name="poll_title">Who do you listen to?</string>
   <string name="poll_hint">Pick a few artists. Recommendations will follow them and the albums you like.</string>
