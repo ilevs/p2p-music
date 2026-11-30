@@ -267,7 +267,7 @@ internal fun MutableStateFlow<CatalogState>.showFolders(
     folders: List<List<SoulseekFile>>,
 ) = update { state ->
     // Found before the trackers answered: the trackers' releases join them then (showSources).
-    val sources = if (state.sourcesOf == album.id) state.sources else listOf(SoulseekSource)
+    val sources = if (state.sourcesOf == album.id) state.sources else listOf(AutoSource)
     val listed = folders.map(::folderResult).filter { result -> sources.none { it.id == result.id } }
     state.copy(
         sourcesOf = album.id,
@@ -276,8 +276,8 @@ internal fun MutableStateFlow<CatalogState>.showFolders(
     )
 }
 
-/** [sources] by how soon each sent its opening; the ones not measured after them, in the order they came. */
+/** [sources] by how soon each sent its opening, [AutoSource] first; those not measured last, in the order they came. */
 internal fun ranked(
     sources: List<SearchResult>,
     starts: Map<String, Long>,
-): List<SearchResult> = sources.sortedBy { starts[it.id] ?: Long.MAX_VALUE }
+): List<SearchResult> = sources.sortedBy { if (it == AutoSource) -1 else starts[it.id] ?: Long.MAX_VALUE }

@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.CatalogController
-import io.github.ilevs.peerlude.catalog.SoulseekSource
+import io.github.ilevs.peerlude.catalog.AutoSource
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.StreamController
@@ -200,7 +200,11 @@ private fun SourcePicker(
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(text = source.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (source == AutoSource) stringResource(R.string.source_auto) else source.title,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Text(
                                 text = if (current) stringResource(R.string.source_current, details) else details,
                                 style = MaterialTheme.typography.bodySmall,
@@ -228,7 +232,7 @@ private fun sourceDetails(
 ): String {
     val size = source.sizeBytes / BYTES_PER_MB
     return when {
-        source == SoulseekSource -> stringResource(R.string.soulseek_details)
+        source == AutoSource -> stringResource(R.string.source_auto_details)
         folder == null -> stringResource(R.string.result_details, source.source, size, source.seeds)
         else -> folderDetails(folder)
     }
