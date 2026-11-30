@@ -47,6 +47,7 @@ import io.github.ilevs.peerlude.playback.MeteredRenderers
 import io.github.ilevs.peerlude.playback.SoulseekDataSource
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
+import io.github.ilevs.peerlude.playback.Waveforms
 import io.github.ilevs.peerlude.search.AllSources
 import io.github.ilevs.peerlude.search.Knaben
 import io.github.ilevs.peerlude.search.NnmClub
@@ -104,6 +105,9 @@ class AppGraph(
             player.seekTo(player.currentPosition + 1)
         }
 
+    // The full player's seek bar draws the playing track's waveform.
+    private val waveforms = Waveforms(engine, soulseek, File(context.cacheDir, "waveforms"))
+
     val player: ExoPlayer =
         playerBuilder(context)
             .setRenderersFactory(MeteredRenderers(context, meter, karaoke.processor))
@@ -134,7 +138,7 @@ class AppGraph(
     }
 
     val stream =
-        StreamController(engine, soulseek, settings, player, scope, io, meter, openLock, onShown = { shown ->
+        StreamController(engine, soulseek, settings, player, scope, io, meter, openLock, waveforms, onShown = { shown ->
             val keep = setOfNotNull(shown, playingKey())
             scope.launch(io) { evictCache(keep) }
         })

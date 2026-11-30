@@ -61,6 +61,7 @@ fun SearchScreen(
     controller: SearchController,
     recs: RecommendController,
     onAlbum: (Album) -> Unit,
+    onArtist: (String) -> Unit,
     onLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -109,19 +110,13 @@ fun SearchScreen(
             SearchResults(
                 albums = catalogState.albums.takeIf { kind != Kind.Artists }.orEmpty(),
                 artists = artists(kind, catalogState.albums, query),
-                onArtist = {
-                    // The artist's own albums: search for the name alone.
-                    query = it
-                    kind = Kind.Albums
-                    search()
-                },
-                liked = catalogState.liked.map { it.id }.toSet(),
+                onArtist = onArtist,
+                catalog = catalog,
                 onAlbum = {
                     // Typed on without the search key, the query goes to the history once it led somewhere.
                     controller.rememberQuery(query.trim())
                     onAlbum(it)
                 },
-                onLike = catalog::toggleLike,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -243,13 +238,13 @@ private fun SearchResults(
     albums: List<Album>,
     artists: List<Album>,
     onArtist: (String) -> Unit,
-    liked: Set<String>,
+    catalog: CatalogController,
     onAlbum: (Album) -> Unit,
-    onLike: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by catalog.state.collectAsState()
     LazyColumn(modifier = modifier) {
-        artistItems(artists, onArtist)
-        albumItems(albums, liked, onAlbum, onLike)
+        artistItems(artists, state.likedArtists.map { it.artist }.toSet(), onArtist) { catalog.toggleLike(it, true) }
+        albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike)
     }
 }
