@@ -1,3 +1,4 @@
+<!-- A handheld karaoke microphone: a grilled ball head on a handle, tilted. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -5,5 +6,9 @@
     android:viewportHeight="24">
   <path
       android:fillColor="#FF000000"
-      android:pathData="M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z" />
+      android:fillType="evenOdd"
+      android:pathData="M15.5,3a5.5,5.5 0,1 1,0 11a5.5,5.5 0,1 1,0 -11zM10.57,7.07L16.93,13.43L17.63,12.73L11.27,6.37zM12.73,4.63L19.37,11.27L20.07,10.57L13.43,3.93z" />
+  <path
+      android:fillColor="#FF000000"
+      android:pathData="M10.6,10.4l3,3l-8.4,8.1c-0.5,0.5 -1.3,0.5 -1.8,0l-0.8,-0.8c-0.5,-0.5 -0.5,-1.3 0,-1.8z" />
 </vector>
