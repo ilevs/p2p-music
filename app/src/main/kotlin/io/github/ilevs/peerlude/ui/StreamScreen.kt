@@ -257,7 +257,7 @@ internal fun StatusText(
 ) {
     val text =
         when {
-            state.isLoading && state.opening != null -> stringResource(R.string.opening, state.opening)
+            state.isLoading && state.artist != null -> stringResource(R.string.opening, opening(state))
             state.isLoading -> stringResource(R.string.loading_metadata)
             state.isReconnecting -> stringResource(R.string.reconnecting)
             state.error != null -> stringResource(R.string.error, state.error)
@@ -267,3 +267,6 @@ internal fun StatusText(
         }
     if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }
+
+// The catalog album being opened, as the user knows it.
+private fun opening(state: StreamState) = "${state.artist} — ${state.albumTitle}"
