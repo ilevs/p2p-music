@@ -335,14 +335,18 @@ class CatalogController(
         val album = race.album
         val winner = withContext(io) { race.firstStart(START_WAIT_MS) }
         when {
-            !unchanged() || stream.state.value.albumId != album.id -> race.finish(null)
+            !unchanged() || stream.state.value.albumId != album.id -> {
+                race.finish(null)
+            }
+
             winner == null || winner.pick == shown.pick || stream.playingIndex() != null -> {
                 mutableState.choose(race, shown, settings, soulseekAlbums)
             }
+
             else -> {
                 log.info { "race «${album.title}»: «${winner.opened.name}» sent first, plays instead of the shown" }
                 mutableState.choose(race, winner, settings, soulseekAlbums)
-                stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, stream.waitingIndex()) {
+                stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, stream.playingIndex(waiting = true)) {
                     matchTracks(album, tracklist(album, TRACKS_WAIT_MS), winner.opened)
                 }
             }

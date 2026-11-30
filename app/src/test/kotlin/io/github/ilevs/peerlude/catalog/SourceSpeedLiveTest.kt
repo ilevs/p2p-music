@@ -91,8 +91,8 @@ class SourceSpeedLiveTest {
         workers.forEach { it.join(WAIT_MS) }
         engine.remove(hashes)
         val releases =
-            torrents.mapIndexed { rank, it ->
-                val features = "${it.source} s${it.seeds} l${it.leeches} ${it.sizeBytes / MB}MB «${it.title}»"
+            torrents.mapIndexed { rank, pick ->
+                val features = "${pick.source} s${pick.seeds} l${pick.leeches} ${pick.sizeBytes / MB}MB «${pick.title}»"
                 Start(album.title, TORRENT, rank, features, null, opening[rank], rank in listed)
             }
         val users =

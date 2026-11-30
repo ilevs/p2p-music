@@ -125,23 +125,24 @@ internal class SourceRace(
         // Long.MAX_VALUE ms would overflow into the past.
         val now = System.currentTimeMillis()
         val deadline = if (timeoutMs > Long.MAX_VALUE - now) Long.MAX_VALUE else now + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            val lap = laps.poll(POLL_MS, TimeUnit.MILLISECONDS)
-            if (lap != null && lap !== TickLap) return lap
-            if (running.get() == 0 && laps.isEmpty()) return null
+        var lap: Lap? = null
+        var ended = false
+        while (lap == null && !ended && System.currentTimeMillis() < deadline) {
+            val got = laps.poll(POLL_MS, TimeUnit.MILLISECONDS)
+            if (got != null && got !== TickLap) lap = got else ended = running.get() == 0 && laps.isEmpty()
         }
-        return null
+        return lap
     }
 
     /** The first lap to send its opening, or null if none does in [timeoutMs] or the user left. */
     fun firstStart(timeoutMs: Long): Lap? {
-        synchronized(started) { started.firstOrNull() }?.let { return it }
+        var first = synchronized(started) { started.firstOrNull() }
         val deadline = System.currentTimeMillis() + timeoutMs
-        while (!stop()) {
-            val lap = next(deadline - System.currentTimeMillis()) ?: return null
-            if (lap.startMs != null) return lap
+        while (first == null && !stop()) {
+            val lap = next(deadline - System.currentTimeMillis()) ?: break
+            if (lap.startMs != null) first = lap
         }
-        return null
+        return first
     }
 
     /** Ends the race; with [lap] playing, it gets the rest of its album and the others drop what they sent. */
@@ -182,20 +183,29 @@ internal fun SourceRace.raceTrackers(
     val raced = rankTorrents(album, found).filter { namesAlbum(album, it) }.take(RACED_TORRENTS)
     val tried = CountDownLatch(raced.size)
     val held = AtomicBoolean()
-    raced.forEach { pick ->
-        run(pick.title) {
-            val opened = runCatching { torrentAlbum(lookInto(source, engine, album, pick).getOrThrow(), album.title) }
-            if (opened.isSuccess) held.set(true)
-            tried.countDown()
-            // A release that does not hold the album is no reason to tell the user anything.
-            opened.onSuccess { raceOpened(engine, pick, it) }
-        }
+    val onTried = { holds: Boolean ->
+        if (holds) held.set(true)
+        tried.countDown()
     }
+    raced.forEach { pick -> run(pick.title) { raceRelease(source, engine, pick, onTried) } }
     tried.await()
     if (!held.get()) {
         val (pick, handle) = openRelease(album, searches, source, engine, raced)
         raceOpened(engine, pick, torrentAlbum(handle, album.title))
     }
+}
+
+// Opens [pick] and races it; [tried] hears at once whether it holds the album, before its opening is fetched.
+private fun SourceRace.raceRelease(
+    source: TorrentSource,
+    engine: TorrentEngine,
+    pick: SearchResult,
+    tried: (Boolean) -> Unit,
+) {
+    val opened = runCatching { torrentAlbum(lookInto(source, engine, album, pick).getOrThrow(), album.title) }
+    tried(opened.isSuccess)
+    // A release that does not hold the album is no reason to tell the user anything.
+    opened.onSuccess { raceOpened(engine, pick, it) }
 }
 
 private fun SourceRace.raceOpened(
