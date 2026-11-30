@@ -89,14 +89,14 @@ internal fun lyricsState(
 @Composable
 internal fun LyricsCard(
     controller: StreamController,
-    load: LyricsLoad,
+    lyrics: Lyrics,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
         Box {
             val style = MaterialTheme.typography.headlineSmall
-            LyricsView(controller, load, style, Modifier.fillMaxSize().padding(horizontal = 16.dp))
+            LyricsView(controller, lyrics, style, Modifier.fillMaxSize().padding(horizontal = 16.dp))
             IconButton(onClick = onExpand, modifier = Modifier.align(Alignment.TopEnd)) {
                 Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.expand_lyrics))
             }
@@ -109,7 +109,7 @@ internal fun LyricsCard(
 internal fun LyricsScreen(
     controller: StreamController,
     catalog: CatalogController,
-    load: LyricsLoad,
+    lyrics: Lyrics,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +118,7 @@ internal fun LyricsScreen(
         FilledTonalIconButton(onClick = onCollapse, modifier = Modifier.align(Alignment.End)) {
             Icon(painterResource(R.drawable.ic_collapse), stringResource(R.string.collapse_lyrics))
         }
-        LyricsView(controller, load, MaterialTheme.typography.headlineMedium, Modifier.weight(1f).fillMaxWidth())
+        LyricsView(controller, lyrics, MaterialTheme.typography.headlineMedium, Modifier.weight(1f).fillMaxWidth())
         MiniPlayer(controller, catalog, onOpen = onCollapse)
     }
 }
@@ -127,24 +127,9 @@ internal fun LyricsScreen(
 @Composable
 internal fun LyricsView(
     controller: StreamController,
-    load: LyricsLoad,
-    style: TextStyle,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        when (load) {
-            LyricsLoad.Loading -> Text(stringResource(R.string.lyrics_loading), textAlign = TextAlign.Center)
-            LyricsLoad.Missing -> Text(stringResource(R.string.lyrics_missing), textAlign = TextAlign.Center)
-            is LyricsLoad.Found -> Lines(controller, load.lyrics, style)
-        }
-    }
-}
-
-@Composable
-private fun Lines(
-    controller: StreamController,
     lyrics: Lyrics,
     style: TextStyle,
+    modifier: Modifier = Modifier,
 ) {
     val position by positionState(controller.player)
     val current = if (lyrics.synced) currentLine(lyrics.lines, position) else -1
@@ -157,7 +142,7 @@ private fun Lines(
         state = list,
         contentPadding = PaddingValues(vertical = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
         if (!lyrics.synced) {
             item {
