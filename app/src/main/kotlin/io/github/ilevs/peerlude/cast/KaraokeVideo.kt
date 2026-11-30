@@ -226,7 +226,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     }
 
     // A key frame at [ptsUs] begins: the segment so far closes if it is long enough.
-    private fun onKeyFrame(ptsUs: Long) =
+    internal fun onKeyFrame(ptsUs: Long) =
         synchronized(lock) {
             if (current.size() == 0 || ptsUs - currentStartUs < SEGMENT_US) {
                 if (current.size() == 0) currentStartUs = ptsUs

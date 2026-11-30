@@ -135,9 +135,9 @@ class TsMuxer(
     }
 }
 
-private fun pid(pid: Int) = byteArrayOf((0xe0 or (pid shr 8)).toByte(), pid.toByte())
+internal fun pid(pid: Int) = byteArrayOf((0xe0 or (pid shr 8)).toByte(), pid.toByte())
 
-private fun ptsBytes(pts: Long): ByteArray {
+internal fun ptsBytes(pts: Long): ByteArray {
     val p = pts and 0x1ffffffffL
     return byteArrayOf(
         (0x21 or ((p shr 29).toInt() and 0x0e)).toByte(),
@@ -148,7 +148,7 @@ private fun ptsBytes(pts: Long): ByteArray {
     )
 }
 
-private fun pcrBytes(pcr: Long): ByteArray {
+internal fun pcrBytes(pcr: Long): ByteArray {
     val p = pcr and 0x1ffffffffL
     return byteArrayOf(
         (p shr 25).toByte(),
