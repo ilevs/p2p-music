@@ -174,7 +174,7 @@ class CatalogController(
                         val found = timed("tracks") { findTracks(query) }.getOrDefault(emptyList())
                         ensureActive()
                         mutableState.update { it.copy(foundTracks = found) }
-                        found.take(TRACKS_PREFETCHED).forEach { prefetchWithTracks(it.album) }
+                        found.take(TRACKS_PREFETCHED).forEach { prefetch(it.album) }
                     }
                     catalogs
                         .mapIndexed { i, (name, catalog) ->
@@ -195,23 +195,24 @@ class CatalogController(
                 }
             val failures = answers.mapNotNull { it.exceptionOrNull() }
             if (failures.size == answers.size) throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
+            val key = { album: Album -> normalize(album.artist) + "|" + normalize(album.title) }
             val tracked = state.value.foundTracks.take(TRACKS_PREFETCHED).map { key(it.album) }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
-            for (album in state.value.albums.take(ALBUMS_PREFETCHED).distinctBy(::key)) {
-                if (key(album) !in tracked) prefetchWithTracks(album)
-            }
+            state.value.albums
+                .take(ALBUMS_PREFETCHED)
+                .distinctBy(key)
+                .filterNot { key(it) in tracked }
+                .forEach(::prefetch)
             null
         }.let { searching = it }
     }
 
-    // The track list shows the moment the album is tapped, and its release is ready to open.
-    private fun prefetchWithTracks(album: Album) {
-        scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
-        prefetch(album)
-    }
-
-    /** Makes the search a tap on [album] would and fetches its release's metadata, in the background. */
+    /**
+     * Fetches [album]'s track list, so it shows the moment the album is tapped, and makes the search a tap would and
+     * fetches its release's metadata, in the background.
+     */
     fun prefetch(album: Album) {
+        scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
         scope.launch(io) {
             val started = System.nanoTime()
             // The release a tap opens first, when it opens it by its magnet; see lookInto.
@@ -530,18 +531,4 @@ internal fun openRelease(
         }
     val answers = wide.exceptionOrNull()?.let { " ${it.message}" }.orEmpty()
     return opened ?: throw IOException(text(R.string.album_not_on_trackers, album.title, source.name) + answers)
-}
-
-private fun key(album: Album) = normalize(album.artist) + "|" + normalize(album.title)
-
-// Logs how long one catalog took, for the CI to show which one the search waited for.
-private inline fun <T> timed(
-    name: String,
-    block: () -> List<T>,
-): Result<List<T>> {
-    val started = System.nanoTime()
-    val result = runCatching(block)
-    val ms = (System.nanoTime() - started) / NANOS_IN_MS
-    log.info { "catalog $name: ${result.map { it.size }.getOrElse { it.message }} in $ms ms" }
-    return result
 }
