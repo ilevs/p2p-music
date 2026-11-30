@@ -44,8 +44,8 @@ private enum class Tab(
 ) {
     // The home tab, first and opened at launch (ilia, 2026-11-30).
     Vibe(R.string.tab_vibe, Icons.Filled.Star),
-    Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
+    Library(R.string.tab_library, Icons.Filled.Favorite),
 }
 
 /**
