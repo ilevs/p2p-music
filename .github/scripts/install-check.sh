@@ -679,7 +679,7 @@ for _ in $(seq 120); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # Its title on the player bar: its row in the album can be below the screen (track 6 of 26).
+  # Its title on the player bar: its row in a long album can be below the screen.
   grep -q 'content-desc="Пауза"' ui.xml && grep -q 'text="Comfortably Numb"' ui.xml && break
 done || {
   adb exec-out screencap -p > screen-track-search.png
