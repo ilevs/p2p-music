@@ -79,7 +79,7 @@ class VibeTest {
     fun aDislikedTrackIsKnownUnderAnotherSpellingAndItsArtistComesLast() {
         // The file's title from the release, the catalog's from Deezer: one track.
         assertEquals(dislikeKey("Кино", "Кукушка"), dislikeKey("КИНО", "Кукушка (Remastered)"))
-        val disliked = setOf(dislikeKey("Kino", "Kukushka"), dislikeKey("Kino", "Gruppa krovi"), dislikeKey("Aria", "X"))
+        val disliked = setOf(dislikeKey("Kino", "Kukushka"), dislikeKey("Kino", "Gruppa"), dislikeKey("Aria", "X"))
         assertEquals(listOf("Pink Floyd", "Aria", "Kino"), byDislikes(listOf("Kino", "Pink Floyd", "Aria"), disliked))
     }
 }
