@@ -157,6 +157,26 @@ pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_searc
     java(&mut env, &found)
 }
 
+/// Asks the server to pass `query` to `username` alone and returns at once; the answers come in under `query`,
+/// read with `results`. A shared link names its user, whose answer a search of everyone can miss.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_searchUser<'a>(
+    mut env: JNIEnv<'a>,
+    _this: JObject<'a>,
+    username: JString<'a>,
+    query: JString<'a>,
+) {
+    let username = string(&mut env, &username);
+    let query = string(&mut env, &query);
+    guard((), || {
+        if let Ok(slot) = CLIENT.read()
+            && let Some(client) = slot.as_ref()
+        {
+            let _ = client.search_user(&username, &query);
+        }
+    });
+}
+
 /// The answers to `query` so far: peers behind NAT answer seconds later, so Kotlin polls this.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_ilevs_peerlude_engine_SoulseekNative_results<'a>(

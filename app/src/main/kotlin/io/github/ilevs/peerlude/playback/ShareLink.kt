@@ -77,8 +77,8 @@ private fun encode(text: String) = URLEncoder.encode(text, Charsets.UTF_8.name()
 private fun decode(text: String) = URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name())
 
 /**
- * The folder of [path], shared on Soulseek by [owner], found by a search for the folder's name: the protocol has
- * no way to list one folder of a user, and the search answer holds each file's size, which a download needs.
+ * The folder of [path], shared on Soulseek by [owner], found by a search of [owner]'s shares for the folder's name:
+ * the search answer holds each file's size, which a download needs.
  * The shared file is asked for first, the rest of the folder after it. Logs in with [user]'s account.
  */
 internal fun soulseekFolder(
@@ -99,7 +99,7 @@ internal fun soulseekFolder(
             .trim()
     val files =
         soulseek
-            .search(query) { found -> found.any { it.user == owner } }
+            .search(query, owner) { found -> found.any { it.user == owner } }
             .filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
             .sortedBy { it.path }
     if (files.isEmpty()) throw IOException(text(R.string.link_soulseek_gone, owner, name))
