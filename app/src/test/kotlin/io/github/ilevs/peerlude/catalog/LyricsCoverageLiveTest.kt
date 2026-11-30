@@ -39,6 +39,8 @@ class LyricsCoverageLiveTest {
         val total = results.size
         val found = results.map { it.first }
         println("METRIC lyrics_tracks_measured=$total/${Tracks.size}")
+        // Deezer and iTunes both refusing the CI runner is their outage, not a lyrics result.
+        assumeTrue("No track lengths from Deezer or iTunes", total > 0)
         println("METRIC lyrics_synced_lrclib=${found.count { it?.synced == true }}/$total")
         println("METRIC lyrics_any_lrclib=${found.count { it != null }}/$total")
         val times = results.map { it.second }.sorted()

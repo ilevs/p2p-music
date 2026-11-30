@@ -58,6 +58,7 @@ internal data class Playback(
     val coverUrl: String? = null,
     val albumTitle: String? = null,
     val albumId: String? = null,
+    val mediaId: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -85,6 +86,7 @@ internal fun playbackState(controller: StreamController): State<Playback> =
                             ?.mediaMetadata
                             ?.extras
                             ?.getString(ALBUM_ID),
+                    mediaId = player.currentMediaItem?.mediaId,
                     positionMs = player.currentPosition,
                     durationMs = player.duration.coerceAtLeast(0L),
                     isPlaying = player.isPlaying,
