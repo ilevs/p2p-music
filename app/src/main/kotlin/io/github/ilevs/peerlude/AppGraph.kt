@@ -97,9 +97,12 @@ class AppGraph(
 
     val scope = MainScope()
 
-    // A seek to where the player is flushes its audio, so the karaoke switch applies at once.
+    // A seek flushes the player's audio, so the karaoke switch applies at once. 1 ms on: a seek to the very
+    // position the player holds (paused, or waiting for audio) does nothing, so nothing would flush.
     val karaoke =
-        Karaoke(File(context.filesDir, "karaoke"), OkHttpClient(), scope, io) { player.seekTo(player.currentPosition) }
+        Karaoke(File(context.filesDir, "karaoke"), OkHttpClient(), scope, io) {
+            player.seekTo(player.currentPosition + 1)
+        }
 
     val player: ExoPlayer =
         playerBuilder(context)

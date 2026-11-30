@@ -271,6 +271,7 @@ class Karaoke(
 
             else -> {
                 if (state.value == KaraokeState.On) mutableState.value = KaraokeState.Preparing
+                log.info { "karaoke: separating from the flush on" }
                 Split(sampleRate, separator, { voice }, Events())
             }
         }
