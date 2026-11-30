@@ -74,12 +74,13 @@ class LoudnessMeter : TeeAudioProcessor.AudioBufferSink {
     }
 }
 
-/** The player's renderers with [karaoke] and then [meter] in the audio path. */
+/** The player's renderers with [karaoke], then [meter] and [video] (the karaoke for a TV) in the audio path. */
 @OptIn(UnstableApi::class) // DefaultAudioSink.Builder, the way to add an audio processor
 class MeteredRenderers(
     context: Context,
     private val meter: LoudnessMeter,
     private val karaoke: AudioProcessor,
+    private val video: TeeAudioProcessor.AudioBufferSink,
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
@@ -90,6 +91,6 @@ class MeteredRenderers(
             .Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(karaoke, TeeAudioProcessor(meter)))
+            .setAudioProcessors(arrayOf(karaoke, TeeAudioProcessor(meter), TeeAudioProcessor(video)))
             .build()
 }

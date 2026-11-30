@@ -35,13 +35,21 @@ class MediaStream(
 /**
  * Serves the playing track to a TV on the local network: plain HTTP with byte ranges, which DLNA renderers,
  * Chromecast and Roku all fetch. The TV reads through the same sources as the phone's player, so a torrent
- * track plays on the TV while it downloads. Only published tracks are served, under random paths.
+ * track plays on the TV while it downloads. Only published tracks are served, under random paths, and what
+ * [live] answers for (the karaoke video).
  */
 class MediaServer(
+    private val live: (path: String, output: OutputStream) -> Boolean = { _, _ -> false },
     private val open: (uri: String, position: Long) -> MediaStream,
 ) {
     private val published = ConcurrentHashMap<String, Pair<String, String>>()
     private val server by lazy { ServerSocket(0).also { socket -> thread(isDaemon = true) { accept(socket) } } }
+
+    /** The URL of [path] on this server for a TV reached through [localAddress]. */
+    fun url(
+        path: String,
+        localAddress: String,
+    ) = "http://$localAddress:${server.localPort}$path"
 
     /** The URL at which a TV reached through [localAddress] gets [uri] as [mime]; the extension helps TVs. */
     fun publish(
@@ -69,6 +77,14 @@ class MediaServer(
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }.toList()
         val range = headers.firstOrNull { it.startsWith("range:", ignoreCase = true) }?.let(::parseRange)
         val output = client.getOutputStream()
+        if (!live(request.getOrNull(1).orEmpty(), output)) serveFile(request, range, output)
+    }
+
+    private fun serveFile(
+        request: List<String>,
+        range: Pair<Long, Long?>?,
+        output: OutputStream,
+    ) {
         val (uri, mime) = published[request.getOrNull(1)] ?: ("" to "")
         val start = range?.first ?: 0L
         val media = uri.takeIf { it.isNotEmpty() }?.let { runCatching { open(it, start) }.getOrNull() }
