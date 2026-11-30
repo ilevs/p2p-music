@@ -26,6 +26,9 @@ private const val DLNA_HEADERS =
     "transferMode.dlna.org: Streaming\r\n" +
         "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n"
 
+// A Cast receiver is a web page on Google's origin: its player fetches HLS by XHR, which needs this header.
+internal const val CORS_HEADERS = "Access-Control-Allow-Origin: *\r\n"
+
 /** A media file opened at a position: the [length] left from there and its bytes. */
 class MediaStream(
     val length: Long,
@@ -77,6 +80,13 @@ class MediaServer(
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }.toList()
         val range = headers.firstOrNull { it.startsWith("range:", ignoreCase = true) }?.let(::parseRange)
         val output = client.getOutputStream()
+        if (request[0] == "OPTIONS") {
+            val preflight =
+                "HTTP/1.1 204 No Content\r\n" + CORS_HEADERS + "Access-Control-Allow-Methods: GET, HEAD\r\n" +
+                    "Access-Control-Allow-Headers: *\r\nContent-Length: 0\r\n\r\n"
+            output.write(preflight.toByteArray(Charsets.ISO_8859_1))
+            return
+        }
         if (!live(request.getOrNull(1).orEmpty(), output)) serveFile(request, range, output)
     }
 
@@ -99,7 +109,7 @@ class MediaServer(
                 (if (range != null) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n") +
                     "Content-Type: $mime\r\nContent-Length: ${end - start + 1}\r\nAccept-Ranges: bytes\r\n" +
                     (if (range != null) "Content-Range: bytes $start-$end/$total\r\n" else "") +
-                    DLNA_HEADERS + "Connection: close\r\n\r\n"
+                    DLNA_HEADERS + CORS_HEADERS + "Connection: close\r\n\r\n"
             output.write(head.toByteArray(Charsets.ISO_8859_1))
             if (request[0] != "HEAD") copy(input, output, end - start + 1)
             output.flush()

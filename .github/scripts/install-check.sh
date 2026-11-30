@@ -547,6 +547,10 @@ adb exec-out screencap -p > screen-lyrics.png
 # Karaoke: the model downloads once (MDX-Net 53 MB here, the 64-bit one), then the vocals are removed on the device ahead of playback.
 # ffprobe checks the karaoke video for the TV below.
 command -v ffprobe > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; } > /dev/null
+# A Cast receiver's player for the same video: Shaka Player in Chrome (the runner's), from another origin.
+receiver_modules=$(mktemp -d)
+npm install -s --no-audit --no-fund --prefix "$receiver_modules" playwright-core@1.56.1 shaka-player@4.16.0 \
+  mux.js@7.1.0 > /dev/null || fail "Could not install the Cast receiver's player"
 karaoke_tapped=$(date +%s)
 python3 "$here/tap.py" "=Караоке" || fail "No karaoke button in the player"
 await_desc "Громкость голоса: 0 %" 5 || fail "Karaoke shows no voice slider"
@@ -573,6 +577,10 @@ curl -s --max-time 20 -o karaoke.ts -w '%{time_starttransfer}\n' "$local_url" > 
 echo "METRIC karaoke_video_first_byte_s=$(cat video-ttfb.txt)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 curl -s --max-time 5 "${local_url%.ts}.m3u8" | tee karaoke.m3u8 | head -8
 grep -q '#EXTINF' karaoke.m3u8 || fail "The karaoke HLS playlist lists no segments"
+# A real TV failed here while curl passed (ilia, 2026-11-30): the receiver must play it under browser rules.
+MODULES="$receiver_modules/node_modules" node "$here/cast-receiver.js" "${local_url%.ts}.m3u8" | tee receiver.txt
+grep -q '^Cast receiver: played' receiver.txt || fail "A Cast receiver's player cannot play the karaoke video"
+grep '^METRIC' receiver.txt >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 ffprobe -v error -show_entries stream=codec_name,width,height,nb_read_frames -count_frames karaoke.ts | tee video-probe.txt
 grep -q 'codec_name=h264' video-probe.txt && grep -q 'codec_name=aac' video-probe.txt ||
   fail "The karaoke video has no H.264 and AAC streams"
