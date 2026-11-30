@@ -56,7 +56,11 @@ fun CachedTrack.matches(query: String): Boolean =
 /** The track as the vibe plays it offline: by its catalog album, else by its release's name with no artist. */
 fun CachedTrack.toVibeTrack(): VibeTrack {
     val album = album ?: Album("local:${file.ref.hash}", file.torrent, "", "")
-    val id = file.ref.toUri().hashCode().toLong()
+    val id =
+        file.ref
+            .toUri()
+            .hashCode()
+            .toLong()
     return VibeTrack(id, title, album.artist, album)
 }
 
