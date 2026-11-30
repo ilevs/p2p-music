@@ -26,7 +26,8 @@ class DeezerArtists(
 ) {
     fun chartArtists(): List<Artist> = parseArtists(get("chart/0/artists"))
 
-    fun chartAlbums(): List<Album> = parseDeezerAlbums(get("chart/0/albums"))
+    /** The [artist]'s albums and EPs, singles left out: trackers rarely hold a single alone. */
+    fun albums(artist: Artist): List<Album> = parseArtistAlbums(get("artist/${artist.id}/albums"), artist.name)
 
     fun related(artist: Long): List<Artist> = parseArtists(get("artist/$artist/related"))
 
@@ -88,7 +89,7 @@ internal fun parseTracks(json: String): List<VibeTrack> =
         )
     }
 
-private fun deezerData(json: String): List<JSONObject> {
+internal fun deezerData(json: String): List<JSONObject> {
     val root = JSONObject(json)
     // Deezer answers its errors, such as too many requests, with HTTP 200.
     root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }

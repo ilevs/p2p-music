@@ -61,7 +61,6 @@ private const val DEFAULT_CACHE_LIMIT_GB = "10"
 private const val DEFAULT_TRACKS_AHEAD = 16
 private const val MAX_PORT = 65_535
 private const val LIBRARY_SIZE = 100
-private const val QUERIES_SIZE = 10
 
 /** An album played before, with the torrent that holds it, so it plays again without the tracker. */
 data class SavedAlbum(
@@ -108,12 +107,6 @@ internal fun trimHistory(
     history: List<SavedAlbum>,
     liked: Set<String>,
 ): List<SavedAlbum> = history.filterIndexed { i, saved -> i < LIBRARY_SIZE || saved.album.id in liked }
-
-/** [queries] with [query] first and no other spelling of it, at most [QUERIES_SIZE]. */
-internal fun recentQueries(
-    queries: List<String>,
-    query: String,
-): List<String> = (listOf(query) + queries.filterNot { it.equals(query, ignoreCase = true) }).take(QUERIES_SIZE)
 
 class SettingsStore(
     context: Context,
@@ -233,16 +226,6 @@ class SettingsStore(
         get() = parseAlbums(prefs.getString(LIKED_ARTISTS, "[]").orEmpty())
         set(value) = prefs.edit { putString(LIKED_ARTISTS, JSONArray(value.map { it.toJson() }).toString()) }
 
-    /** The search history: what the user searched for, newest first. */
-    fun queries(): List<String> {
-        val array = JSONArray(prefs.getString(QUERIES, "[]").orEmpty())
-        return (0 until array.length()).map(array::getString)
-    }
-
-    fun addQuery(query: String) {
-        prefs.edit { putString(QUERIES, JSONArray(recentQueries(queries(), query)).toString()) }
-    }
-
     private companion object {
         const val PROXY_HOST = "proxy_host"
         const val PROXY_PORT = "proxy_port"
@@ -255,7 +238,6 @@ class SettingsStore(
         const val LIBRARY = "library"
         const val LIKED = "liked"
         const val LIKED_ARTISTS = "liked_artists"
-        const val QUERIES = "queries"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"

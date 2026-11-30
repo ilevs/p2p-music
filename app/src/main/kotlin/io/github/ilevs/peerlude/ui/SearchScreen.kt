@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,15 +42,17 @@ import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.FoundTrack
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.coverUrl
+import io.github.ilevs.peerlude.catalog.newReleases
 import io.github.ilevs.peerlude.catalog.normalize
+import io.github.ilevs.peerlude.catalog.unheard
 import io.github.ilevs.peerlude.playback.linkTarget
-import io.github.ilevs.peerlude.search.SearchController
 import kotlinx.coroutines.delay
 
 private const val MESSAGE_LINES = 3
 private const val CATALOG_PAUSE_MS = 300L
-private const val POPULAR_SHOWN = 10
+private const val SHOWN = 10
 private val ARTIST_TILE_WIDTH = 104.dp
+private val ALBUM_TILE_WIDTH = 128.dp
 
 /** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
  * tracks. The trackers' raw releases are on the debug screen. */
@@ -65,7 +69,6 @@ private enum class Kind(
 @Composable
 fun SearchScreen(
     catalog: CatalogController,
-    controller: SearchController,
     recs: RecommendController,
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
@@ -75,7 +78,6 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
-    val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.Top) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -102,7 +104,6 @@ fun SearchScreen(
         keyboard?.hide()
         linkTarget(query)?.let { return@search onLink(it) }
         if (query.isNotBlank()) {
-            controller.rememberQuery(query.trim())
             // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
             if (searched != query.trim() || catalogState.message != null) find()
         }
@@ -114,9 +115,9 @@ fun SearchScreen(
         PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
         KindChips(kind, onKind = { kind = it })
         Status(catalogState.isLoading, catalogState.message)
-        // An empty field shows recommendations and what was searched for before; a tap searches it again.
+        // An empty field shows recommendations; a tap on an artist searches their albums.
         if (query.isBlank()) {
-            Suggestions(recs, catalog, state.queries, onQuery = {
+            Suggestions(recs, catalog, onQuery = {
                 query = it
                 search()
             }, onAlbum = onAlbum, modifier = Modifier.weight(1f))
@@ -127,15 +128,8 @@ fun SearchScreen(
                 tracks = catalogState.foundTracks.takeIf { kind == Kind.Tracks }.orEmpty(),
                 onArtist = onArtist,
                 catalog = catalog,
-                onAlbum = {
-                    // Typed on without the search key, the query goes to the history once it led somewhere.
-                    controller.rememberQuery(query.trim())
-                    onAlbum(it)
-                },
-                onTrack = {
-                    controller.rememberQuery(query.trim())
-                    onTrack(it)
-                },
+                onAlbum = onAlbum,
+                onTrack = onTrack,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -189,24 +183,35 @@ private fun artists(
     }
 }
 
-/** Artists for the user (a tap searches their albums), the recent [queries], then the chart's albums. */
+/**
+ * New releases the user is likely to like, artists for the user (a tap searches their albums), then albums of those
+ * artists. Albums and artists already in the history or the likes are left out: these are for what was not heard.
+ */
 @Composable
 private fun Suggestions(
     recs: RecommendController,
     catalog: CatalogController,
-    queries: List<String>,
     onQuery: (String) -> Unit,
     onAlbum: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by recs.state.collectAsState()
-    val liked =
-        catalog.state
-            .collectAsState()
-            .value.liked
-            .map { it.id }
-            .toSet()
+    val catalogState by catalog.state.collectAsState()
+    val heard = catalogState.library + catalogState.liked
+    val fresh = newReleases(state.newReleases, "", heard).take(SHOWN)
+    val discover = unheard(state.discover, heard).filterNot { album -> fresh.any { it.id == album.id } }.take(SHOWN)
+    val liked = catalogState.liked.map { it.id }.toSet()
     LazyColumn(modifier = modifier) {
+        if (fresh.isNotEmpty()) {
+            item { Header(R.string.new_releases) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(fresh, key = { it.id }) { album ->
+                        AlbumTile(album, onClick = { onAlbum(album) }, modifier = Modifier.width(ALBUM_TILE_WIDTH))
+                    }
+                }
+            }
+        }
         if (state.forYou.isNotEmpty()) {
             item { Header(if (state.isPersonal) R.string.for_you else R.string.popular_artists) }
             item {
@@ -222,18 +227,31 @@ private fun Suggestions(
                 }
             }
         }
-        if (queries.isNotEmpty()) item { Header(R.string.recent_queries) }
-        items(queries) { query ->
-            Text(
-                text = query,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clickable { onQuery(query) }.padding(vertical = 12.dp),
-            )
-        }
-        // Under the queries, so the user's own searches stay in sight.
-        if (state.popularAlbums.isNotEmpty()) item { Header(R.string.popular_albums) }
-        albumItems(state.popularAlbums.take(POPULAR_SHOWN), liked, onAlbum, catalog::toggleLike)
+        if (discover.isNotEmpty()) item { Header(R.string.not_heard_yet) }
+        albumItems(discover, liked, onAlbum, catalog::toggleLike)
+    }
+}
+
+/** A square cover with the album's title and artist under it. */
+@Composable
+private fun AlbumTile(
+    album: Album,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.clickable(onClick = onClick).padding(4.dp)) {
+        Cover(
+            url = album.coverUrl,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small),
+        )
+        Text(album.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            album.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

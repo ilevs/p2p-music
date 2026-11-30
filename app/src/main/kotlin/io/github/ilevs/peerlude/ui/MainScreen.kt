@@ -225,7 +225,6 @@ private fun TabContent(
         Tab.Search -> {
             SearchScreen(
                 catalog = graph.catalog,
-                controller = graph.search,
                 recs = graph.recs,
                 onAlbum = openAlbum,
                 onArtist = onArtist,

@@ -55,7 +55,7 @@
   <string name="cached_tracks">On this device</string>
   <string name="cached_empty">Tracks downloaded in full will show up here: they play without the internet too.</string>
   <string name="library_empty">Albums you liked or listened to will show up here.</string>
-  <string name="recent_queries">Recent searches</string>
+  <string name="new_releases">New releases for you</string>
   <string name="like">Add to my albums: %1$s</string>
   <string name="unlike">Remove from my albums: %1$s</string>
   <string name="like_artist">Add to favorite artists: %1$s</string>
@@ -96,6 +96,7 @@
   <string name="cast_playing">Playing here</string>
   <string name="cast_mirror">Screen mirroring</string>
   <string name="cast_mirror_hint">Miracast, Smart View and others: in the system menu</string>
+  <string name="cast_failed">Could not play on %1$s</string>
   <string name="cast_close">Close</string>
   <string name="poll_title">Who do you listen to?</string>
   <string name="poll_hint">Pick a few artists. Recommendations will follow them and the albums you like.</string>
@@ -105,7 +106,7 @@
   <string name="poll_picked">Picked</string>
   <string name="for_you">For you</string>
   <string name="popular_artists">Popular artists</string>
-  <string name="popular_albums">Popular albums</string>
+  <string name="not_heard_yet">You haven’t heard these yet</string>
   <string name="favorite_artists">Favorite artists</string>
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>
@@ -123,10 +124,7 @@
   <string name="karaoke">Karaoke</string>
   <string name="karaoke_off">Original</string>
   <string name="karaoke_downloading">Downloading the karaoke model, once: %1$d %%</string>
-  <string name="karaoke_preparing">Removing the vocals…</string>
-  <string name="karaoke_on">Karaoke: vocals removed by a neural network on this device</string>
   <string name="karaoke_failed">Karaoke did not start: %1$s</string>
-  <string name="karaoke_voice">Voice</string>
   <string name="karaoke_voice_level">Voice volume: %1$d %%</string>
   <string name="karaoke_download_failed">the model did not download: HTTP %1$d</string>
   <string name="karaoke_turned_off">karaoke was turned off</string>
