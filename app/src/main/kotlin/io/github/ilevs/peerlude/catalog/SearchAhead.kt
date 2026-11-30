@@ -11,6 +11,9 @@ import java.util.logging.Logger
 
 private const val NANOS_IN_MS = 1_000_000
 
+// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
+private const val ALBUMS_PREFETCHED = 6
+
 // A track's release that sends no metadata or opening pieces in this long is left for the next track.
 private const val WARM_MS = 20_000L
 
@@ -37,6 +40,19 @@ internal fun AtomicBoolean.logFirst(
     if (getAndSet(true)) return
     val ms = (System.nanoTime() - typedAt) / NANOS_IN_MS
     log.info { "first rows «$query» by $by: $ms ms after typing" }
+}
+
+/** The top of [albums] to prefetch: each album once, and none whose found [tracks] prefetch it already. */
+internal fun albumsAhead(
+    albums: List<Album>,
+    tracks: List<FoundTrack>,
+): List<Album> {
+    val key = { album: Album -> normalize(album.artist) + "|" + normalize(album.title) }
+    val tracked = tracks.map { key(it.album) }
+    return albums
+        .take(ALBUMS_PREFETCHED)
+        .distinctBy(key)
+        .filterNot { key(it) in tracked }
 }
 
 /**

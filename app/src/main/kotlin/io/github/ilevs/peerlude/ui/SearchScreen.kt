@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -87,7 +88,8 @@ fun SearchScreen(
         catalog.search(query.trim(), typedAt)
     }
     // On opening and on starting a new query, so the search finds its connections open.
-    LaunchedEffect(query.isBlank()) { onWarm() }
+    val warm by rememberUpdatedState(onWarm)
+    LaunchedEffect(query.isBlank()) { warm() }
     // ilia, 2026-11-29: the search runs as he types, once the typing pauses.
     LaunchedEffect(query) {
         typedAt = System.nanoTime()

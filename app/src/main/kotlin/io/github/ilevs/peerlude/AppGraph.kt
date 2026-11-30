@@ -87,6 +87,13 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 // the file is on disk anyway. Tune with the startup numbers from the stream screen.
 private const val MIN_BUFFER_MS = 15_000
 private const val CONNECT_S = 5L
+
+// OkHttp 4 tries an address family to its end: a dead IPv6 route (a VPN, CI's MusicBrainz) held each call the whole
+// connect timeout before IPv4.
+private val ipv4First =
+    object : Dns {
+        override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
+    }
 private val CATALOG_HOSTS = listOf("musicbrainz.org", "itunes.apple.com", "api.deezer.com", "api.discogs.com")
 private const val MAX_BUFFER_MS = 120_000
 private const val START_BUFFER_MS = 500
@@ -211,13 +218,7 @@ class AppGraph(
     private val catalogClient =
         OkHttpClient
             .Builder()
-            // OkHttp 4 tries an address family to its end: a dead IPv6 route (a VPN, CI's MusicBrainz) held each call
-            // the whole connect timeout before IPv4.
-            .dns(
-                object : Dns {
-                    override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
-                },
-            )
+            .dns(ipv4First)
             .connectTimeout(CONNECT_S, TimeUnit.SECONDS)
             .build()
     private val musicBrainz = MusicBrainz(catalogClient)
@@ -259,7 +260,12 @@ class AppGraph(
     fun warmCatalogs() {
         CATALOG_HOSTS.forEach { host ->
             scope.launch(io) {
-                val request = Request.Builder().url("https://$host/").head().build()
+                val request =
+                    Request
+                        .Builder()
+                        .url("https://$host/")
+                        .head()
+                        .build()
                 runCatching { catalogClient.newCall(request).execute().close() }
             }
         }

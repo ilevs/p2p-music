@@ -66,8 +66,6 @@ private const val TRACKS_WAIT_MS = 3_000L
 
 private val none = emptyList<Album>() to emptyList<FoundTrack>()
 
-// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
-private const val ALBUMS_PREFETCHED = 6
 
 // The albums of the top tracks found, for a tap in the tracks tab.
 private const val TRACKS_PREFETCHED = 3
@@ -237,17 +235,8 @@ class CatalogController(
                 throw IOException(failures.joinToString("; ") { it.message ?: "$it" })
             }
             seen?.add(state.value.albums, state.value.foundTracks)
-            val key = { album: Album -> normalize(album.artist) + "|" + normalize(album.title) }
-            val tracked =
-                state.value.foundTracks
-                    .take(TRACKS_PREFETCHED)
-                    .map { key(it.album) }
             // Each on its own, so a slow tracker or a silent magnet holds up no other album.
-            state.value.albums
-                .take(ALBUMS_PREFETCHED)
-                .distinctBy(key)
-                .filterNot { key(it) in tracked }
-                .forEach(::prefetch)
+            albumsAhead(state.value.albums, state.value.foundTracks.take(TRACKS_PREFETCHED)).forEach(::prefetch)
             null
         }.let { searching = it }
     }
