@@ -51,7 +51,7 @@
   <string name="cached_tracks">На устройстве</string>
   <string name="cached_empty">Здесь будут треки, скачанные целиком: они играют и без интернета.</string>
   <string name="library_empty">Здесь будут альбомы, которые вы лайкнули или слушали.</string>
-  <string name="recent_queries">Недавние запросы</string>
+  <string name="new_releases">Новые релизы для вас</string>
   <string name="like">В мои альбомы: %1$s</string>
   <string name="unlike">Убрать из моих альбомов: %1$s</string>
   <string name="like_artist">В любимые исполнители: %1$s</string>
@@ -101,7 +101,7 @@
   <string name="poll_picked">Выбран</string>
   <string name="for_you">Для вас</string>
   <string name="popular_artists">Популярные исполнители</string>
-  <string name="popular_albums">Популярные альбомы</string>
+  <string name="not_heard_yet">Вы ещё не слушали</string>
   <string name="favorite_artists">Любимые исполнители</string>
   <string name="favorite_artists_hint">По ним и по лайкам подбираются рекомендации на вкладке поиска.</string>
   <string name="favorite_artists_change">Изменить</string>
