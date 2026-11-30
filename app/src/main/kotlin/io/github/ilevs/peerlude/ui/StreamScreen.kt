@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ fun StreamScreen(
     controller: StreamController,
     catalog: CatalogController,
     onBack: () -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -76,9 +78,15 @@ fun StreamScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 album?.let {
-                    Text(text = it.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(
+                        text = it.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        modifier = Modifier.clickable { onArtist(it.artist) },
+                    )
                 }
             }
+            album?.let { LikeButton(it, catalogState.liked.any { liked -> liked.id == it.id }, catalog::toggleLike) }
         }
         TrackList(controller, catalog, state, Modifier.weight(1f).padding(top = 8.dp))
     }

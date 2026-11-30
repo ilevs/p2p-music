@@ -47,8 +47,8 @@ private enum class Tab(
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, the settings' debug and taste poll screens. */
-private enum class Screen { Album, Player, Debug, Artists }
+/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug and taste poll. */
+private enum class Screen { Album, Player, ArtistPage, Debug, Artists }
 
 /** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
 @Composable
@@ -58,10 +58,9 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     val recs by graph.recs.state.collectAsState()
-    val liked =
-        graph.catalog.state
-            .collectAsState()
-            .value.liked
+    val catalogState by graph.catalog.state.collectAsState()
+    // Liked artists first, by an album of theirs: the recommendations seed from the albums' artists.
+    val liked = catalogState.likedArtists + catalogState.liked
     // On launch and on each like: the recommendations follow the likes.
     LaunchedEffect(liked) { graph.recs.refresh(liked) }
     // The first launch asks for the user's taste before anything else.
@@ -85,6 +84,8 @@ private fun Tabs(
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
+    // The artist whose page is open.
+    var artist by rememberSaveable { mutableStateOf("") }
     val top = screens.lastOrNull()
     // Opening a screen from the full player (the album, a shared link) closes the player too.
     val open = { screen: Screen -> screens = screens.filterNot { it == screen || it == Screen.Player } + screen }
@@ -130,6 +131,11 @@ private fun Tabs(
                 graph,
                 onScreen = open,
                 onBack = { screens = screens.dropLast(1) },
+                artist = artist,
+                onArtist = {
+                    artist = it
+                    open(Screen.ArtistPage)
+                },
                 modifier = content,
             )
         }
@@ -161,15 +167,25 @@ private fun ScreenContent(
     graph: AppGraph,
     onScreen: (Screen) -> Unit,
     onBack: () -> Unit,
+    artist: String,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val toAlbum = { onScreen(Screen.Album) }
+    val openAlbum = { album: Album ->
+        graph.catalog.open(album)
+        onScreen(Screen.Album)
+    }
+    val player = @Composable {
+        PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, toAlbum, onArtist, modifier)
+    }
     when (top) {
-        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack = onBack, modifier = modifier)
-        Screen.Player -> PlayerScreen(graph.stream, graph.catalog, graph.cast, graph.lyrics, onBack, toAlbum, modifier)
+        Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)
+        Screen.Player -> player()
+        Screen.ArtistPage -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
         Screen.Debug -> DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
-        null -> TabContent(tab, graph, onScreen = onScreen, modifier = modifier)
+        null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
     }
 }
 
@@ -177,16 +193,14 @@ private fun ScreenContent(
 private fun TabContent(
     tab: Tab,
     graph: AppGraph,
+    openAlbum: (Album) -> Unit,
     onScreen: (Screen) -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val openAlbum = { album: Album ->
-        graph.catalog.open(album)
-        onScreen(Screen.Album)
-    }
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, graph.stream, graph.settings, onAlbum = openAlbum, modifier = modifier)
+            LibraryScreen(graph.catalog, graph.stream, graph.settings, openAlbum, onArtist, modifier = modifier)
         }
 
         Tab.Search -> {
@@ -195,6 +209,7 @@ private fun TabContent(
                 controller = graph.search,
                 recs = graph.recs,
                 onAlbum = openAlbum,
+                onArtist = onArtist,
                 onLink = { link ->
                     graph.stream.open(link)
                     onScreen(Screen.Album)

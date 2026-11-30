@@ -36,10 +36,12 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.coverUrl
 
-/** Each artist of [albums] once, by the cover of the first album of theirs, round. */
+/** Each artist of [albums] once, by the cover of the first album of theirs, round; a heart likes them. */
 internal fun LazyListScope.artistItems(
     albums: List<Album>,
+    liked: Set<String>,
     onArtist: (String) -> Unit,
+    onLike: (Album) -> Unit,
 ) {
     items(albums.distinctBy { it.artist }, key = { "artist/${it.artist}" }) { album ->
         TwoLineRow(
@@ -48,7 +50,9 @@ internal fun LazyListScope.artistItems(
             onClick = { onArtist(album.artist) },
             coverUrl = album.coverUrl,
             coverShape = CircleShape,
-        )
+        ) {
+            ArtistLikeButton(album, album.artist in liked, onLike)
+        }
         HorizontalDivider()
     }
 }
