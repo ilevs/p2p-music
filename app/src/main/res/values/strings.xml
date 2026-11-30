@@ -123,10 +123,7 @@
   <string name="karaoke">Karaoke</string>
   <string name="karaoke_off">Original</string>
   <string name="karaoke_downloading">Downloading the karaoke model, once: %1$d %%</string>
-  <string name="karaoke_preparing">Removing the vocals…</string>
-  <string name="karaoke_on">Karaoke: vocals removed by a neural network on this device</string>
   <string name="karaoke_failed">Karaoke did not start: %1$s</string>
-  <string name="karaoke_voice">Voice</string>
   <string name="karaoke_voice_level">Voice volume: %1$d %%</string>
   <string name="karaoke_download_failed">the model did not download: HTTP %1$d</string>
   <string name="karaoke_turned_off">karaoke was turned off</string>
