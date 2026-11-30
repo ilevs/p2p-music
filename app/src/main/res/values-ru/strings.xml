@@ -126,8 +126,6 @@
   <string name="karaoke_download_broken">модель скачалась с ошибкой, попробуйте ещё раз</string>
   <string name="karaoke_not_saved">модель не сохранилась</string>
   <string name="karaoke_sample_rate">караоке не работает с частотой %1$d Гц</string>
-  <string name="lyrics_loading">Ищу текст…</string>
-  <string name="lyrics_missing">Текста этой песни не нашлось</string>
   <string name="lyrics_unsynced">Текст другого издания, без синхронизации</string>
   <string name="album_not_on_trackers">Альбом «%1$s» не найден на трекерах (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; в Soulseek «%2$s» тоже нет</string>

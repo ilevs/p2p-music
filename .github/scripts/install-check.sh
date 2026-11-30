@@ -550,15 +550,15 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
 # Lyrics: the toggle under the buttons swaps the cover for the playing track's lyrics, fetched from lrclib.net as
-# the player opened.
-python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+# the player opened; until they come (or when there are none) the button is greyed out.
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Текст"[^>]*enabled="true"' && break
   sleep 1
 done
+python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+await_desc "Обложка" 5 || fail "The lyrics button did not show the lyrics (greyed out: none found in 20 s?)"
 metric lyrics_tap_to_text_s "$lyrics_tapped"
 adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |

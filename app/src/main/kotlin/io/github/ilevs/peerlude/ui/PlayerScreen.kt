@@ -83,16 +83,28 @@ fun PlayerScreen(
     val album = catalogState.album(playback.albumId)
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     // Fetched as the player opens, so the lyrics button shows them at once.
-    val lyrics by lyricsState(lrclib, album?.artist.orEmpty(), playback)
+    val load by lyricsState(lrclib, album?.artist.orEmpty(), playback)
+    // No lyrics (yet) keeps the cover and greys the button out instead of a "not found" card.
+    val lyrics = (load as? LyricsLoad.Found)?.lyrics
     val onLyrics = { show: Boolean -> showLyrics = show }
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
-    if (fullLyrics) {
+    if (fullLyrics && lyrics != null) {
         LyricsScreen(controller, catalog, lyrics, onCollapse = { fullLyrics = false }, modifier = modifier)
         return
     }
     val onExpand = { fullLyrics = true }
     val controls = @Composable { controlsModifier: Modifier ->
-        PlayerControls(controller, catalog, karaoke, playback, onArtist, showLyrics, onLyrics, controlsModifier)
+        PlayerControls(
+            controller,
+            catalog,
+            karaoke,
+            playback,
+            onArtist,
+            showLyrics,
+            lyrics != null,
+            onLyrics,
+            controlsModifier,
+        )
     }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         PlayerHeader(album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
@@ -103,7 +115,7 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 modifier = Modifier.weight(1f).padding(top = 8.dp),
             ) {
-                if (showLyrics) {
+                if (showLyrics && lyrics != null) {
                     LyricsCard(controller, lyrics, onExpand, Modifier.fillMaxHeight().aspectRatio(1f))
                 } else {
                     PlayerCover(controller, playback, Modifier.fillMaxHeight())
@@ -117,7 +129,7 @@ fun PlayerScreen(
             ) {
                 // The cover takes what the controls leave, so a short phone still shows them all.
                 Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    if (showLyrics) {
+                    if (showLyrics && lyrics != null) {
                         LyricsCard(controller, lyrics, onExpand, Modifier.aspectRatio(1f))
                     } else {
                         PlayerCover(controller, playback)
@@ -175,6 +187,7 @@ private fun PlayerControls(
     playback: Playback,
     onArtist: (String) -> Unit,
     showLyrics: Boolean,
+    hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -202,7 +215,7 @@ private fun PlayerControls(
         }
         Seek(controller, playback)
         Transport(controller, playback, album, catalogState.liked.any { it.id == album?.id }, catalog::toggleLike)
-        PlayModes(controller.player, karaoke, showLyrics, onLyrics)
+        PlayModes(controller.player, karaoke, showLyrics && hasLyrics, hasLyrics, onLyrics)
         KaraokePanel(karaoke)
     }
 }

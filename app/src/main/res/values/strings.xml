@@ -131,8 +131,6 @@
   <string name="karaoke_download_broken">the model downloaded damaged, please try again</string>
   <string name="karaoke_not_saved">the model was not saved</string>
   <string name="karaoke_sample_rate">karaoke does not work at %1$d Hz</string>
-  <string name="lyrics_loading">Looking for the lyrics…</string>
-  <string name="lyrics_missing">No lyrics found for this song</string>
   <string name="lyrics_unsynced">Lyrics of another edition, not synced</string>
   <string name="album_not_on_trackers">Album “%1$s” was not found on the trackers (%2$s)</string>
   <string name="album_not_on_soulseek">%1$s; Soulseek doesn’t have “%2$s” either</string>
