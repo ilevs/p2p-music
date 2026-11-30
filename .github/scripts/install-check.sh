@@ -9,6 +9,7 @@ activity="$package/.MainActivity"
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
 adb shell getconf PAGE_SIZE
+[ "${NIGHT:-}" = yes ] && adb shell cmd uimode night yes
 
 if [ -n "$published" ] && [ -f "$published" ]; then
   echo "::group::Published APK"
@@ -255,7 +256,7 @@ await_length "2:00" "The next track does not play from the player"
 echo "METRIC next_track_to_sound_s=$(($(date +%s) - next_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # The album's name on top closes the player into the album's tracks.
 python3 "$here/tap.py" "Альбом «" || fail "No album name on top of the player"
-await_desc "Трек 1. " 10 || fail "A tap on the album name did not open the album"
+await_desc "Трек " 10 || fail "A tap on the album name did not open the album"
 await_desc "Свернуть плеер" 1 && fail "The album name left the player open"
 echo "::endgroup::"
 
@@ -300,10 +301,14 @@ done || fail "The tracks on the device do not list a track downloaded whole"
 python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
 adb shell input text "02"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-sleep 2
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-# Not track 1: the player bar names the track last played.
-adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && fail "Typing in the search did not filter the tracks"
+# Not track 1: the player bar names the track last played. Polled: the 16 KB-page emulator filters slower than 2 s.
+filtered=
+for _ in $(seq 10); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' || { filtered=1; break; }
+done
+[ -n "$filtered" ] || fail "Typing in the search did not filter the tracks"
 adb exec-out screencap -p > screen-cached.png
 cached_tapped=$(date +%s)
 python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
@@ -349,15 +354,20 @@ await_tracks() {
     sleep 1
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null
     adb shell cat /sdcard/ui.xml > ui.xml
-    grep -q 'content-desc="Трек 1\. ' ui.xml && return 0
+    grep -qE 'content-desc="Трек [0-9]+\. ' ui.xml && return 0
     grep -q 'text="Ошибка: ' ui.xml && return 1
   done
   return 1
 }
+# The description of the album's first track that plays ("Трек N. title"): a catalog track the release lacks is
+# greyed out above it, described as "Трек N не найден в раздаче: title".
+first_track() {
+  grep -oE 'content-desc="Трек [0-9]+\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="//; s/"$//'
+}
 # Nothing of the tapped album plays until one of its tracks is tapped. $1 says whether a track played before the
 # album tap ("playing") or not ("silent"); that one must play on while the album opens.
 check_no_autoplay() {
-  title="$(grep -o 'content-desc="Трек 1\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="Трек 1\. //; s/"$//')"
+  title="$(first_track | sed -E 's/^Трек [0-9]+\. //')"
   sleep 5
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
@@ -372,8 +382,8 @@ check_no_autoplay() {
 }
 # Taps the opened album's first track and waits up to $1 s until that track plays, setting $track_tapped.
 play_first_track() {
-  title="$(grep -o 'content-desc="Трек 1\. [^"]*"' ui.xml | head -1 | sed 's/^content-desc="Трек 1\. //; s/"$//')"
-  python3 "$here/tap.py" "Трек 1. " > /dev/null || return 1
+  title="$(first_track | sed -E 's/^Трек [0-9]+\. //')"
+  python3 "$here/tap.py" "$(first_track)" > /dev/null || return 1
   track_tapped=$(date +%s)
   for _ in $(seq "$1"); do
     sleep 1
@@ -404,6 +414,8 @@ done || fail "The catalog shows no Pink Floyd album of 1973"
 metric search_to_albums_s "$searched"
 tapped=$(date +%s)
 playing=
+# The catalog's track list shows before a release is found: its first row, playable, still searched or missing.
+await_desc "Трек 1" 30 && metric album_tap_to_list_s "$tapped"
 if await_tracks 90; then
   metric album_tap_to_tracks_s "$tapped"
   check_no_autoplay silent
@@ -418,6 +430,14 @@ fi
 metric track_tap_to_sound_s "$track_tapped"
 metric album_tap_to_sound_s "$tapped"
 metric launch_to_sound_s "$launched"
+# How many of the catalog's tracks the opened release matched, and how long matching took.
+match="$(adb logcat -d -s peerlude:I | grep -oE 'match .*: [0-9]+/[0-9]+ in [0-9]+ ms' | tail -1)"
+echo "$match"
+if [ -n "$match" ]; then
+  echo "METRIC album_tracks_matched=$(echo "$match" | sed -E 's|.*: ([0-9]+)/.*|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "METRIC album_tracks_total=$(echo "$match" | sed -E 's|.*/([0-9]+) in.*|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "METRIC track_match_ms=$(echo "$match" | sed -E 's|.* in ([0-9]+) ms|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
 adb exec-out screencap -p > screen-album.png
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
@@ -440,7 +460,7 @@ python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Обложка"' || fail "The lyrics button did not show the lyrics"
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
   adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
   sleep 1
 done
@@ -449,9 +469,15 @@ adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb exec-out screencap -p > screen-lyrics.png
+# The corner button opens the lyrics on the whole screen, with the player bar; its own button closes them.
+python3 "$here/tap.py" "Развернуть текст" || fail "No button that opens the lyrics on the whole screen"
+await_desc "Свернуть текст" 5 || fail "The lyrics did not open on the whole screen"
+adb exec-out screencap -p > screen-lyrics-full.png
+python3 "$here/tap.py" "Свернуть текст" || fail "No button that closes the whole-screen lyrics"
+await_desc "Развернуть текст" 5 || fail "Closing the whole-screen lyrics did not return to the player"
 python3 "$here/tap.py" "=Обложка" || fail "No cover button over the lyrics"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
-await_desc "Трек 1. " 10 || fail "Collapsing the player did not return to the album"
+await_desc "Трек " 10 || fail "Collapsing the player did not return to the album"
 adb shell cat /sdcard/ui.xml > ui.xml
 # Taps release $1 in the open source menu and waits until it sounds (returns 0) or says why not (returns 1),
 # setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails.
@@ -893,27 +919,25 @@ else
 fi
 echo "::endgroup::"
 
-# The releases tab with the trackers still failing: it must list Soulseek folders, and a tapped folder must play.
-echo "::group::Play a Soulseek folder from the releases tab"
-python3 "$here/tap.py" "Пауза" > /dev/null
-python3 "$here/tap.py" "Поиск" || fail "No search tab"
-# The chips scroll sideways on a narrow screen: the last one can be past the edge.
-if ! python3 "$here/tap.py" "Раздачи"; then
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml > ui.xml
-  y="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text") == "Альбомы"][0]; print((b[1] + b[3]) // 2)' ui.xml)" ||
-    fail "No albums chip"
-  width="$(adb shell wm size | grep -o '[0-9]*x' | tail -1 | tr -d x)"
-  adb shell input swipe $((width * 9 / 10)) "$y" $((width / 10)) "$y" 500
-  python3 "$here/tap.py" "Раздачи" || fail "No releases tab"
-fi
-# ilia, 2026-11-29 (v0.1.60, Pixel): searching "babangida" on this tab closed the app.
-python3 "$here/tap.py" "Строка поиска" || fail "No search field"
-# shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward
-adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
+# The debug screen's release search with the trackers still failing: it must list Soulseek folders, and a tapped
+# folder must play. ilia moved the raw releases there from the search tab on 2026-11-29.
+echo "::group::Play a Soulseek folder from the debug screen's release search"
+# A fresh start: the settings list is left scrolled to the Soulseek fields, and "Отладка" was out of reach (API 36).
+adb shell am force-stop "$package"
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+for _ in $(seq 20); do
+  python3 "$here/tap.py" "Настройки" > /dev/null && break
+  sleep 1
+done || fail "No settings tab"
+tap_scrolling "Отладка" || fail "No debug button in the settings"
+sleep 1
+python3 "$here/tap.py" "Раздачи" || fail "No release search on the debug screen"
+sleep 2
+# ilia, 2026-11-29 (v0.1.60, Pixel): searching "babangida" for releases closed the app.
 adb shell input text "babangida"
-python3 "$here/tap.py" "Найти" || fail "No search button"
-# The rows of the search before stay until the answer: give the trackers and Soulseek their time.
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+python3 "$here/tap.py" "=Найти" || fail "No search button on the debug screen"
+# Give the trackers and Soulseek their time.
 for _ in $(seq 15); do
   sleep 2
   adb shell pidof "$package" > /dev/null || break
@@ -925,11 +949,14 @@ if ! adb shell pidof "$package" > /dev/null; then
   fail "The app died searching releases for babangida"
 fi
 adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -12
-python3 "$here/tap.py" "Строка поиска" || fail "No search field"
+python3 "$here/tap.py" "Раздачи" || python3 "$here/tap.py" "babangida" || fail "No release search on the debug screen"
+sleep 2
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
-python3 "$here/tap.py" "Найти" || fail "No search button"
+# Back hides the keyboard; without a keyboard it would leave the screen.
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+python3 "$here/tap.py" "=Найти" || fail "No search button on the debug screen"
 searched=$(date +%s)
 for _ in $(seq 30); do
   sleep 2
@@ -940,7 +967,7 @@ for _ in $(seq 30); do
 done
 adb shell cat /sdcard/ui.xml | grep -q 'text="Soulseek · ' || {
   adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -30
-  fail "The releases tab lists no Soulseek folder"
+  fail "The debug screen's release search lists no Soulseek folder"
 }
 metric soulseek_releases_search_s "$searched"
 # A folder's users can all be busy, and then the app says so and asks for another, as it should; the check does
@@ -970,7 +997,8 @@ for attempt in 1 2 3 4; do
   fi
   [ -n "$playing" ] && break
   grep -oE 'text="Ошибка[^"]*"' ui.xml || true
-  python3 "$here/tap.py" "Поиск" > /dev/null
+  # Back from the folder's tracks to the debug screen's results.
+  adb shell input keyevent 4
   sleep 2
 done
 echo "METRIC soulseek_folder_attempts=$attempt" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -985,7 +1013,7 @@ fi
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-soulseek-folder.png
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60
-  fail "The Soulseek folder from the releases tab does not play"
+  fail "The Soulseek folder from the debug screen does not play"
 fi
 adb exec-out screencap -p > screen-soulseek-folder.png
 adb shell pidof "$package" > /dev/null || fail "The app died while playing a Soulseek folder"
