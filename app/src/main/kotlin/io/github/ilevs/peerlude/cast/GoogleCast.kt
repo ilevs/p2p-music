@@ -30,6 +30,7 @@ private const val CONNECT_TIMEOUT_MS = 5_000
 private const val LAUNCH_TIMEOUT_MS = 15_000L
 private const val POLL_MS = 100L
 private const val MS_PER_SECOND = 1_000.0
+private const val METADATA_GENERIC = 0
 private const val METADATA_MUSIC = 3
 private const val FIELD_SHIFT = 3
 private const val WIRE_MASK = 7
@@ -90,7 +91,7 @@ class GoogleCastRenderer(
         status = null
         val metadata =
             JSONObject()
-                .put("metadataType", METADATA_MUSIC)
+                .put("metadataType", if (media.isLive) METADATA_GENERIC else METADATA_MUSIC)
                 .put("title", media.title)
                 .put("albumName", media.album)
         media.coverUrl?.let { metadata.put("images", JSONArray().put(JSONObject().put("url", it))) }
@@ -100,6 +101,8 @@ class GoogleCastRenderer(
                 .put("contentType", media.mime)
                 .put("streamType", if (media.isLive) "LIVE" else "BUFFERED")
                 .put("metadata", metadata)
+        // The live video: HLS of MPEG-TS segments, audio inside; said outright so the receiver need not guess.
+        if (media.isLive) content.put("hlsSegmentFormat", "ts").put("hlsVideoSegmentFormat", "mpeg2_ts")
         send(
             transport,
             NS_MEDIA,
