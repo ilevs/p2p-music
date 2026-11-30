@@ -1174,17 +1174,33 @@ album="$(vibe_album)"
 [ -n "$album" ] || fail "The vibe logged no album it plays"
 check_metadata "${album%% — *}" "${album#* — }" "Vibe"
 adb exec-out screencap -p > screen-vibe.png
-python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
-started=$(date +%s)
-sleep 1
-for _ in $(seq 240); do
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml > ui.xml
-  ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
+# ilia, 2026-11-30: "треки не переключаются быстро", fetch five tracks ahead. While a track plays the vibe fetches the
+# next ones' openings ("vibe ahead N"); three quick skips must each sound at once from that window.
+for _ in $(seq 120); do
+  adb logcat -d -s peerlude:I | grep -q 'vibe ahead 3: ' && break
   sleep 1
 done
-grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
-metric vibe_next_to_sound_s "$started"
+echo "METRIC vibe_ahead_after_play=$(adb logcat -d -s peerlude:I | grep -oE 'vibe ahead [0-9]+: ' | tail -1 | grep -oE '[0-9]+')" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+skips=
+for skip in 1 2 3; do
+  sounded_before="$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')"
+  python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+  started=$(date +%s)
+  sleep 1
+  for _ in $(seq 240); do
+    [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] && break
+    sleep 1
+  done
+  ms="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
+  [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] ||
+    { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play after skip $skip"; }
+  [ "$skip" = 1 ] && metric vibe_next_to_sound_s "$started"
+  echo "Skip $skip: sound in $ms ms"
+  skips="$skips $ms"
+done
+echo "METRIC vibe_skip_to_sound_ms_max=$(echo $skips | tr ' ' '\n' | sort -n | tail -1)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "METRIC vibe_skip_to_sound_ms_median=$(echo $skips | tr ' ' '\n' | sort -n | sed -n 2p)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
 # The skip came seconds into the track: an early skip the vibe learns from (vibe_early_skip_rate).
 learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
