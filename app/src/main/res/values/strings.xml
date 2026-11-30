@@ -55,7 +55,7 @@
   <string name="cached_tracks">On this device</string>
   <string name="cached_empty">Tracks downloaded in full will show up here: they play without the internet too.</string>
   <string name="library_empty">Albums you liked or listened to will show up here.</string>
-  <string name="recent_queries">Recent searches</string>
+  <string name="new_releases">New releases for you</string>
   <string name="like">Add to my albums: %1$s</string>
   <string name="unlike">Remove from my albums: %1$s</string>
   <string name="like_artist">Add to favorite artists: %1$s</string>
@@ -105,7 +105,7 @@
   <string name="poll_picked">Picked</string>
   <string name="for_you">For you</string>
   <string name="popular_artists">Popular artists</string>
-  <string name="popular_albums">Popular albums</string>
+  <string name="not_heard_yet">You haven\'t heard these yet</string>
   <string name="favorite_artists">Favorite artists</string>
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>

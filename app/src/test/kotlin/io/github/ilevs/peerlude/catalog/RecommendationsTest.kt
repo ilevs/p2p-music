@@ -60,7 +60,40 @@ class RecommendationsTest {
         assertEquals(listOf(kino, aquarium, nautilus), expandAfter(poll, nautilus, listOf(nautilus)))
     }
 
+    @Test
+    fun parsesAlbumsAndEpsButNotSingles() {
+        val albums = parseArtistAlbums(RELEASES, "Kino")
+        assertEquals(listOf("deezer:2", "deezer:3"), albums.map { it.id })
+        assertEquals(Album("deezer:2", "Звезда", "Kino", "2026-10-03", "https://e/2.jpg"), albums[0])
+    }
+
+    @Test
+    fun newReleasesAreRecentUnheardAndNewestFirst() {
+        val old = Album("deezer:1", "Группа крови", "Кино", "1988-01-05")
+        val fresh = Album("deezer:2", "Звезда", "Кино", "2026-10-03")
+        val newer = Album("deezer:3", "Лето", "ДДТ", "2026-11-20")
+        // Heard under another catalog's id and spelling.
+        val heard = listOf(Album("mb-9", "ЛЕТО", "ддт", "2026"))
+        assertEquals(listOf(newer, fresh), newReleases(listOf(old, fresh, newer), "2025-11-30", emptyList()))
+        assertEquals(listOf(fresh), newReleases(listOf(old, fresh, newer, fresh), "2025-11-30", heard))
+    }
+
+    @Test
+    fun unheardLeavesOutArtistsInTheHistory() {
+        val a = Album("deezer:1", "Blood", "Kino", "")
+        val b = Album("deezer:2", "Animals", "Pink Floyd", "")
+        assertEquals(listOf(b), unheard(listOf(a, b), listOf(Album("mb", "Другое", "кино", "1990"))))
+    }
+
     private companion object {
+        val RELEASES =
+            """
+            {"data":[
+              {"id":1,"title":"Single","record_type":"single","release_date":"2026-11-01","cover_medium":"x"},
+              {"id":2,"title":"Звезда","record_type":"album","release_date":"2026-10-03","cover_medium":"https://e/2.jpg"},
+              {"id":3,"title":"EP","record_type":"ep","release_date":"2025-01-01","cover_medium":"y"}
+            ]}
+            """.trimIndent()
         val ARTISTS =
             """
             {"data":[

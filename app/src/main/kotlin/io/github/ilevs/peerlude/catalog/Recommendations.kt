@@ -26,7 +26,8 @@ class DeezerArtists(
 ) {
     fun chartArtists(): List<Artist> = parseArtists(get("chart/0/artists"))
 
-    fun chartAlbums(): List<Album> = parseDeezerAlbums(get("chart/0/albums"))
+    /** The [artist]'s albums and EPs, singles left out: trackers rarely hold a single alone. */
+    fun albums(artist: Artist): List<Album> = parseArtistAlbums(get("artist/${artist.id}/albums"), artist.name)
 
     fun related(artist: Long): List<Artist> = parseArtists(get("artist/$artist/related"))
 
@@ -94,6 +95,46 @@ private fun deezerData(json: String): List<JSONObject> {
     root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
     val data = root.getJSONArray("data")
     return (0 until data.length()).map(data::getJSONObject)
+}
+
+/** Each release dated by its full day ("2026-10-03") in [Album.year], so the newest sort first. */
+internal fun parseArtistAlbums(
+    json: String,
+    artist: String,
+): List<Album> =
+    deezerData(json).filter { it.optString("record_type") != "single" }.map { album ->
+        Album(
+            id = "deezer:${album.getLong("id")}",
+            title = storeTitle(album.optString("title")),
+            artist = artist,
+            year = album.optString("release_date"),
+            cover = album.optString("cover_medium"),
+        )
+    }
+
+// The same album as the history spells it: its id comes from another catalog.
+private fun Album.key() = normalize(artist) + "|" + normalize(title)
+
+/** The [releases] out [since] (a day as "2026-01-31") or later, the newest first, without what the user [heard]. */
+internal fun newReleases(
+    releases: List<Album>,
+    since: String,
+    heard: List<Album>,
+): List<Album> {
+    val known = heard.map { it.key() }.toSet()
+    return releases
+        .filter { it.year >= since && it.key() !in known }
+        .sortedByDescending { it.year }
+        .distinctBy { it.key() }
+}
+
+/** The [albums] whose artists the user never [heard]: an album of theirs in the history or the likes. */
+internal fun unheard(
+    albums: List<Album>,
+    heard: List<Album>,
+): List<Album> {
+    val known = heard.map { normalize(it.artist) }.toSet()
+    return albums.filter { normalize(it.artist) !in known }
 }
 
 internal fun Artist.toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("picture", picture)

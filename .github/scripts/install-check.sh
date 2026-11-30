@@ -178,7 +178,7 @@ await_text() {
   return 1
 }
 # The first launch asks for the user's taste: pick an artist found by name, and the search tab then recommends
-# artists like it, the chart's albums under them; the next launch shows them at once from the device.
+# artists like it, new releases above and albums not heard yet under them; the next launch shows them at once from the device.
 echo "::group::Taste poll and recommendations"
 adb shell am force-stop "$package"
 launched=$(date +%s)
@@ -207,13 +207,30 @@ python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not co
 done_at=$(date +%s)
 await_text "Для вас" 30 || fail "No recommendations for the picked artist"
 metric poll_to_recommendations_s "$done_at"
-await_text "Популярные альбомы" 30 || fail "No popular albums under the recommendations"
+# New releases need one in the last year by Pink Floyd or an artist like them: not always there, so not a failure.
+if await_text "Новые релизы для вас" 20; then
+  metric poll_to_new_releases_s "$done_at"
+else
+  echo "::warning::No new releases for Pink Floyd and similar artists"
+fi
 adb exec-out screencap -p > screen-recommendations.png
+# Albums of the recommended artists, under them: on a short screen a swipe brings the header in.
+await_unheard() {
+  await_text "Вы ещё не слушали" "$1" && return 0
+  size=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
+  x=$((${size%x*} / 2)) h=${size#*x}
+  adb shell input swipe "$x" $((h * 3 / 4)) "$x" $((h / 4)) 500
+  await_text "Вы ещё не слушали" 5
+}
+await_unheard 30 || fail "No albums of the recommended artists the user has not heard"
+metric poll_to_unheard_s "$done_at"
 adb shell am force-stop "$package"
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
 metric launch_to_recommendations_s "$launched"
+await_unheard 10 || fail "The albums not heard yet did not come back after a restart"
+metric launch_to_unheard_s "$launched"
 echo "::endgroup::"
 echo "::group::Play a track from a local seeder"
 work="$(mktemp -d)"
