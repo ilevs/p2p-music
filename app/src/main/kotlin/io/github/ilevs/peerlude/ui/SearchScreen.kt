@@ -73,7 +73,6 @@ fun SearchScreen(
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.Top) }
-    val message = catalogState.message
     val keyboard = LocalSoftwareKeyboardController.current
     // What the results are for.
     var searched by rememberSaveable { mutableStateOf("") }
@@ -94,7 +93,7 @@ fun SearchScreen(
         if (query.isNotBlank()) {
             controller.rememberQuery(query.trim())
             // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
-            if (searched != query.trim() || message != null) find()
+            if (searched != query.trim() || catalogState.message != null) find()
         }
     }
     Column(
@@ -103,7 +102,7 @@ fun SearchScreen(
     ) {
         PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
         KindChips(kind, onKind = { kind = it })
-        Status(catalogState.isLoading, message)
+        Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             Suggestions(recs, catalog, state.queries, onQuery = {
