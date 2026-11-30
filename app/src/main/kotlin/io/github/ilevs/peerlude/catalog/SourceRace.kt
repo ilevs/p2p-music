@@ -77,6 +77,13 @@ internal class SourceRace(
     private val started = mutableListOf<Lap>()
     private val errors = ConcurrentHashMap.newKeySet<String>()
 
+    /** The torrents the race opened, by info hash. */
+    val hashes: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The lap whose tracks the player lists while the race goes on; the player may be reading it. */
+    @Volatile
+    var shown: Lap? = null
+
     /** Why Soulseek gave nothing, as a string that takes the trackers' answer and the album; null if it did. */
     @Volatile
     var soulseekMiss: Int? = R.string.album_soulseek_no_login
@@ -213,8 +220,10 @@ private fun SourceRace.raceOpened(
     pick: SearchResult,
     opened: OpenedAlbum,
 ) {
+    val hash = checkNotNull(opened.hash)
+    hashes += hash
     listed(pick, opened)
-    val ref = TorrentRef(checkNotNull(opened.hash), opened.files.first().index)
+    val ref = TorrentRef(hash, opened.files.first().index)
     if (prefetchStart(engine, ref, START_WAIT_MS) { isOver }) started(Lap(pick, opened))
 }
 
@@ -255,13 +264,15 @@ internal fun SourceRace.raceSoulseek(
 
 /**
  * Ends [race] with [lap] playing: a release is kept for the album, so it opens offline next time; a Soulseek album
- * is kept for this run in [soulseekAlbums], its files still downloading.
+ * is kept for this run in [soulseekAlbums], its files still downloading. The releases that lost leave [engine] with
+ * the openings they fetched, unless the history holds them: three releases an album filled an emulator's disk (CI).
  */
 internal fun MutableStateFlow<CatalogState>.choose(
     race: SourceRace,
     lap: Lap,
     settings: SettingsStore,
     soulseekAlbums: MutableMap<String, OpenedAlbum>,
+    engine: TorrentEngine,
 ) {
     race.finish(lap)
     val hash = lap.opened.hash
@@ -270,6 +281,9 @@ internal fun MutableStateFlow<CatalogState>.choose(
     } else {
         settings.addToLibrary(SavedAlbum(race.album, hash))
     }
+    val keep = settings.library().map { it.hash } + listOfNotNull(hash, race.shown?.opened?.hash)
+    val lost = race.hashes - keep.toSet()
+    if (lost.isNotEmpty()) thread(isDaemon = true, name = "race cleanup") { engine.remove(lost) }
     update { it.copy(picked = lap.pick, library = settings.library().map { saved -> saved.album }) }
 }
 

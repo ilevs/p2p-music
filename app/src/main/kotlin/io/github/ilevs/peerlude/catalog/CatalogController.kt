@@ -292,17 +292,20 @@ class CatalogController(
         scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
         // A track tapped in the search plays as soon as its album opens.
         val playFile = track?.let { name -> { file: AudioFile -> file.track == name } }
+        // A later tap of the same album starts a race of its own; this one must not switch over it.
+        val pick = picks.incrementAndGet()
+        val unchanged = { pick == picks.get() }
         stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, playFile = playFile) {
-            val race = SourceRace(album, mutableState) { stream.state.value.albumId != album.id }
+            val race = SourceRace(album, mutableState) { !unchanged() || stream.state.value.albumId != album.id }
             enterSources(race)
             val shown = race.next(Long.MAX_VALUE) ?: throw IOException(race.failure(source.name))
             log.info { "album «${album.title}»: «${shown.opened.name}»" }
+            race.shown = shown
             mutableState.update { it.copy(picked = shown.pick) }
             if (shown.startMs != null) {
-                mutableState.choose(race, shown, settings, soulseekAlbums)
+                mutableState.choose(race, shown, settings, soulseekAlbums, stream.engine)
             } else {
-                val pick = picks.incrementAndGet()
-                scope.launch { playFastest(race, shown) { pick == picks.get() } }
+                scope.launch { playFastest(race, shown, unchanged) }
             }
             matchTracks(album, tracklist(album, TRACKS_WAIT_MS), shown.opened)
         }
@@ -340,13 +343,13 @@ class CatalogController(
             }
 
             winner == null || winner.pick == shown.pick || stream.playingIndex() != null -> {
-                mutableState.choose(race, shown, settings, soulseekAlbums)
+                mutableState.choose(race, shown, settings, soulseekAlbums, stream.engine)
             }
 
             else -> {
                 // The same line as an open's: the install check reads which release the album plays from.
                 log.info { "album «${album.title}»: «${winner.opened.name}», sent first" }
-                mutableState.choose(race, winner, settings, soulseekAlbums)
+                mutableState.choose(race, winner, settings, soulseekAlbums, stream.engine)
                 val waiting = stream.playingIndex(waiting = true)
                 stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, waiting) {
                     matchTracks(album, tracklist(album, TRACKS_WAIT_MS), winner.opened)
@@ -384,7 +387,7 @@ class CatalogController(
                     val race = SourceRace(album, mutableState) { stream.state.value.albumId != album.id }
                     enterSources(race)
                     val lap = race.firstStart(START_WAIT_MS) ?: throw IOException(race.failure(source.name))
-                    mutableState.choose(race, lap, settings, soulseekAlbums)
+                    mutableState.choose(race, lap, settings, soulseekAlbums, stream.engine)
                     lap.opened
                 } else {
                     torrentAlbum(lookInto(source, stream.engine, album, pick).getOrThrow(), album.title)
