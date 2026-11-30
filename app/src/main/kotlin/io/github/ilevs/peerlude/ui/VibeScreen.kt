@@ -77,7 +77,8 @@ private const val WAVE_B = 0.4f
 private const val WAVE_B_LOBES = 5
 private const val WAVE_B_SPEED = 1.7f
 
-// The lights round it, in the disc's radii: violet and teal by turns, circling both ways and swaying.
+// The lights round it, in the disc's radii: circling both ways and swaying.
+private val LogoColors = listOf(LogoViolet, LogoTeal)
 private const val LIGHTS = 5
 private const val ORBIT_SPEED = 0.18f
 private const val ORBIT_RATIO = 1.4f
@@ -94,7 +95,6 @@ private const val LIGHT_MIDDLE = 0.35f
 private val RIM_WIDTH = 2.5.dp
 private const val RIM_ALPHA = 0.9f
 private const val SPIN_DEGREES_PER_S = 12f
-private val RimColors = listOf(LogoViolet, LogoTeal, LogoViolet)
 
 // The idle breath: a slow swell even with no sound, so the button never looks dead.
 private const val BREATH = 0.25f
@@ -189,13 +189,17 @@ private fun PlayButton(
     }
     val path = remember { Path() }
     val background = MaterialTheme.colorScheme.background
+    val playback by playbackState(stream)
+    val cover by coverColors(playback.coverUrl.takeIf { playback.hasTrack })
+    // The playing track's cover colours; the logo's while nothing is on or the cover is still loading.
+    val colors = cover.takeIf { it.size > 1 } ?: LogoColors
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             // Under the title and the chips: the aura reaches past its box.
             Modifier.zIndex(-1f).size(GLOW_SIZE).drawBehind {
                 val breath = BREATH * (1 + sin(seconds * TAU / BREATH_PERIOD_S)) / 2
-                drawAura(path, (pulse + breath).coerceAtMost(1f), seconds, background)
+                drawAura(path, (pulse + breath).coerceAtMost(1f), seconds, colors, background)
             },
     ) {
         Column(
@@ -214,13 +218,14 @@ private fun PlayButton(
 }
 
 /**
- * The aura round the button: soft lights in the logo's colours circling it, [swell] (0 to 1) big and bright at
+ * The aura round the button: soft lights in [colors] by turns circling it, [swell] (0 to 1) big and bright at
  * [seconds], under a dark disc in [background] with a waving edge.
  */
 private fun DrawScope.drawAura(
     path: Path,
     swell: Float,
     seconds: Float,
+    colors: List<Color>,
     background: Color,
 ) {
     val radius = PLAY_SIZE.toPx() / 2 * (1 + DISC_PULSE * swell)
@@ -231,7 +236,7 @@ private fun DrawScope.drawAura(
         val at = Offset(center.x + orbit * cos(angle), center.y + orbit * sin(angle))
         val sway = 1 + LIGHT_SWAY * sin(seconds * LIGHT_SWAY_SPEED + i * 2)
         val size = radius * (LIGHT_SIZE + LIGHT_PULSE * swell) * sway
-        val color = if (i % 2 == 0) LogoViolet else LogoTeal
+        val color = colors[i % colors.size]
         val alpha = LIGHT_ALPHA + (1 - LIGHT_ALPHA) * swell
         val light = listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * LIGHT_MIDDLE), Color.Transparent)
         drawCircle(Brush.radialGradient(light, at, size), size, at)
@@ -239,7 +244,7 @@ private fun DrawScope.drawAura(
     ringPath(path, center, radius, WOBBLE + WOBBLE_PULSE * swell, seconds)
     drawPath(path, background)
     rotate(seconds * SPIN_DEGREES_PER_S) {
-        drawPath(path, Brush.sweepGradient(RimColors, center), RIM_ALPHA, Stroke(RIM_WIDTH.toPx()))
+        drawPath(path, Brush.sweepGradient(colors + colors.first(), center), RIM_ALPHA, Stroke(RIM_WIDTH.toPx()))
     }
 }
 

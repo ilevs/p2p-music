@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
@@ -104,6 +105,22 @@ internal class Beat {
     }
 }
 
+/** The main colours of the cover at [url], most covered first; none until it loads. */
+@Composable
+internal fun coverColors(url: String?): State<List<Color>> {
+    val image by coverImage(url)
+    return produceState(emptyList(), image) {
+        val bitmap = image?.asAndroidBitmap() ?: return@produceState
+        value =
+            withContext(Dispatchers.Default) {
+                val small = bitmap.scale(SAMPLE_SIDE, SAMPLE_SIDE)
+                val pixels = IntArray(SAMPLE_SIDE * SAMPLE_SIDE)
+                small.getPixels(pixels, 0, SAMPLE_SIDE, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE)
+                dominantColors(pixels).take(GLOWS).map(::Color)
+            }
+    }
+}
+
 /**
  * [content] (the cover) over a glow in the main colours of the cover at [url], which swells with the loudness of
  * what plays. The glow is redrawn every frame only while [isPlaying].
@@ -116,17 +133,7 @@ internal fun AmbientGlow(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val image by coverImage(url)
-    val colors by produceState(emptyList<Color>(), image) {
-        val bitmap = image?.asAndroidBitmap() ?: return@produceState
-        value =
-            withContext(Dispatchers.Default) {
-                val small = bitmap.scale(SAMPLE_SIDE, SAMPLE_SIDE)
-                val pixels = IntArray(SAMPLE_SIDE * SAMPLE_SIDE)
-                small.getPixels(pixels, 0, SAMPLE_SIDE, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE)
-                dominantColors(pixels).take(GLOWS).map(::Color)
-            }
-    }
+    val colors by coverColors(url)
     var pulse by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying) {
         val beat = Beat()
