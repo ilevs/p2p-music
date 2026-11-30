@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.nsd.NsdManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -17,6 +18,7 @@ import io.github.ilevs.peerlude.cast.CastController
 import io.github.ilevs.peerlude.cast.Discovery
 import io.github.ilevs.peerlude.cast.KaraokeCast
 import io.github.ilevs.peerlude.cast.KaraokeVideo
+import io.github.ilevs.peerlude.cast.LocalNetwork
 import io.github.ilevs.peerlude.cast.MediaServer
 import io.github.ilevs.peerlude.cast.openMedia
 import io.github.ilevs.peerlude.catalog.CatalogController
@@ -197,11 +199,19 @@ class AppGraph(
             fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
         )
 
+    init {
+        LocalNetwork.watch(context.getSystemService(ConnectivityManager::class.java))
+    }
+
     val cast =
         CastController(
             player,
             MediaServer(karaokeVideo::serve) { uri, position -> openMedia(mediaSources, uri, position) },
-            Discovery(context.getSystemService(NsdManager::class.java), OkHttpClient(), io),
+            Discovery(
+                context.getSystemService(NsdManager::class.java),
+                OkHttpClient.Builder().socketFactory(LocalNetwork.sockets).build(),
+                io,
+            ),
             scope,
             KaraokeCast(
                 karaokeVideo,
