@@ -50,6 +50,17 @@ jobs:
         if: ${{ failure() }}
         run: cat app/build/reports/lint-results-*.txt 2>/dev/null || true
 
+      # A real DLNA renderer (gmrender-resurrect over GStreamer) on the runner: DlnaRendererLiveTest finds it by
+      # SSDP and has it fetch and decode a track from the app's media server, as a TV would.
+      - name: Start a DLNA renderer
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gmediarender gstreamer1.0-plugins-good > /dev/null
+          gmediarender --friendly-name "CI Renderer" --gstout-audiosink=fakesink \
+            --logfile="$RUNNER_TEMP/gmediarender.log" --daemon
+          echo "DLNA_RENDERER=CI Renderer" >> "$GITHUB_ENV"
+
       - name: Unit tests
         if: ${{ !cancelled() }}
         env:
@@ -68,6 +79,10 @@ jobs:
           ulimit -c unlimited
           ./gradlew --stop
           ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Print the DLNA renderer's log
+        if: ${{ failure() }}
+        run: tail -n 80 "$RUNNER_TEMP/gmediarender.log" 2>/dev/null || true
 
       # A native crash of the test JVM (exit value 139): the stack of the thread that crashed.
       - name: Print the JVM crash report
