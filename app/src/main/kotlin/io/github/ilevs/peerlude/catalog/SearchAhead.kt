@@ -6,9 +6,13 @@ import io.github.ilevs.peerlude.engine.parseMagnet
 import io.github.ilevs.peerlude.engine.prefetchStart
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.torrentAlbum
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 
 private const val NANOS_IN_MS = 1_000_000
+
+// The albums a user is likely to tap: the top of the list. Each costs one tracker search and one magnet.
+private const val ALBUMS_PREFETCHED = 6
 
 // A track's release that sends no metadata or opening pieces in this long is left for the next track.
 private const val WARM_MS = 20_000L
@@ -25,6 +29,30 @@ internal fun <T> timed(
     val ms = (System.nanoTime() - started) / NANOS_IN_MS
     log.info { "catalog $name: ${result.map { it.size }.getOrElse { it.message }} in $ms ms" }
     return result
+}
+
+// The first rows a search shows, once, by whom: the CI's typed_to_rows_ms, ilia's goal is under a second.
+internal fun AtomicBoolean.logFirst(
+    query: String,
+    typedAt: Long,
+    by: String,
+) {
+    if (getAndSet(true)) return
+    val ms = (System.nanoTime() - typedAt) / NANOS_IN_MS
+    log.info { "first rows «$query» by $by: $ms ms after typing" }
+}
+
+/** The top of [albums] to prefetch: each album once, and none whose found [tracks] prefetch it already. */
+internal fun albumsAhead(
+    albums: List<Album>,
+    tracks: List<FoundTrack>,
+): List<Album> {
+    val key = { album: Album -> normalize(album.artist) + "|" + normalize(album.title) }
+    val tracked = tracks.map { key(it.album) }
+    return albums
+        .take(ALBUMS_PREFETCHED)
+        .distinctBy(key)
+        .filterNot { key(it) in tracked }
 }
 
 /**
