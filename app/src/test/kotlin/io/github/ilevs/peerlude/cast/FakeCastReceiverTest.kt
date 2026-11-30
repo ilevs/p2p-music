@@ -30,14 +30,20 @@ class FakeCastReceiverTest {
         MediaServer { _, position ->
             MediaStream(track.size - position, track.inputStream(position.toInt(), track.size - position.toInt()))
         }
-    private val device = FakeCastDevice()
+    private val devices = mutableListOf<FakeCastDevice>()
+
+    private fun device(
+        failsAsIdle: Boolean = false,
+        silentStatusRequests: Int = 0,
+    ) = FakeCastDevice(failsAsIdle, silentStatusRequests).also { devices += it }
 
     @After
-    fun stop() = device.close()
+    fun stop() = devices.forEach(FakeCastDevice::close)
 
     @Test
     fun playsATrackTheReceiverFetchedItself() {
         val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val device = device()
         val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
         val started = System.nanoTime()
         renderer.load(CastMedia(url, "audio/flac", "flac", "Time", "Album", null), 0)
@@ -46,12 +52,32 @@ class FakeCastReceiverTest {
         assertTrue("the CONNECT carries the sender's description", device.connect.has("userAgent"))
         assertEquals("audio/flac", device.fetchedType)
         assertNotNull(renderer.positionMs())
+        assertEquals(track.size.toLong(), media.bytesServed(url))
+        renderer.close()
+    }
+
+    @Test
+    fun waitsForAReceiverAppThatStartsSlowly() {
+        val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val device = device(silentStatusRequests = 2)
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        renderer.load(CastMedia(url, "audio/flac", "flac", "Time", "Album", null), 0)
+        assertEquals("audio/flac", device.fetchedType)
+        renderer.close()
+    }
+
+    @Test
+    fun saysWhyWhenTheReceiverGoesIdleWithAnError() {
+        val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device(failsAsIdle = true).port)
+        val error = runCatching { renderer.load(CastMedia(url, "audio/flac", "flac", "Time", null, null), 0) }
+        assertTrue("${error.exceptionOrNull()}", "ERROR" in error.exceptionOrNull()?.message.orEmpty())
         renderer.close()
     }
 
     @Test
     fun saysWhyWhenTheReceiverCannotFetchTheTrack() {
-        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device().port)
         val unreachable = CastMedia("http://127.0.0.1:9/none.flac", "audio/flac", "flac", "Time", null, null)
         val error = runCatching { renderer.load(unreachable, 0) }.exceptionOrNull()
         assertTrue("$error", error is IOException && "LOAD_FAILED" in error.message.orEmpty())
@@ -60,7 +86,10 @@ class FakeCastReceiverTest {
 }
 
 /** Speaks the receiver's side of Cast v2 for one sender. */
-private class FakeCastDevice {
+private class FakeCastDevice(
+    private val failsAsIdle: Boolean,
+    private var silentStatusRequests: Int,
+) {
     private val server: SSLServerSocket
     val received = mutableListOf<String>()
     var connect = JSONObject()
@@ -121,16 +150,27 @@ private class FakeCastDevice {
 
             "LOAD" -> {
                 check(message.destination == "web-1") { "LOAD went to ${message.destination}" }
+                check(silentStatusRequests == 0) { "LOAD before the receiver app answered" }
                 val content = json.getJSONObject("media")
-                if (fetch(content.getString("contentId"), content.getString("contentType"))) {
+                val fetched = fetch(content.getString("contentId"), content.getString("contentType"))
+                if (fetched && failsAsIdle) {
+                    "{\"type\":\"MEDIA_STATUS\",\"requestId\":${json.getInt("requestId")}," +
+                        "\"status\":[{\"mediaSessionId\":1,\"playerState\":\"IDLE\",\"idleReason\":\"ERROR\"}]}"
+                } else if (fetched) {
                     status(json)
                 } else {
                     "{\"type\":\"LOAD_FAILED\",\"requestId\":${json.getInt("requestId")}}"
                 }
             }
 
+            // A real receiver app is a web page that takes seconds to load, and stays silent until it has.
             "GET_STATUS" -> {
-                status(json)
+                if (silentStatusRequests > 0) {
+                    silentStatusRequests--
+                    null
+                } else {
+                    status(json)
+                }
             }
 
             else -> {

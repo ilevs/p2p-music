@@ -3,6 +3,8 @@ package io.github.ilevs.peerlude.cast
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -14,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.logging.Logger
 import kotlin.math.abs
@@ -24,6 +28,9 @@ private const val MAX_DRIFT_MS = 3_000L
 
 // A TV reports the previous track's position for a moment after a new one is loaded.
 private const val SETTLE_MS = 4_000L
+private const val NO_SOUND_MS = 30_000L
+private const val PLAYABLE_BYTES = 1_000_000L
+private const val BYTES_PER_KB = 1_000L
 
 /** The key of a queue item's file name in its metadata extras; the extension tells the TV the format. */
 const val FILE_NAME_EXTRA = "file_name"
@@ -77,6 +84,9 @@ class CastController(
     private var loadedAt = 0L
     private var loadedFrom = 0L
     private var isSounding = false
+
+    @Volatile
+    private var loadedUrl: String? = null
     private var isSyncing = false
     private var isLive = false
 
@@ -170,8 +180,10 @@ class CastController(
         loadedAt = SystemClock.elapsedRealtime()
         loadedFrom = position
         isSounding = false
+        loadedUrl = null
         command(isLoad = true) {
             val url = server.publish(item.mediaId, mime(extension), extension, localAddressFacing(host))
+            loadedUrl = url
             val media =
                 CastMedia(
                     url = url,
@@ -188,6 +200,7 @@ class CastController(
     // DLNA TVs take the transport stream itself; Chromecast and Roku play it as HLS.
     private fun loadVideo(renderer: Renderer) {
         isLive = true
+        loadedUrl = null
         loadedAt = SystemClock.elapsedRealtime()
         loadedFrom = 0
         isSounding = false
@@ -228,8 +241,16 @@ class CastController(
     private suspend fun sync(renderer: Renderer) {
         while (currentCoroutineContext().isActive) {
             delay(SYNC_INTERVAL_MS)
-            val position = withContext(remote) { runCatching { renderer.positionMs() }.getOrNull() } ?: continue
+            val known = withContext(remote) { runCatching { renderer.positionMs() }.getOrNull() }
             val sinceLoad = SystemClock.elapsedRealtime() - loadedAt
+            val url = loadedUrl.takeIf { !isSounding && sinceLoad > NO_SOUND_MS }
+            silenceReason(url, url?.let(server::bytesServed))?.let {
+                log.warning("cast: silent, $it")
+                mutableError.value = "${renderer.name}: $it"
+                disconnect()
+                return
+            }
+            val position = known ?: continue
             if (!isSounding && position > loadedFrom) {
                 isSounding = true
                 log.info("cast_to_sound_ms=$sinceLoad on ${renderer.kind}")
@@ -255,7 +276,8 @@ class CastController(
         scope.launch {
             withContext(remote) { runCatching { renderer.block() } }.onFailure {
                 log.warning("cast: $it")
-                mutableError.value = "${renderer.name}: ${it.message ?: it}"
+                val vpn = LocalNetwork.behindVpn && (it is SocketException || it is SocketTimeoutException)
+                mutableError.value = "${renderer.name}: ${if (vpn) text(R.string.cast_vpn) else it.message ?: it}"
                 if (isLoad && mutableActive.value === renderer) disconnect()
             }
         }
@@ -268,3 +290,33 @@ class CastController(
 }
 
 internal fun mime(extension: String): String = MIME_TYPES[extension] ?: "audio/mpeg"
+
+/**
+ * Why a TV that got the track [url] is still silent, or null while waiting may still help: it never asked this
+ * phone for the track (another network, client isolation, a VPN), or it took enough of it and still does not play.
+ */
+internal fun silenceReason(
+    url: String?,
+    bytesServed: Long?,
+): String? =
+    when {
+        url == null -> {
+            null
+        }
+
+        bytesServed == null -> {
+            text(R.string.cast_not_fetched, url.substringBeforeLast('/'))
+        }
+
+        bytesServed >= PLAYABLE_BYTES -> {
+            text(
+                R.string.cast_not_playing,
+                bytesServed / BYTES_PER_KB,
+                url.substringAfterLast('.'),
+            )
+        }
+
+        else -> {
+            null
+        }
+    }

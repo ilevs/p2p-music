@@ -570,15 +570,15 @@ adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из мои
 python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
 await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
 # Lyrics: the toggle under the buttons swaps the cover for the playing track's lyrics, fetched from lrclib.net as
-# the player opened.
-python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+# the player opened; until they come (or when there are none) the button is greyed out.
 lyrics_tapped=$(date +%s)
 for _ in $(seq 20); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Обложка"' || fail "The lyrics button did not show the lyrics"
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Ищу текст…"' || break
+  adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Текст"[^>]*enabled="true"' && break
   sleep 1
 done
+python3 "$here/tap.py" "=Текст" || fail "No lyrics button in the player"
+await_desc "Обложка" 5 || fail "The lyrics button did not show the lyrics (greyed out: none found in 20 s?)"
 metric lyrics_tap_to_text_s "$lyrics_tapped"
 adb logcat -d -s peerlude | grep "lyrics «" | tail -3
 echo "METRIC lyrics_lines=$(adb logcat -d -s peerlude | grep -o 'lyrics «.*»: [0-9]*' | tail -1 | grep -oE '[0-9]+$' || echo 0)" |
@@ -1234,32 +1234,6 @@ grep -q 'content-desc="Пауза"' ui.xml || fail "The vibe played nothing offl
 metric vibe_offline_next_to_sound_s "$started"
 # The network comes back before the next step's app start needs it.
 sleep 5
-echo "::endgroup::"
-
-# ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track
-# at launch and fetches its opening (kept from the last run), so the tap sounds at once.
-echo "::group::My vibe prepared at launch"
-adb shell am force-stop "$package"
-adb logcat -c
-adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
-for _ in $(seq 120); do
-  sleep 1
-  adb logcat -d -s peerlude:I | grep -q 'vibe ready «' && break
-done
-adb logcat -d -s peerlude:I | grep -i vibe | tail -10
-prepared="$(vibe_ms 'vibe ready «[^»]*» in [0-9]+ ms')"
-[ -n "$prepared" ] || fail "The vibe prepared no track in 120 s after launch"
-echo "METRIC vibe_prepare_ms=$prepared" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab after the restart"
-python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab after the restart"
-started=$(date +%s)
-await_desc "Пауза" 120 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The prepared vibe played nothing"; }
-metric vibe_prepared_play_to_sound_s "$started"
-ready="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
-[ -n "$ready" ] && echo "METRIC vibe_tap_to_sound_ms=$ready" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-album="$(vibe_album)"
-[ -n "$album" ] || fail "The prepared vibe logged no album it plays"
-check_metadata "${album%% — *}" "${album#* — }" "Prepared vibe"
 echo "::endgroup::"
 
 # ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track

@@ -84,6 +84,7 @@ internal fun PlayModes(
     player: Player,
     karaoke: Karaoke,
     showLyrics: Boolean,
+    hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,7 +115,7 @@ internal fun PlayModes(
                 }
             Icon(painterResource(icon), stringResource(label))
         }
-        LyricsToggle(showLyrics, onLyrics)
+        LyricsToggle(showLyrics, hasLyrics, onLyrics)
         // Karaoke shows the lyrics too; the label says what a tap does.
         FilledTonalIconToggleButton(
             checked = isKaraoke,
@@ -145,11 +146,13 @@ internal fun PlayModes(
 @Composable
 private fun LyricsToggle(
     showLyrics: Boolean,
+    hasLyrics: Boolean,
     onLyrics: (Boolean) -> Unit,
 ) {
     FilledTonalIconToggleButton(
         checked = showLyrics,
         onCheckedChange = onLyrics,
+        enabled = hasLyrics,
         modifier = Modifier.size(MODE_WIDTH, MODE_HEIGHT),
     ) {
         val label = if (showLyrics) R.string.show_cover else R.string.show_lyrics
