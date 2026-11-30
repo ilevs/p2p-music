@@ -75,13 +75,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
+import java.net.Inet6Address
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
 
 // Start playing after half a second of audio; keep up to two minutes decoded ahead,
 // the file is on disk anyway. Tune with the startup numbers from the stream screen.
 private const val MIN_BUFFER_MS = 15_000
+private const val CONNECT_S = 5L
+private val CATALOG_HOSTS = listOf("musicbrainz.org", "itunes.apple.com", "api.deezer.com", "api.discogs.com")
 private const val MAX_BUFFER_MS = 120_000
 private const val START_BUFFER_MS = 500
 private const val REBUFFER_MS = 1_000
@@ -202,7 +208,14 @@ class AppGraph(
     val search = SearchController(sources, soulseek, engine, settings, scope, io)
 
     // The catalog is not blocked anywhere, so it goes direct, without the tracker proxy.
-    private val catalogClient = OkHttpClient()
+    private val catalogClient =
+        OkHttpClient
+            .Builder()
+            // OkHttp 4 tries an address family to its end: a dead IPv6 route (a VPN, CI's MusicBrainz) held each call
+            // the whole connect timeout before IPv4.
+            .dns { host -> Dns.SYSTEM.lookup(host).sortedBy { it is Inet6Address } }
+            .connectTimeout(CONNECT_S, TimeUnit.SECONDS)
+            .build()
     private val musicBrainz = MusicBrainz(catalogClient)
     private val itunes = ITunes(catalogClient)
     private val deezer = Deezer(catalogClient)
@@ -237,6 +250,16 @@ class AppGraph(
 
     val vibe =
         VibeController(recs, catalog, stream, context.getSharedPreferences("vibe", Context.MODE_PRIVATE), scope, io)
+
+    /** Opens the catalogs' connections before a search needs them: TLS through a VPN costs several round trips. */
+    fun warmCatalogs() {
+        CATALOG_HOSTS.forEach { host ->
+            scope.launch(io) {
+                val request = Request.Builder().url("https://$host/").head().build()
+                runCatching { catalogClient.newCall(request).execute().close() }
+            }
+        }
+    }
 
     private fun playerBuilder(
         context: Context,

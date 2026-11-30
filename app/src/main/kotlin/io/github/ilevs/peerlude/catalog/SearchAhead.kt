@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.engine.parseMagnet
 import io.github.ilevs.peerlude.engine.prefetchStart
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.torrentAlbum
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 
 private const val NANOS_IN_MS = 1_000_000
@@ -25,6 +26,17 @@ internal fun <T> timed(
     val ms = (System.nanoTime() - started) / NANOS_IN_MS
     log.info { "catalog $name: ${result.map { it.size }.getOrElse { it.message }} in $ms ms" }
     return result
+}
+
+// The first rows a search shows, once, by whom: the CI's typed_to_rows_ms, ilia's goal is under a second.
+internal fun AtomicBoolean.logFirst(
+    query: String,
+    typedAt: Long,
+    by: String,
+) {
+    if (getAndSet(true)) return
+    val ms = (System.nanoTime() - typedAt) / NANOS_IN_MS
+    log.info { "first rows «$query» by $by: $ms ms after typing" }
 }
 
 /**

@@ -23,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,7 +45,7 @@ import io.github.ilevs.peerlude.search.SearchController
 import kotlinx.coroutines.delay
 
 private const val MESSAGE_LINES = 3
-private const val CATALOG_PAUSE_MS = 500L
+private const val CATALOG_PAUSE_MS = 300L
 private const val POPULAR_SHOWN = 10
 private val ARTIST_TILE_WIDTH = 104.dp
 
@@ -68,6 +70,7 @@ fun SearchScreen(
     onArtist: (String) -> Unit,
     onLink: (String) -> Unit,
     onTrack: (FoundTrack) -> Unit,
+    onWarm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
@@ -77,12 +80,17 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     // What the results are for.
     var searched by rememberSaveable { mutableStateOf("") }
+    // When the query last changed: ilia's goal is rows under a second from there (2026-11-30).
+    var typedAt by remember { mutableLongStateOf(System.nanoTime()) }
     val find = {
         searched = query.trim()
-        catalog.search(query.trim())
+        catalog.search(query.trim(), typedAt)
     }
+    // On opening and on starting a new query, so the search finds its connections open.
+    LaunchedEffect(query.isBlank()) { onWarm() }
     // ilia, 2026-11-29: the search runs as he types, once the typing pauses.
     LaunchedEffect(query) {
+        typedAt = System.nanoTime()
         delay(CATALOG_PAUSE_MS)
         // After the pause, unless the search key or a tap searched it meanwhile; a pasted link waits for the key.
         if (query.isNotBlank() && searched != query.trim() && linkTarget(query) == null) find()

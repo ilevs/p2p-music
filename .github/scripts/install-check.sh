@@ -830,6 +830,11 @@ adb logcat -d -s peerlude | grep -E 'catalog [A-Za-z]+: |seen «' | tail -6
 # What the search showed before, looked up as the user types: rows at once, offline too.
 seen="$(adb logcat -d -s peerlude | grep -oE 'seen «.*»: .* in [0-9]+ ms' | tail -1)"
 echo "METRIC seen_lookup_ms=$(echo "$seen" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# In the app, from the last keystroke to the first rows handed to the screen, without adb's typing and dumps: ilia,
+# 2026-11-30, wants it under a second.
+first="$(adb logcat -d -s peerlude | grep -oE 'first rows «Pink Floyd Comfortably Numb» by .*: [0-9]+ ms' | tail -1)"
+echo "$first"
+echo "METRIC typed_to_rows_ms=$(echo "$first" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # The search key hides the keyboard, which would take the tap on a row; the query is searched already.
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for _ in $(seq 30); do

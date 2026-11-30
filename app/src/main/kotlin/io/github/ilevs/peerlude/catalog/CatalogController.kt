@@ -49,6 +49,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 
 // The first track of this many Soulseek users is requested at once; the first to send wins.
@@ -177,16 +178,22 @@ class CatalogController(
     /**
      * Asks all catalogs at once and shows each answer as it comes, merged with those before it; fails only when
      * every catalog fails. The tracks show as soon as their catalog answers, without waiting for the albums. Then,
-     * while the user looks at them, makes the search a tap would and fetches the metadata.
+     * while the user looks at them, makes the search a tap would and fetches the metadata. Logs the first rows' time
+     * from [typedAt], the [System.nanoTime] of the last keystroke.
      */
-    fun search(query: String) {
+    fun search(
+        query: String,
+        typedAt: Long = System.nanoTime(),
+    ) {
         searching?.cancel()
         warming?.cancel()
         mutableState.update { it.copy(query = query) }
         run {
             val (known, knownTracks) = seen?.find(query, settings.liked() + settings.library().map { it.album }) ?: none
+            val shown = AtomicBoolean()
             if (known.isNotEmpty() || knownTracks.isNotEmpty()) {
                 mutableState.update { it.copy(albums = known, foundTracks = knownTracks) }
+                shown.logFirst(query, typedAt, "seen")
             }
             val answered = arrayOfNulls<List<Album>>(catalogs.size)
             val answers =
@@ -196,6 +203,7 @@ class CatalogController(
                         ensureActive()
                         val tracks = (knownTracks + found).distinctBy { it.title to it.album.id }
                         mutableState.update { it.copy(foundTracks = tracks) }
+                        if (found.isNotEmpty()) shown.logFirst(query, typedAt, "tracks")
                         found.take(TRACKS_PREFETCHED).forEach { prefetch(it.album) }
                         warming =
                             scope.launch(io) {
@@ -217,6 +225,7 @@ class CatalogController(
                                         answered[i] = albums
                                         val merged = mergeAlbums(listOf(known) + answered.filterNotNull())
                                         mutableState.update { it.copy(albums = merged) }
+                                        if (albums.isNotEmpty()) shown.logFirst(query, typedAt, name)
                                     }
                                 }
                             }
