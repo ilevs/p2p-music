@@ -2,6 +2,7 @@ package io.github.ilevs.peerlude.cast
 
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -14,8 +15,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.w3c.dom.Element
 import java.net.DatagramPacket
-import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.MulticastSocket
+import java.net.NetworkInterface
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.coroutines.resume
 
@@ -26,7 +29,11 @@ private const val RECEIVE_TIMEOUT_MS = 250
 private const val PACKET_BYTES = 2048
 private const val NSD_WAIT_MS = 4_000L
 private const val CAST_SERVICE = "_googlecast._tcp"
-private const val ST_DLNA = "urn:schemas-upnp-org:service:AVTransport:1"
+private const val ST_AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
+
+// Samsung TVs answer only a search for the device type (or all root devices), not for the AVTransport service.
+private const val ST_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
+private const val ST_ROOT = "upnp:rootdevice"
 private const val ST_ROKU = "roku:ecp"
 
 /** Finds TVs on the local network: DLNA renderers and Rokus by SSDP, Cast devices by mDNS. */
@@ -38,46 +45,9 @@ class Discovery(
     suspend fun find(): List<Renderer> =
         coroutineScope {
             val cast = async { runCatching { castDevices() }.getOrDefault(emptyList()) }
-            val ssdp =
-                withContext(io) {
-                    runCatching { ssdpSearch(listOf(ST_DLNA, ST_ROKU)) }
-                        .getOrDefault(emptyList())
-                        .mapNotNull { (target, location) -> runCatching { describe(target, location) }.getOrNull() }
-                }
+            val ssdp = withContext(io) { ssdpRenderers(http) }
             (cast.await() + ssdp).distinctBy { it.kind to it.host }
         }
-
-    private fun describe(
-        target: String,
-        location: String,
-    ): Renderer? {
-        val host = location.toHttpUrl().host
-        return if (target == ST_ROKU) roku(host) else dlna(host, location)
-    }
-
-    private fun dlna(
-        host: String,
-        location: String,
-    ): Renderer? {
-        val device = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(get(location).byteInputStream())
-        val name = device.getElementsByTagName("friendlyName").item(0)?.textContent ?: host
-        val services = device.getElementsByTagName("service")
-        val control =
-            (0 until services.length)
-                .map { services.item(it) as Element }
-                .firstOrNull { it.text("serviceType").startsWith("urn:schemas-upnp-org:service:AVTransport") }
-                ?.text("controlURL") ?: return null
-        return DlnaRenderer(name, host, requireNotNull(location.toHttpUrl().resolve(control)).toString(), http)
-    }
-
-    private fun roku(host: String): Renderer {
-        val info = get("http://$host:8060/query/device-info")
-        val name = Regex("<(?:user-device-name|friendly-device-name)>([^<]+)<").find(info)?.groupValues?.get(1)
-        return RokuRenderer(name ?: "Roku", host, http)
-    }
-
-    private fun get(url: String): String =
-        http.newCall(Request.Builder().url(url).build()).execute().use { it.body?.string().orEmpty() }
 
     @Suppress("DEPRECATION") // resolveService and host: their replacements need API 34, minSdk is 26
     private suspend fun castDevices(): List<Renderer> {
@@ -91,7 +61,7 @@ class Discovery(
                 for (service in found) {
                     val info = resolve(service) ?: continue
                     val name = info.attributes["fn"]?.toString(Charsets.UTF_8) ?: info.serviceName
-                    info.host?.hostAddress?.let { devices += GoogleCastRenderer(name, it, info.port) }
+                    castAddress(info)?.hostAddress?.let { devices += GoogleCastRenderer(name, it, info.port) }
                 }
             }
         } finally {
@@ -99,6 +69,16 @@ class Discovery(
         }
         return devices
     }
+
+    // The IPv4 address when the device has one: from an IPv6 link-local one the TV would get a media URL it
+    // cannot open (`http://fe80::…%wlan0:port/…`), and Android 14 can resolve to either.
+    @Suppress("DEPRECATION") // see castDevices
+    private fun castAddress(info: NsdServiceInfo): InetAddress? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            info.hostAddresses.firstOrNull { it is Inet4Address } ?: info.hostAddresses.firstOrNull()
+        } else {
+            info.host
+        }
 
     @Suppress("DEPRECATION") // see castDevices
     private suspend fun resolve(service: NsdServiceInfo): NsdServiceInfo? =
@@ -149,6 +129,57 @@ private class NsdListener(
     }
 }
 
+/** DLNA renderers and Rokus that answer an SSDP search; a device that answers but cannot be described is left out. */
+internal fun ssdpRenderers(
+    http: OkHttpClient,
+    waitMs: Long = SSDP_WAIT_MS,
+): List<Renderer> =
+    runCatching { ssdpSearch(listOf(ST_AV_TRANSPORT, ST_RENDERER, ST_ROOT, ST_ROKU), waitMs) }
+        .getOrDefault(emptyList())
+        // One device answers several searches; a Roku also answers as a root device, and must stay a Roku.
+        .sortedByDescending { (target, _) -> target == ST_ROKU }
+        .distinctBy { (_, location) -> location }
+        .mapNotNull { (target, location) -> runCatching { describe(http, target, location) }.getOrNull() }
+
+private fun describe(
+    http: OkHttpClient,
+    target: String,
+    location: String,
+): Renderer? {
+    val host = location.toHttpUrl().host
+    return if (target == ST_ROKU) roku(http, host) else dlna(http, host, location)
+}
+
+private fun dlna(
+    http: OkHttpClient,
+    host: String,
+    location: String,
+): Renderer? {
+    val device = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(get(http, location).byteInputStream())
+    val name = device.getElementsByTagName("friendlyName").item(0)?.textContent ?: host
+    val services = device.getElementsByTagName("service")
+    val control =
+        (0 until services.length)
+            .map { services.item(it) as Element }
+            .firstOrNull { it.text("serviceType").startsWith("urn:schemas-upnp-org:service:AVTransport") }
+            ?.text("controlURL") ?: return null
+    return DlnaRenderer(name, host, requireNotNull(location.toHttpUrl().resolve(control)).toString(), http)
+}
+
+private fun roku(
+    http: OkHttpClient,
+    host: String,
+): Renderer {
+    val info = get(http, "http://$host:8060/query/device-info")
+    val name = Regex("<(?:user-device-name|friendly-device-name)>([^<]+)<").find(info)?.groupValues?.get(1)
+    return RokuRenderer(name ?: "Roku", host, http)
+}
+
+private fun get(
+    http: OkHttpClient,
+    url: String,
+): String = http.newCall(Request.Builder().url(url).build()).execute().use { it.body?.string().orEmpty() }
+
 internal fun Element.text(tag: String) =
     getElementsByTagName(tag)
         .item(0)
@@ -161,16 +192,22 @@ internal fun ssdpSearch(
     targets: List<String>,
     waitMs: Long = SSDP_WAIT_MS,
 ): List<Pair<String, String>> =
-    DatagramSocket().use { socket ->
+    MulticastSocket().use { socket ->
         socket.soTimeout = RECEIVE_TIMEOUT_MS
         val group = InetAddress.getByName(SSDP_HOST)
-        targets.forEach { target ->
-            val search =
-                "M-SEARCH * HTTP/1.1\r\nHOST: $SSDP_HOST:$SSDP_PORT\r\nMAN: \"ssdp:discover\"\r\n" +
-                    "MX: 2\r\nST: $target\r\n\r\n"
-            val bytes = search.toByteArray()
-            // UDP gets lost; TVs answer the same search once anyway.
-            repeat(2) { socket.send(DatagramPacket(bytes, bytes.size, group, SSDP_PORT)) }
+        // On every network, not only the default one: with a VPN on, the default route leads into the tunnel
+        // and the TV on the Wi-Fi never hears the search.
+        val networks = multicastNetworks().ifEmpty { listOf(null) }
+        networks.forEach { network ->
+            network?.let { runCatching { socket.networkInterface = it } }
+            targets.forEach { target ->
+                val search =
+                    "M-SEARCH * HTTP/1.1\r\nHOST: $SSDP_HOST:$SSDP_PORT\r\nMAN: \"ssdp:discover\"\r\n" +
+                        "MX: 2\r\nST: $target\r\n\r\n"
+                val bytes = search.toByteArray()
+                // UDP gets lost; TVs answer the same search once anyway.
+                repeat(2) { runCatching { socket.send(DatagramPacket(bytes, bytes.size, group, SSDP_PORT)) } }
+            }
         }
         val answers = mutableSetOf<Pair<String, String>>()
         val deadline = System.currentTimeMillis() + waitMs
@@ -181,6 +218,14 @@ internal fun ssdpSearch(
             parseSsdp(String(packet.data, 0, packet.length, Charsets.UTF_8))?.let(answers::add)
         }
         answers.toList()
+    }
+
+private fun multicastNetworks(): List<NetworkInterface> =
+    NetworkInterface.getNetworkInterfaces().toList().filter { network ->
+        network.isUp &&
+            !network.isLoopback &&
+            network.supportsMulticast() &&
+            network.inetAddresses.toList().any { it is Inet4Address }
     }
 
 /** An SSDP answer's `ST` and `LOCATION` headers, or null if either is missing. */
