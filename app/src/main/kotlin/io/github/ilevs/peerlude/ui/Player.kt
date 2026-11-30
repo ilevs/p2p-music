@@ -58,6 +58,7 @@ internal data class Playback(
     val coverUrl: String? = null,
     val albumTitle: String? = null,
     val albumId: String? = null,
+    val mediaId: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -85,6 +86,7 @@ internal fun playbackState(controller: StreamController): State<Playback> =
                             ?.mediaMetadata
                             ?.extras
                             ?.getString(ALBUM_ID),
+                    mediaId = player.currentMediaItem?.mediaId,
                     positionMs = player.currentPosition,
                     durationMs = player.duration.coerceAtLeast(0L),
                     isPlaying = player.isPlaying,
@@ -220,11 +222,18 @@ internal fun LikeButton(
     modifier: Modifier = Modifier,
 ) {
     val name = "${album.artist} — ${album.title}"
-    IconButton(onClick = { onLike(album) }, modifier = modifier) {
-        Icon(
-            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like, name),
-        )
+    Heart(isLiked, stringResource(if (isLiked) R.string.unlike else R.string.like, name), { onLike(album) }, modifier)
+}
+
+@Composable
+internal fun Heart(
+    isLiked: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, description)
     }
 }
 

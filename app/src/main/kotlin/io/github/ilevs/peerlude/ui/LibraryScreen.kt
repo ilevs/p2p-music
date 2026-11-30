@@ -39,8 +39,9 @@ private enum class Shelf(
 }
 
 /**
- * "Мои альбомы", the liked albums, and under them the other albums opened before; or the artists of both, where a
- * tap shows only that artist's albums; or the tracks on the device. The search above filters each of them.
+ * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
+ * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of);
+ * or the tracks on the device. The search above filters each of them.
  */
 @Composable
 fun LibraryScreen(
@@ -48,13 +49,13 @@ fun LibraryScreen(
     stream: StreamController,
     settings: SettingsStore,
     onAlbum: (Album) -> Unit,
+    onArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
     var shelf by rememberSaveable { mutableStateOf(Shelf.Albums) }
     var artist by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    val liked = state.liked.map { it.id }.toSet()
     // As typed, the albums whose title or artist holds the text.
     val ofArtist = { albums: List<Album> ->
         albums.filter {
@@ -62,8 +63,14 @@ fun LibraryScreen(
                 "${it.artist} ${it.title}".contains(query.trim(), ignoreCase = true)
         }
     }
-    val likedAlbums = ofArtist(state.liked)
-    val history = ofArtist(state.library.filterNot { it.id in liked })
+    val onArtistTap = { name: String ->
+        if ((state.liked + state.library).any { it.artist == name }) {
+            artist = name
+            shelf = Shelf.Albums
+        } else {
+            onArtist(name)
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -75,34 +82,51 @@ fun LibraryScreen(
             hint = R.string.library_search_hint,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
-        LibraryChips(
-            shelf = shelf,
-            artist = artist,
-            onShelf = {
-                shelf = it
-                if (it != Shelf.Albums) artist = null
-            },
-            onAllArtists = { artist = null },
-        )
+        LibraryChips(shelf, artist, onAllArtists = { artist = null }) {
+            shelf = it
+            if (it != Shelf.Albums) artist = null
+        }
         if (shelf == Shelf.Cached) {
             CachedTracks(stream, settings, query)
         } else {
-            LazyColumn {
-                if (shelf == Shelf.Artists) {
-                    artistItems(ofArtist(state.liked + state.library)) {
-                        artist = it
-                        shelf = Shelf.Albums
-                    }
-                } else {
-                    if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
-                    albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
-                    if (history.isNotEmpty()) item { Header(R.string.history) }
-                    albumItems(history, liked, onAlbum, catalog::toggleLike)
-                }
-                if (state.liked.isEmpty() && state.library.isEmpty()) {
-                    item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
-                }
+            LibraryList(catalog, shelf == Shelf.Artists, artist, ofArtist, onAlbum, onArtistTap)
+        }
+    }
+}
+
+/** The albums or, with [artists], the artists of the library and the liked ones; [ofArtist] filters each list. */
+@Composable
+private fun LibraryList(
+    catalog: CatalogController,
+    artists: Boolean,
+    artist: String?,
+    ofArtist: (List<Album>) -> List<Album>,
+    onAlbum: (Album) -> Unit,
+    onArtist: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by catalog.state.collectAsState()
+    val liked = state.liked.map { it.id }.toSet()
+    val likedArtists = state.likedArtists.map { it.artist }.toSet()
+    val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
+    LazyColumn(modifier = modifier) {
+        if (artists) {
+            val all = ofArtist(state.likedArtists + state.liked + state.library)
+            artistItems(all, likedArtists, onArtist, onArtistLike)
+        } else {
+            if (artist == null && state.likedArtists.isNotEmpty()) {
+                item { Header(R.string.favorite_artists) }
+                artistItems(ofArtist(state.likedArtists), likedArtists, onArtist, onArtistLike)
             }
+            val likedAlbums = ofArtist(state.liked)
+            if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
+            albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
+            val history = ofArtist(state.library.filterNot { it.id in liked })
+            if (history.isNotEmpty()) item { Header(R.string.history) }
+            albumItems(history, liked, onAlbum, catalog::toggleLike)
+        }
+        if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
+            item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
         }
     }
 }
@@ -112,8 +136,8 @@ fun LibraryScreen(
 private fun LibraryChips(
     shelf: Shelf,
     artist: String?,
-    onShelf: (Shelf) -> Unit,
     onAllArtists: () -> Unit,
+    onShelf: (Shelf) -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Shelf.entries.forEach {

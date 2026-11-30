@@ -2,12 +2,22 @@
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 
 
-def tap(text, n=0):
+def dump():
+    # uiautomator itself can crash on a node that vanishes mid-dump (an NPE in its dumper on API 27): dump again.
+    for attempt in range(3):
+        if subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], capture_output=True).returncode == 0:
+            return
+        time.sleep(1)
     subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], check=True, capture_output=True)
+
+
+def tap(text, n=0):
+    dump()
     xml = subprocess.run(["adb", "shell", "cat", "/sdcard/ui.xml"], check=True, capture_output=True).stdout
     for node in ET.fromstring(xml).iter("node"):
         label = node.get("text", "") + node.get("content-desc", "")

@@ -121,6 +121,8 @@ class StreamController(
     val meter: LoudnessMeter = LoudnessMeter(),
     /** Held for reading while an album opens, so the cache eviction leaves it alone. */
     private val openLock: ReentrantReadWriteLock = ReentrantReadWriteLock(),
+    /** The waveforms of its tracks, for the full player's seek bar; none without one. */
+    val waveforms: Waveforms? = null,
     /** Called on the main thread with the [albumKey] of each album shown. */
     private val onShown: (String) -> Unit = {},
 ) {

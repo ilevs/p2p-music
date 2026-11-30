@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude
 import android.content.Context
 import androidx.core.content.edit
 import io.github.ilevs.peerlude.catalog.Album
+import io.github.ilevs.peerlude.catalog.withLike
 import io.github.ilevs.peerlude.engine.TorrentRef
 import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.library.Use
@@ -218,10 +219,14 @@ class SettingsStore(
         album: Album,
         liked: Boolean,
     ) {
-        val others = liked().filterNot { it.id == album.id }
-        val albums = if (liked) listOf(album) + others else others
+        val albums = withLike(liked(), album, liked, Album::id)
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
     }
+
+    /** "Любимые исполнители", newest first: each one by an album of theirs, for the name and the cover. */
+    var likedArtists: List<Album>
+        get() = parseAlbums(prefs.getString(LIKED_ARTISTS, "[]").orEmpty())
+        set(value) = prefs.edit { putString(LIKED_ARTISTS, JSONArray(value.map { it.toJson() }).toString()) }
 
     /** The search history: what the user searched for, newest first. */
     fun queries(): List<String> {
@@ -244,6 +249,7 @@ class SettingsStore(
         const val LAST_POSITION = "last_position"
         const val LIBRARY = "library"
         const val LIKED = "liked"
+        const val LIKED_ARTISTS = "liked_artists"
         const val QUERIES = "queries"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"
