@@ -96,6 +96,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     private val lock = Object()
     private var format: Triple<Int, Int, Int>? = null
     private var encoder: Encoder? = null
+    private var hasFailed = false
 
     @Volatile
     private var requestedAt = 0L
@@ -115,6 +116,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             val next = Triple(sampleRateHz, channelCount, encoding)
             if (next == format) return
             format = next
+            hasFailed = false
             encoder?.stop()
             encoder = null
         }
@@ -202,19 +204,25 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         }
 
     // Under the lock: starts the encoder once a TV asked for the stream recently and the audio format is known.
+    // A failed start is not retried until the format changes, so the playback thread never spins on it.
     private fun startIfWanted(): Encoder? {
         val (rate, channels, encoding) = format ?: return null
-        val isWanted = SystemClock.elapsedRealtime() - requestedAt < IDLE_MS && encoding == C.ENCODING_PCM_16BIT
+        if (hasFailed || SystemClock.elapsedRealtime() - requestedAt >= IDLE_MS) return null
         val started =
             try {
-                if (isWanted) Encoder(rate, channels) else null
+                check(encoding == C.ENCODING_PCM_16BIT) { "audio encoding $encoding" }
+                Encoder(rate, channels)
             } catch (e: IOException) {
                 log.warning { "karaoke video: $e" }
                 null
             } catch (e: IllegalStateException) {
                 log.warning { "karaoke video: $e" }
                 null
+            } catch (e: IllegalArgumentException) {
+                log.warning { "karaoke video: $e" }
+                null
             }
+        hasFailed = started == null
         encoder = started
         return started
     }
