@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
@@ -193,7 +194,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
                 append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:${KEY_INTERVAL_S * 2}\n")
                 append("#EXT-X-MEDIA-SEQUENCE:$first\n")
                 segments.zip(segmentDurations).forEach { (segment, us) ->
-                    append("#EXTINF:%.3f,\n".format(us.toDouble() / US_PER_S))
+                    append("#EXTINF:%.3f,\n".format(Locale.ROOT, us.toDouble() / US_PER_S))
                     append("${segmentPrefix.removePrefix("/")}${segment.first}.ts\n")
                 }
             }
