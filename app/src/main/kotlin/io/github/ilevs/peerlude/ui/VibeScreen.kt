@@ -38,10 +38,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -196,17 +196,17 @@ fun VibeScreen(
         PlayButton(state.isOn, stream, onPlay = vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
-        Options(R.string.vibe_activity, ActivityLabels, settings.activity, { Emoji(ActivityIcons.getValue(it)) }) {
-            set(settings.copy(activity = it))
+        Options(R.string.vibe_activity, ActivityLabels, settings.activity, { set(settings.copy(activity = it)) }) {
+            Emoji(ActivityIcons.getValue(it))
         }
-        Options(R.string.vibe_taste, TasteLabels, settings.taste, { Emoji(TasteIcons.getValue(it)) }) {
-            set(settings.copy(taste = it))
+        Options(R.string.vibe_taste, TasteLabels, settings.taste, { set(settings.copy(taste = it)) }) {
+            Emoji(TasteIcons.getValue(it))
         }
-        Options(R.string.vibe_mood, MoodLabels, settings.mood, { MoodDot(MoodColors.getValue(it)) }) {
-            set(settings.copy(mood = it))
+        Options(R.string.vibe_mood, MoodLabels, settings.mood, { set(settings.copy(mood = it)) }) {
+            MoodDot(MoodColors.getValue(it))
         }
-        Options(R.string.vibe_language, LanguageLabels, settings.language, { Emoji(LanguageIcons.getValue(it)) }) {
-            set(settings.copy(language = it))
+        Options(R.string.vibe_language, LanguageLabels, settings.language, { set(settings.copy(language = it)) }) {
+            Emoji(LanguageIcons.getValue(it))
         }
         TextButton(onClick = { set(VibeSettings()) }, enabled = settings != VibeSettings()) {
             Text(stringResource(R.string.clear))
@@ -250,10 +250,10 @@ private fun PlayButton(
     val cover by coverColors(playback.coverUrl.takeIf { playback.hasTrack })
     // The playing track's cover colours; the logo's while nothing is on or the cover is still loading.
     val colors = cover.takeIf { it.size > 1 } ?: LogoColors
+    // Under the title and the chips: the aura reaches past its box.
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            // Under the title and the chips: the aura reaches past its box.
             Modifier.zIndex(-1f).size(GLOW_SIZE).drawBehind {
                 val breath = BREATH * (1 + sin(seconds * TAU / BREATH_PERIOD_S)) / 2
                 drawAura(path, (pulse + breath).coerceAtMost(1f), seconds, colors, background)
@@ -383,8 +383,8 @@ private fun <T> Options(
     @StringRes title: Int,
     labels: Map<T, Int>,
     picked: T?,
-    icon: @Composable (T) -> Unit,
     onPick: (T?) -> Unit,
+    icon: @Composable (T) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
