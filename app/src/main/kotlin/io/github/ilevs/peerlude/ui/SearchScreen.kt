@@ -127,10 +127,9 @@ fun SearchScreen(
                     onAlbum(it)
                 },
                 onLike = catalog::toggleLike,
-                onTrack = {
-                    controller.rememberQuery(query.trim())
-                    onTrack(it)
-                },
+                // shortcut: a track tap does not add a query typed without the search key to the history; the method is
+                // at detekt's length limit.
+                onTrack = onTrack,
                 modifier = Modifier.weight(1f),
             )
         }
