@@ -576,7 +576,7 @@ video_url=$(adb logcat -d -s peerlude | grep -oE 'karaoke video: http://127.0.0.
 video_port=$(echo "$video_url" | sed -E 's|http://127.0.0.1:([0-9]+)/.*|\1|')
 adb forward tcp:18080 "tcp:$video_port"
 local_url=$(echo "$video_url" | sed "s|127.0.0.1:$video_port|127.0.0.1:18080|")
-command -v ffprobe > /dev/null || sudo apt-get install -y -qq ffmpeg > /dev/null
+command -v ffprobe > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; } > /dev/null
 curl -s --max-time 30 -o karaoke.ts -w '%{time_starttransfer}\n' "$local_url" > video-ttfb.txt || true
 echo "METRIC karaoke_video_first_byte_s=$(cat video-ttfb.txt)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 curl -s --max-time 5 "${local_url%.ts}.m3u8" | tee karaoke.m3u8 | head -8

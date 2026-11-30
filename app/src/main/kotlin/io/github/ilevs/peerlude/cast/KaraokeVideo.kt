@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.os.Bundle
 import android.os.Debug
 import android.os.SystemClock
 import android.view.Surface
@@ -341,6 +342,10 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             }
             // The audio is the clock: a frame of lyrics for each 1/FPS of it.
             while (frames * US_PER_S / sampleRate >= nextVideoUs) {
+                // Software encoders (the emulator's) ignore the key frame interval; the HLS segments need them.
+                if (nextVideoUs % (KEY_INTERVAL_S * US_PER_S) == 0L) {
+                    video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                }
                 val canvas = surface.lockHardwareCanvas()
                 painter.draw(canvas, scene)
                 surface.unlockCanvasAndPost(canvas)
