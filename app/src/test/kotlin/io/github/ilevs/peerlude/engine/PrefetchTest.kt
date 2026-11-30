@@ -42,7 +42,7 @@ class PrefetchTest {
 
     private companion object {
         const val HASH_BYTES = 20
-        const val MORE_THAN_KEPT = 12
+        const val MORE_THAN_KEPT = 40
         const val WAIT_MS = 10_000L
     }
 }

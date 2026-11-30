@@ -130,6 +130,15 @@ class CatalogTest {
         assertEquals("01. Crippled Inside", imagine.title)
     }
 
+    @Test
+    fun ranksTheAlbumBeforeAnotherRecordNamedAfterIt() {
+        val album = Album("1", "The Wall", "Pink Floyd", "1979")
+        val rebuilt = result("1", "Pink Floyd - The Wall Rebuilt [2019] 4cd mp3", seeds = 110)
+        val original = result("2", "Pink Floyd - The Wall (1979) [FLAC]", seeds = 12)
+        val remaster = result("3", "Pink Floyd - The Wall - Remastered 2011", seeds = 30)
+        assertEquals(listOf(remaster, original, rebuilt), rankTorrents(album, listOf(rebuilt, original, remaster)))
+    }
+
     private fun result(
         id: String,
         title: String,

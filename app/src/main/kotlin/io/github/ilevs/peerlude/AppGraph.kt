@@ -28,6 +28,7 @@ import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.LyricLine
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.catalog.RecommendController
+import io.github.ilevs.peerlude.catalog.SeenIndex
 import io.github.ilevs.peerlude.catalog.Tracklists
 import io.github.ilevs.peerlude.catalog.VibeController
 import io.github.ilevs.peerlude.catalog.trackTitle
@@ -208,7 +209,13 @@ class AppGraph(
     private val discogs = Discogs(catalogClient)
     val catalog =
         CatalogController(
-            listOf(musicBrainz::searchAlbums, itunes::searchAlbums, deezer::searchAlbums, discogs::searchAlbums),
+            listOf(
+                // Its retries no longer hold the other catalogs' rows back; its years tell albums apart.
+                "MusicBrainz" to musicBrainz::searchAlbums,
+                "iTunes" to itunes::searchAlbums,
+                "Deezer" to deezer::searchAlbums,
+                "Discogs" to discogs::searchAlbums,
+            ),
             sources,
             stream,
             settings,
@@ -216,6 +223,7 @@ class AppGraph(
             io,
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             findTracks = deezer::searchTracks,
+            seen = SeenIndex(context.getSharedPreferences("seen", Context.MODE_PRIVATE)),
         )
     val lyrics = LrcLib(catalogClient)
 

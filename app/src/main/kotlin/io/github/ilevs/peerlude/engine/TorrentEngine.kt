@@ -35,8 +35,8 @@ private const val MIN_UPLOAD_BYTES_PER_SECOND = 1024
 private const val MIN_RECONNECT_SECONDS = 5
 private const val REMOVE_TIMEOUT_MS = 5_000L
 
-// Two searches' worth: the albums of the search before stay warm when the user goes back to them.
-private const val MAX_PREFETCHED = 12
+// Two searches' worth: 6 albums and up to 16 tracks' releases each, warm when the user goes back to them.
+private const val MAX_PREFETCHED = 40
 
 /**
  * One libtorrent session for the whole app. Blocking calls: use them off the main thread.

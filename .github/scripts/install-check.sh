@@ -827,6 +827,19 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 # shellcheck disable=SC2046  # one key code per word: end of the line, then delete back and forward (the field keeps its text)
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sComfortably%sNumb"
+# No search key: the tracks show as the typing pauses, before the albums' catalogs all answer.
+typed=$(date +%s)
+for _ in $(seq 30); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="Comfortably Numb"' && break
+done || fail "Typing shows no Comfortably Numb in the tracks tab"
+metric typed_to_tracks_s "$typed"
+adb logcat -d -s peerlude | grep -E 'catalog [A-Za-z]+: |seen «' | tail -6
+# What the search showed before, looked up as the user types: rows at once, offline too.
+seen="$(adb logcat -d -s peerlude | grep -oE 'seen «.*»: .* in [0-9]+ ms' | tail -1)"
+echo "METRIC seen_lookup_ms=$(echo "$seen" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The search key hides the keyboard, which would take the tap on a row; the query is searched already.
 python3 "$here/tap.py" "Найти" || fail "No search button"
 for _ in $(seq 30); do
   sleep 1
@@ -845,6 +858,9 @@ done || {
   fail "A track tapped in the search does not play"
 }
 metric search_track_tap_to_sound_s "$track_found"
+# The found tracks whose opening was fetched before the tap, and how long each took.
+adb logcat -d -s peerlude | grep -E 'warm «' | tail -20
+echo "METRIC tracks_warmed=$(adb logcat -d -s peerlude | grep -cE 'warm «.*»: true')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # The albums again for the steps below; the chips may still be scrolled to the last one.
 python3 "$here/tap.py" "Поиск" || fail "No search tab"
 python3 "$here/tap.py" "=Альбомы" || {
@@ -872,6 +888,11 @@ for i in $(seq 40); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -qi 'text="Antipositive' || continue
   python3 "$here/tap.py" "Little Big · " && break
+  # Without MusicBrainz (HTTP 502 and timeouts on 2026-11-30) the row has no year: its title, not the search field's.
+  adb shell cat /sdcard/ui.xml > ui.xml
+  xy="$(python3 -c 'import re, sys, xml.etree.ElementTree as ET; b = [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in ET.parse(sys.argv[1]).iter("node") if n.get("text", "").startswith("Antipositive")][0]; print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)' ui.xml)"
+  # shellcheck disable=SC2086  # "x y": two arguments
+  [ -n "$xy" ] && adb shell input tap $xy && break
 done || fail "The catalog shows no Little Big album for Antipositive"
 tapped=$(date +%s)
 playing=

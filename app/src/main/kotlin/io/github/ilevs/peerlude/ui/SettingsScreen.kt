@@ -51,6 +51,9 @@ import kotlin.math.roundToInt
 // As in Spotify.
 private const val MAX_CROSSFADE_S = 12
 
+// Four phone screens of found tracks: past that a search costs more traffic than it saves taps.
+private const val MAX_TRACKS_AHEAD = 32
+
 @Composable
 fun SettingsScreen(
     store: SettingsStore,
@@ -89,12 +92,7 @@ fun SettingsScreen(
         Toggle(R.string.cache_played, R.string.cache_played_hint, settings.cachePlayed, onChange = {
             settings = settings.copy(cachePlayed = it)
         })
-        CrossfadeSlider(
-            seconds = settings.crossfadeSeconds,
-            onChange = { settings = settings.copy(crossfadeSeconds = it) },
-            // Applies at once, without the other fields' unsaved edits.
-            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
-        )
+        Sliders(settings, store, onChange = { settings = it })
         CacheSize(cacheBytes, clearCache)
         Field(R.string.cache_limit, settings.cacheLimitGb, keyboardType = KeyboardType.Decimal, onValueChange = {
             settings = settings.copy(cacheLimitGb = it)
@@ -159,31 +157,68 @@ private fun ProxySection(
     }
 }
 
+/** Crossfade and how many found tracks get their opening ahead; each applies when its slider is let go. */
 @Composable
-private fun CrossfadeSlider(
-    seconds: Int,
-    onChange: (Int) -> Unit,
-    onFinish: () -> Unit,
+private fun Sliders(
+    settings: UserSettings,
+    store: SettingsStore,
+    onChange: (UserSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val label = stringResource(R.string.crossfade)
-    Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        Text(
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val seconds = settings.crossfadeSeconds
+        CountSlider(
+            title = R.string.crossfade,
             text =
                 if (seconds == 0) {
                     stringResource(R.string.crossfade_off)
                 } else {
                     stringResource(R.string.crossfade_seconds, seconds)
                 },
-            style = MaterialTheme.typography.bodySmall,
+            value = seconds,
+            max = MAX_CROSSFADE_S,
+            onChange = { onChange(settings.copy(crossfadeSeconds = it)) },
+            // Applies at once, without the other fields' unsaved edits.
+            onFinish = { store.save(store.load().copy(crossfadeSeconds = settings.crossfadeSeconds)) },
         )
+        val ahead = settings.tracksAhead
+        CountSlider(
+            title = R.string.tracks_ahead,
+            text =
+                if (ahead == 0) {
+                    stringResource(R.string.tracks_ahead_off)
+                } else {
+                    stringResource(R.string.tracks_ahead_count, ahead)
+                },
+            value = ahead,
+            max = MAX_TRACKS_AHEAD,
+            onChange = { onChange(settings.copy(tracksAhead = it)) },
+            onFinish = { store.save(store.load().copy(tracksAhead = settings.tracksAhead)) },
+        )
+    }
+}
+
+/** A whole number from 0 to [max], [text] saying what it means. */
+@Composable
+private fun CountSlider(
+    @StringRes title: Int,
+    text: String,
+    value: Int,
+    max: Int,
+    onChange: (Int) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(title)
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.bodySmall)
         Slider(
-            value = seconds.toFloat(),
+            value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
             onValueChangeFinished = onFinish,
-            valueRange = 0f..MAX_CROSSFADE_S.toFloat(),
-            steps = MAX_CROSSFADE_S - 1,
+            valueRange = 0f..max.toFloat(),
+            steps = max - 1,
             modifier = Modifier.semantics { contentDescription = label },
         )
     }
