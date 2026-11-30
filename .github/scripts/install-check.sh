@@ -906,12 +906,17 @@ python3 "$here/tap.py" "Строка поиска" || fail "No search field"
 adb shell input keyevent 123 $(printf '67 112 %.0s' $(seq 60))
 adb shell input text "Pink%sFloyd%sWish%sYou%sWere%sHere"
 python3 "$here/tap.py" "Найти" || fail "No search button"
+found=
 for _ in $(seq 20); do
   sleep 1
+  # As for the second album: the keyboard covers the rows below the first.
+  adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
+  found=yes
   python3 "$here/tap.py" "Pink Floyd · " && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
+[ -n "$found" ] || fail "The catalog shows no Wish You Were Here row in 20 s on the way back"
 returned=$(date +%s)
 playing=
 if await_tracks 60; then
