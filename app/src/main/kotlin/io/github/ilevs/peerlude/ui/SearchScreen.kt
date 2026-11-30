@@ -117,6 +117,7 @@ fun SearchScreen(
         Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations; a tap on an artist searches their albums.
         if (query.isBlank()) {
+            ClipboardLink(onLink)
             Suggestions(recs, catalog, onQuery = {
                 query = it
                 search()

@@ -111,6 +111,8 @@
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>
   <string name="share">Share</string>
+  <string name="share_text">Paste this link into the search field of Peerlude:\n%1$s</string>
+  <string name="open_copied_link">Open the copied link</string>
   <string name="dislike">Dislike: remove from the queue</string>
   <string name="repeat_off">Repeat off</string>
   <string name="repeat_all">Repeat queue</string>

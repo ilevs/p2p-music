@@ -106,6 +106,8 @@
   <string name="favorite_artists_hint">По ним и по лайкам подбираются рекомендации на вкладке поиска.</string>
   <string name="favorite_artists_change">Изменить</string>
   <string name="share">Поделиться</string>
+  <string name="share_text">Вставьте эту ссылку в строку поиска Peerlude:\n%1$s</string>
+  <string name="open_copied_link">Открыть скопированную ссылку</string>
   <string name="dislike">Не нравится: убрать из очереди</string>
   <string name="repeat_off">Повтор выключен</string>
   <string name="repeat_all">Повтор очереди</string>
