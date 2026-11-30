@@ -114,7 +114,6 @@ private fun LibraryList(
     ofArtist: (List<Album>) -> List<Album>,
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
-    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
