@@ -1172,6 +1172,38 @@ done
 grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
 metric vibe_next_to_sound_s "$started"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
+# The skip came seconds into the track: an early skip the vibe learns from (vibe_early_skip_rate).
+learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
+[ -n "$learned" ] || fail "The vibe learned nothing from the skip"
+echo "$learned" | awk '{ printf "METRIC vibe_early_skip_rate=%.2f\n", $3 / $5 }' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "::endgroup::"
+
+# ilia, 2026-11-30: "моя волна могла работать без интернета, на локальных треках". With the network off, the
+# vibe's next track comes from the tracks whole on the device (the local seeder's album above).
+echo "::group::My vibe offline"
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 5
+python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays offline"
+started=$(date +%s)
+sleep 1
+for _ in $(seq 60); do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
+  sleep 1
+done
+offline_log="$(adb logcat -d -s peerlude:I | grep -i vibe | tail -10)"
+adb shell svc wifi enable
+adb shell svc data enable
+echo "$offline_log"
+echo "$offline_log" | grep -qE 'vibe: offline, [1-9][0-9]* tracks on the device' ||
+  fail "The vibe did not take the device's tracks with the network off"
+grep -q 'text="Подбираю трек' ui.xml && fail "The vibe played nothing offline"
+grep -q 'content-desc="Пауза"' ui.xml || fail "The vibe played nothing offline"
+metric vibe_offline_next_to_sound_s "$started"
+# The network comes back before the next step's app start needs it.
+sleep 5
 echo "::endgroup::"
 
 # ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track

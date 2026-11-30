@@ -1,6 +1,12 @@
 package io.github.ilevs.peerlude.catalog
 
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 // Tempos in beats per minute, checked against the bpm Deezer gives each track.
 private val WAKING_UP_BPM = 90..120
@@ -123,8 +129,104 @@ internal fun dislikeKey(
     title: String,
 ) = normalize(artist) + "|" + titleKey(title)
 
-/** [artists] with fewer [disliked] tracks first; ties keep their order, so the shuffle stays. */
-internal fun byDislikes(
+// A skip later than this says nothing against the track: the user heard enough to judge it.
+internal const val EARLY_SKIP_MS = 30_000L
+
+// A disliked track counts as this many early skips against its artist.
+internal const val DISLIKE_WEIGHT = 3.0
+
+// A liked artist starts as if this many of their tracks were heard to the end.
+private const val LIKED_PRIOR = 3.0
+
+// From this many skips in a row the user browses: each skip says less (Meggetto et al., CIKM 2021).
+private const val BROWSING_RUN = 3
+private const val BROWSING_WEIGHT = 0.3
+
+/** What the user's listening says of an artist: tracks heard to the end ([plus]), skipped early or disliked ([minus]). */
+internal data class ArtistScore(
+    val plus: Double = 0.0,
+    val minus: Double = 0.0,
+)
+
+/** How much a skip at [positionMs] counts against the track, the [skipsInRow]th skip in a row; 0 after 30 s. */
+internal fun skipWeight(
+    positionMs: Long,
+    skipsInRow: Int,
+): Double =
+    when {
+        positionMs >= EARLY_SKIP_MS -> 0.0
+        skipsInRow >= BROWSING_RUN -> BROWSING_WEIGHT
+        else -> 1.0
+    }
+
+/**
+ * [artists] ordered by a draw from each one's Beta(1 + plus, 1 + minus) (Thompson sampling): an artist the user
+ * skips comes later, but not never, and an artist never heard gets a fair chance. [liked] artists start ahead.
+ */
+internal fun byTaste(
     artists: List<String>,
+    scores: Map<String, ArtistScore>,
+    liked: Set<String>,
+    random: Random = Random.Default,
+): List<String> =
+    artists
+        .map { artist ->
+            val key = normalize(artist)
+            val score = scores[key] ?: ArtistScore()
+            val prior = if (key in liked) LIKED_PRIOR else 0.0
+            artist to beta(1 + score.plus + prior, 1 + score.minus, random)
+        }.sortedByDescending { it.second }
+        .map { it.first }
+
+/** A draw from Beta([a], [b]), both at least 1, as the ratio of two Gamma draws. */
+internal fun beta(
+    a: Double,
+    b: Double,
+    random: Random,
+): Double {
+    val x = gamma(a, random)
+    return x / (x + gamma(b, random))
+}
+
+private const val THIRD = 1.0 / 3
+private const val NINE = 9.0
+private const val CUBE = 3
+
+// Marsaglia and Tsang's method, for a shape of at least 1.
+private fun gamma(
+    shape: Double,
+    random: Random,
+): Double {
+    val d = shape - THIRD
+    val c = 1 / sqrt(NINE * d)
+    while (true) {
+        val x = sqrt(-2 * ln(1 - random.nextDouble())) * cos(2 * PI * random.nextDouble())
+        val v = (1 + c * x).pow(CUBE)
+        if (v > 0 && ln(1 - random.nextDouble()) < x * x / 2 + d - d * v + d * ln(v)) return d * v
+    }
+}
+
+/** A track whole on the device, for the vibe without the internet: [open] opens its album in the player. */
+class LocalTrack(
+    val track: VibeTrack,
+    val fileIndex: Int,
+    val open: () -> Unit,
+)
+
+/**
+ * The vibe's offline stream from [tracks]: not [disliked], artists in [byTaste] order and taking turns, each
+ * artist's tracks shuffled.
+ */
+internal fun localStream(
+    tracks: List<VibeTrack>,
     disliked: Set<String>,
-): List<String> = artists.sortedBy { artist -> disliked.count { it.substringBefore('|') == normalize(artist) } }
+    scores: Map<String, ArtistScore>,
+    liked: Set<String>,
+    random: Random = Random.Default,
+): List<VibeTrack> {
+    val byArtist = tracks.filter { dislikeKey(it.artist, it.title) !in disliked }.groupBy { it.artist }
+    return byTaste(byArtist.keys.toList(), scores, liked, random)
+        .flatMap { byArtist.getValue(it).shuffled(random).withIndex() }
+        .sortedBy { it.index }
+        .map { it.value }
+}

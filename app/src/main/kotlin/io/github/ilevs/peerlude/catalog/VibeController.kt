@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -35,6 +36,7 @@ private const val ARTISTS_ASKED = 8
 private const val TRIES = 5
 private const val OPEN_TIMEOUT_MS = 60_000L
 private const val NANOS_IN_MS = 1_000_000
+private const val MS_IN_S = 1000
 private const val ACTIVITY = "activity"
 private const val TASTE = "taste"
 private const val MOOD = "mood"
@@ -46,6 +48,9 @@ private const val READY_FOR = "ready_for"
 
 // The user's "Не нравится" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
 private const val DISLIKED = "disliked"
+
+// What the vibe learned of each artist, as JSON {normalized artist: [plus, minus]}.
+private const val SCORES = "scores"
 
 // Tracks of a known tempo out of the asked one skipped before a pick gives up.
 private const val TEMPO_CHECKS = 10
@@ -75,6 +80,10 @@ class VibeController(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** The tracks whole on the device, played when there is no internet; main thread. */
+    private val localTracks: suspend () -> List<LocalTrack> = { emptyList() },
+    /** Whether the phone has a network with the internet. */
+    private val online: () -> Boolean = { true },
 ) {
     private val mutableState = MutableStateFlow(VibeState(settings = prefs.vibeSettings()))
     val state: StateFlow<VibeState> = mutableState.asStateFlow()
@@ -83,6 +92,19 @@ class VibeController(
     private var candidates = emptyList<VibeTrack>()
     private val played = mutableSetOf<Long>()
     private var job: Job? = null
+
+    // The stream's tracks come from the device: no internet when it was picked.
+    private var offline = false
+    private var local = emptyMap<Long, LocalTrack>()
+    private val scores = prefs.scores().toMutableMap()
+
+    // Whether the track playing was skipped or disliked, so its end does not count as heard; skips in a row.
+    private var judged = false
+    private var skipsInRow = 0
+
+    // The session's counts, for the log and the CI's vibe_early_skip_rate.
+    private var heard = 0
+    private var earlySkips = 0
 
     // The first track, picked and its opening fetched before the tap; see prepare.
     private var ready: VibeTrack? =
@@ -104,7 +126,14 @@ class VibeController(
         stream.player.addListener(
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED && state.value.isOn) next()
+                    if (playbackState != Player.STATE_ENDED || !state.value.isOn) return
+                    // A disliked track is taken out of the queue, which ends it too.
+                    state.value.track?.takeUnless { judged }?.let {
+                        skipsInRow = 0
+                        heard++
+                        learn(it.artist, plus = 1.0)
+                    }
+                    next()
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -138,6 +167,38 @@ class VibeController(
         next()
     }
 
+    /**
+     * The user's skip of the track playing: one in the first 30 s counts against its artist, less in a run of skips.
+     * The next track plays.
+     */
+    fun skip() {
+        val track = state.value.track
+        if (track != null && !judged && !state.value.isLoading) {
+            judged = true
+            val position = stream.player.currentPosition
+            val weight = skipWeight(position, ++skipsInRow)
+            if (position < EARLY_SKIP_MS) earlySkips++
+            log.info { "vibe skip «${track.artist}» at ${position / MS_IN_S} s, weight $weight" }
+            if (weight > 0) learn(track.artist, minus = weight)
+        }
+        next()
+    }
+
+    // Adds to what the vibe knows of the artist, kept over restarts.
+    private fun learn(
+        artist: String,
+        plus: Double = 0.0,
+        minus: Double = 0.0,
+    ) {
+        val key = normalize(artist)
+        val score = scores[key] ?: ArtistScore()
+        scores[key] = ArtistScore(score.plus + plus, score.minus + minus)
+        prefs.edit { putString(SCORES, scores.toJson()) }
+        val judgedTracks = heard + earlySkips
+        // The CI reads the last line: vibe_early_skip_rate.
+        log.info { "vibe learned «$key» ${scores[key]}; early skips $earlySkips of $judgedTracks" }
+    }
+
     /** Ends the stream; [message] tells the user why, when the vibe stopped by itself. */
     fun stop(message: String? = null) {
         job?.cancel()
@@ -166,7 +227,8 @@ class VibeController(
      * The pick is kept over restarts, and the opening stays on the device with the cache.
      */
     fun prepare() {
-        if (state.value.isOn || preparing?.isActive == true) return
+        // Offline the device's tracks play at once: nothing to fetch ahead.
+        if (state.value.isOn || preparing?.isActive == true || !online()) return
         preparing =
             scope.launch {
                 val started = System.nanoTime()
@@ -202,6 +264,8 @@ class VibeController(
         val key = dislikeKey(track?.artist ?: artist, track?.title ?: title)
         log.info { "vibe dislike $key" }
         prefs.edit { putStringSet(DISLIKED, prefs.disliked() + key) }
+        if (track != null) judged = true
+        learn(track?.artist ?: artist, minus = DISLIKE_WEIGHT)
     }
 
     /** Skips to the next track of the stream. */
@@ -212,9 +276,11 @@ class VibeController(
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
                     val track =
-                        ready?.takeIf { it.id !in played }
+                        ready?.takeIf { it.id !in played && online() }
                             ?: pick()
-                            ?: return@launch stop(text(R.string.vibe_no_tracks))
+                            ?: return@launch stop(
+                                text(if (offline) R.string.vibe_offline_empty else R.string.vibe_no_tracks),
+                            )
                     ready = null
                     played += track.id
                     if (playTrack(track)) {
@@ -238,12 +304,20 @@ class VibeController(
         val started = System.nanoTime()
         // Set before the open, so the album change does not read as the user's own.
         mutableState.update { it.copy(track = track) }
-        catalog.open(track.album)
+        judged = false
+        val onDevice = local[track.id]
+        onDevice?.open?.invoke() ?: catalog.open(track.album)
         val opened =
             withTimeoutOrNull(OPEN_TIMEOUT_MS) {
                 stream.state.first { it.albumId != track.album.id || !it.isLoading }
             }?.takeIf { it.albumId == track.album.id }
-        val match = opened?.let { matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files) }
+        val match =
+            opened?.let {
+                onDevice?.let { found ->
+                    it.files.firstOrNull { file -> file.index == found.fileIndex }?.let(::TrackMatch)
+                }
+                    ?: matchTrack(track.artist, track.title, it.torrentName.orEmpty(), it.files)
+            }
         val ms = (System.nanoTime() - started) / NANOS_IN_MS
         // The CI checks the player names this album and its artist.
         val album = "${track.album.artist} — ${track.album.title}"
@@ -254,6 +328,14 @@ class VibeController(
 
     private suspend fun pick(): VibeTrack? {
         val settings = state.value.settings
+        if (offline == online()) {
+            offline = !offline
+            candidates = emptyList()
+        }
+        if (offline) {
+            if (upNext == null) candidates = onDevice()
+            return upNext
+        }
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
@@ -269,13 +351,26 @@ class VibeController(
         return picked
     }
 
+    // The tracks whole on the device, ordered as the vibe learned; without the internet, so no tempo is checked.
+    private suspend fun onDevice(): List<VibeTrack> {
+        local = localTracks().associateBy { it.track.id }
+        val tracks = localStream(local.values.map { it.track }, prefs.disliked(), scores, likedArtists())
+        // The CI checks this line when the network is off.
+        log.info { "vibe: offline, ${tracks.size} tracks on the device" }
+        return tracks
+    }
+
+    private fun likedArtists() =
+        catalog.state.value.likedArtists
+            .mapTo(HashSet()) { normalize(it.artist) }
+
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
         coroutineScope {
             val disliked = prefs.disliked()
-            byDislikes(artists(settings.taste).shuffled(), disliked)
+            byTaste(artists(settings.taste).shuffled(), scores, likedArtists())
                 .take(ARTISTS_ASKED)
                 .map { artist ->
                     async {
@@ -343,6 +438,19 @@ internal fun SharedPreferences.readyTrack(): VibeTrack? =
     }
 
 private fun SharedPreferences.disliked(): Set<String> = getStringSet(DISLIKED, null).orEmpty()
+
+// Broken or older data is no data: the vibe learns anew. Not private: read in the class's initializer.
+internal fun SharedPreferences.scores(): Map<String, ArtistScore> =
+    runCatching {
+        val json = JSONObject(getString(SCORES, null) ?: "{}")
+        json.keys().asSequence().associateWith {
+            val pair = json.getJSONArray(it)
+            ArtistScore(pair.getDouble(0), pair.getDouble(1))
+        }
+    }.getOrDefault(emptyMap())
+
+private fun Map<String, ArtistScore>.toJson() =
+    JSONObject(mapValues { JSONArray(listOf(it.value.plus, it.value.minus)) }).toString()
 
 // Not private: read in the class's initializer, and lint forbids synthetic accessors.
 internal fun SharedPreferences.vibeSettings() =

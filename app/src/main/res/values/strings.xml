@@ -196,5 +196,6 @@
   <string name="vibe_other_languages">In other languages</string>
   <string name="vibe_no_words">No words</string>
   <string name="vibe_no_tracks">No tracks found for this vibe</string>
+  <string name="vibe_offline_empty">No internet, and no tracks whole on the device yet</string>
   <string name="vibe_no_albums">Could not play the vibe’s tracks: the trackers have none of their albums</string>
 </resources>
