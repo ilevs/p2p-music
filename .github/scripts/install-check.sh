@@ -1153,6 +1153,9 @@ await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | ta
 metric vibe_play_to_sound_s "$started"
 adb exec-out screencap -p > screen-vibe.png
 frame_cost vibe_playing
+# The aura moving to the music, for the PR and the owner: 8 s of the screen, printed like the screenshots.
+adb shell screenrecord --time-limit 8 --size 360x800 --bit-rate 1500000 /sdcard/vibe.mp4 || true
+adb pull /sdcard/vibe.mp4 vibe.mp4 > /dev/null 2>&1 && echo "VIDEO vibe.mp4 base64: $(base64 -w0 vibe.mp4)"
 echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
 started=$(date +%s)
