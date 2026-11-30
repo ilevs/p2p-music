@@ -303,14 +303,18 @@ class StreamController(
         return queueItems().indexOfFirst { it.mediaId == playing }.takeIf { it >= 0 }
     }
 
-    fun play(file: AudioFile) {
+    /** Plays [file] and the album's tracks after it, or the [alone] file (a track of "Мой вайб"). */
+    fun play(
+        file: AudioFile,
+        alone: Boolean = false,
+    ) {
         val items = queueItems()
-        if (items.isEmpty()) return
-        val files = state.value.files
+        val at = state.value.files.indexOf(file)
+        if (at !in items.indices) return
         startClock = SystemClock.elapsedRealtime()
         seekClock = 0L
         mutableState.update { it.copy(startupMs = null, error = null) }
-        player.setMediaItems(items, files.indexOf(file), 0L)
+        if (alone) player.setMediaItem(items[at]) else player.setMediaItems(items, at, 0L)
         player.prepare()
         player.play()
     }

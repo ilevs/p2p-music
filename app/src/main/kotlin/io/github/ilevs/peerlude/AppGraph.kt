@@ -24,6 +24,7 @@ import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.catalog.MusicBrainz
 import io.github.ilevs.peerlude.catalog.RecommendController
 import io.github.ilevs.peerlude.catalog.Tracklists
+import io.github.ilevs.peerlude.catalog.VibeController
 import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekStalledException
 import io.github.ilevs.peerlude.engine.TorrentEngine
@@ -184,6 +185,9 @@ class AppGraph(
             scope,
             io,
         )
+
+    val vibe =
+        VibeController(recs, catalog, stream, context.getSharedPreferences("vibe", Context.MODE_PRIVATE), scope, io)
 
     private fun playerBuilder(
         context: Context,

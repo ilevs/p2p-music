@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -44,17 +45,22 @@ private enum class Tab(
 ) {
     Library(R.string.tab_library, Icons.Filled.Favorite),
     Search(R.string.tab_search, Icons.Filled.Search),
+    Vibe(R.string.tab_vibe, Icons.Filled.Star),
     Settings(R.string.tab_settings, Icons.Filled.Settings),
 }
 
 /** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug and taste poll. */
 private enum class Screen { Album, Player, ArtistPage, Debug, Artists }
 
-/** The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album. */
+/**
+ * The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album, and of
+ * [players] (taps on the system's media card or notification) the full player.
+ */
 @Composable
 fun MainScreen(
     graph: AppGraph,
     links: Int,
+    players: Int,
     modifier: Modifier = Modifier,
 ) {
     val recs by graph.recs.state.collectAsState()
@@ -71,7 +77,7 @@ fun MainScreen(
             modifier = modifier.safeDrawingPadding(),
         )
     } else {
-        Tabs(graph, links, modifier)
+        Tabs(graph, links, players, modifier)
     }
 }
 
@@ -79,6 +85,7 @@ fun MainScreen(
 private fun Tabs(
     graph: AppGraph,
     links: Int,
+    players: Int,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Search) }
@@ -94,6 +101,7 @@ private fun Tabs(
         screens = emptyList()
     }
     LaunchedEffect(links) { if (links > 0) open(Screen.Album) }
+    LaunchedEffect(players) { if (players > 0) open(Screen.Player) }
     BackHandler(enabled = top != null) { screens = screens.dropLast(1) }
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -220,6 +228,10 @@ private fun TabContent(
                 },
                 modifier = modifier,
             )
+        }
+
+        Tab.Vibe -> {
+            VibeScreen(graph.vibe, modifier = modifier)
         }
 
         Tab.Settings -> {

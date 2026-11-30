@@ -323,8 +323,14 @@ for _ in $(seq 10); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && break
 done || fail "The tracks on the device do not list a track downloaded whole"
-python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
-adb shell input text "02"
+# A slow emulator drops keys typed before the field has focus (API 37.0): tap and type again until it shows.
+for _ in 1 2 3; do
+  python3 "$here/tap.py" "Поиск в библиотеке" || fail "No library search field"
+  sleep 2
+  adb shell input text "02"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -q 'text="02"' && break
+done
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
 # Not track 1: the player bar names the track last played. Polled: the 16 KB-page emulator filters slower than 2 s.
 filtered=
@@ -339,6 +345,18 @@ cached_tapped=$(date +%s)
 python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
 await_length "1:30" "A track on the device does not play offline"
 echo "METRIC cached_track_tap_to_sound_s=$(($(date +%s) - cached_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# A 320 dp wide screen, the narrowest phones and head units: the chips stay on one line each.
+width="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
+adb shell wm density $((width / 2))
+sleep 3
+python3 "$here/tap.py" "Библиотека" > /dev/null
+sleep 1
+narrow_ok=yes
+python3 "$here/one-line.py" "Альбомы" "Исполнители" "На устройстве" || narrow_ok=
+adb exec-out screencap -p > screen-narrow.png
+adb shell wm density reset
+sleep 3
+[ -n "$narrow_ok" ] || fail "On a 320 dp screen the library chips wrap their labels"
 echo "::endgroup::"
 
 # Ubuntu's swarm: thousands of real peers from the internet, legal. The magnet carries no metadata, so the
@@ -464,6 +482,38 @@ if [ -n "$match" ]; then
   echo "METRIC track_match_ms=$(echo "$match" | sed -E 's|.* in ([0-9]+) ms|\1|')" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 adb exec-out screencap -p > screen-album.png
+# ilia, 2026-11-29: a tap on the system's media card (the notification shade) opens the app on the full player.
+# The card shows the session's title: "description=<title>, <artist>, <album>" (the bar merges its texts away).
+title="$(adb shell dumpsys media_session | grep -o 'description=[^,]*' | sed 's/^description=//' | grep -vx null | head -1)"
+# API 27 prints no description there: our media notification's title then, not the system's ones above it.
+[ -n "$title" ] || title="$(adb shell dumpsys notification --noredact |
+  awk -v pkg="pkg=$package" 'index($0, "NotificationRecord") { ours = index($0, pkg) > 0 } ours && /android.title=/' |
+  grep -o 'android.title=String ([^)]*' | sed 's/^.*(//' | head -1)"
+[ -n "$title" ] || {
+  adb shell dumpsys media_session | grep -iE 'metadata|description' | head -10
+  fail "No track title in the media session"
+}
+echo "Media card title: $title"
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb shell cat /sdcard/ui.xml | grep -o "<node [^>]*text=\"$title[^>]*" | grep -oE '(package|bounds)="[^"]*"' | tr '\n' ' ' || true; echo
+python3 "$here/tap.py" "$title" || {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
+  adb shell cmd statusbar collapse
+  fail "No media card for «$title» in the notification shade"
+}
+carded=$(date +%s)
+await_desc "Свернуть плеер" 10 || {
+  adb exec-out screencap -p > screen-media-card.png
+  adb shell dumpsys activity activities | grep -E 'mResumedActivity|mFocusedActivity' | head -3
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "A tap on the media card did not open the full player"
+}
+metric media_card_to_player_s "$carded"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
+await_desc "Открыть плеер" 10 || fail "Collapsing the player did not return to the album"
 # The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
 await_desc "В мои альбомы: Pink Floyd" 10 || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
@@ -958,6 +1008,32 @@ cat scenario.log
 grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 [ "$scenario" -eq 0 ] || fail "The listening scenario failed"
 adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
+echo "::endgroup::"
+
+# "Мой вайб": one tap plays a stream of tracks by the user's favorite artists (Pink Floyd from the poll), each from
+# its album's release; "Дальше" skips to the next one.
+echo "::group::My vibe"
+await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
+python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
+await_text "Слушать" 10 || fail "No play button on the vibe tab"
+python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
+python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
+started=$(date +%s)
+await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
+metric vibe_play_to_sound_s "$started"
+adb exec-out screencap -p > screen-vibe.png
+python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+started=$(date +%s)
+sleep 1
+for _ in $(seq 240); do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  ! grep -q 'text="Подбираю трек' ui.xml && grep -q 'content-desc="Пауза"' ui.xml && break
+  sleep 1
+done
+grep -q 'text="Подбираю трек' ui.xml && { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe's next track did not play"; }
+metric vibe_next_to_sound_s "$started"
+adb logcat -d -s peerlude:I | grep -i vibe | tail -10
 echo "::endgroup::"
 
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album

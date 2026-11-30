@@ -64,7 +64,8 @@ jobs:
     name: Install, launch, play (API ${{ matrix.api }} ${{ matrix.target }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The listening scenario and "Мой вайб" play live releases: about 40 min on a slow emulator.
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:

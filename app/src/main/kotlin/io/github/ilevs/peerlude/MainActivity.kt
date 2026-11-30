@@ -17,13 +17,16 @@ class MainActivity : ComponentActivity() {
     // Counts the links opened, so the screen shows the opened album each time.
     private val links = mutableIntStateOf(0)
 
+    // Counts the taps on the system's media card, so each one shows the full player.
+    private val players = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) openLink(intent)
         setContent {
             PeerludeTheme {
-                MainScreen(graph, links.intValue)
+                MainScreen(graph, links.intValue, players.intValue)
             }
         }
     }
@@ -41,8 +44,14 @@ class MainActivity : ComponentActivity() {
 
     // A magnet, a slsk:// link or a shared page link: the album opens and the shared track plays.
     private fun openLink(intent: Intent?) {
+        if (intent?.action == SHOW_PLAYER) players.intValue++
         val target = intent?.dataString?.let(::linkTarget) ?: return
         graph.stream.open(target)
         links.intValue++
+    }
+
+    companion object {
+        /** The action of the media card's tap (ilia, 2026-11-29): the app opens on the full player. */
+        const val SHOW_PLAYER = "io.github.ilevs.peerlude.SHOW_PLAYER"
     }
 }
