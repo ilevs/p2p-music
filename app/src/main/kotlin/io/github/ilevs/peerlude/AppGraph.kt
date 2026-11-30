@@ -182,6 +182,7 @@ class AppGraph(
             scope,
             io,
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
+            findTracks = deezer::searchTracks,
         )
     val lyrics = LrcLib(catalogClient)
 

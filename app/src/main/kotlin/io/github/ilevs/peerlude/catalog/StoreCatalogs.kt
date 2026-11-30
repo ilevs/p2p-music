@@ -31,6 +31,18 @@ class Deezer(
         return parseDeezerAlbums(getText(client, url, "Deezer"), albumsFirst)
     }
 
+    /** Tracks named in [query], each with the album that holds it. */
+    fun searchTracks(query: String): List<FoundTrack> {
+        val url =
+            baseUrl
+                .newBuilder()
+                .addPathSegments("search/track")
+                .addQueryParameter("q", query)
+                .addQueryParameter("limit", PAGE_SIZE)
+                .build()
+        return parseDeezerFoundTracks(getText(client, url, "Deezer"))
+    }
+
     /** The track names of Deezer's album [id], in order. */
     fun tracks(id: String): List<String> {
         val url =
@@ -104,6 +116,33 @@ class Discogs(
 }
 
 private const val MAX_TRACKS = "200"
+
+/** A track the catalog found, with the album to open for it. */
+data class FoundTrack(
+    val title: String,
+    val album: Album,
+)
+
+internal fun parseDeezerFoundTracks(json: String): List<FoundTrack> {
+    val root = JSONObject(json)
+    root.optJSONObject("error")?.let { throw IOException("Deezer: ${it.optString("message")}") }
+    val data = root.getJSONArray("data")
+    return (0 until data.length()).map(data::getJSONObject).mapNotNull { track ->
+        val album = track.optJSONObject("album") ?: return@mapNotNull null
+        FoundTrack(
+            // The same name the album's track list has, so the tap finds the track among the album's files.
+            title = track.optString("title"),
+            album =
+                Album(
+                    id = "deezer:${album.getLong("id")}",
+                    title = storeTitle(album.optString("title")),
+                    artist = track.optJSONObject("artist")?.optString("name").orEmpty(),
+                    year = "",
+                    cover = album.optString("cover_medium"),
+                ),
+        )
+    }
+}
 
 internal fun parseDeezerTracks(json: String): List<String> {
     val root = JSONObject(json)

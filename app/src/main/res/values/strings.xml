@@ -45,6 +45,7 @@
   <string name="releases">Releases</string>
   <string name="top">Top</string>
   <string name="artists">Artists</string>
+  <string name="tracks">Tracks</string>
   <string name="artist">Artist</string>
   <string name="clear">Reset</string>
   <string name="library_search_field">Library search</string>

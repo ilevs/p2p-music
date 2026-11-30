@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.catalog.FoundTrack
 import io.github.ilevs.peerlude.catalog.RecommendController
+import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.normalize
 import io.github.ilevs.peerlude.playback.linkTarget
 import io.github.ilevs.peerlude.search.SearchController
@@ -44,14 +47,15 @@ private const val CATALOG_PAUSE_MS = 500L
 private const val POPULAR_SHOWN = 10
 private val ARTIST_TILE_WIDTH = 104.dp
 
-/** What the results show: the artists named in the query and then albums, the albums alone, or their artists. The
- * trackers' raw releases are on the debug screen. */
+/** What the results show: the artists named in the query and then albums, the albums alone, their artists, or the
+ * tracks. The trackers' raw releases are on the debug screen. */
 private enum class Kind(
     @param:StringRes val title: Int,
 ) {
     Top(R.string.top),
     Albums(R.string.albums),
     Artists(R.string.artists),
+    Tracks(R.string.tracks),
 }
 
 /** Albums from the catalog, the app picks the release; a pasted link opens. */
@@ -63,13 +67,13 @@ fun SearchScreen(
     onAlbum: (Album) -> Unit,
     onArtist: (String) -> Unit,
     onLink: (String) -> Unit,
+    onTrack: (FoundTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalog.state.collectAsState()
     val state by controller.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.Top) }
-    val message = catalogState.message
     val keyboard = LocalSoftwareKeyboardController.current
     // What the results are for.
     var searched by rememberSaveable { mutableStateOf("") }
@@ -90,7 +94,7 @@ fun SearchScreen(
         if (query.isNotBlank()) {
             controller.rememberQuery(query.trim())
             // Typed on, it is searched already; again only after a failure, as MusicBrainz's 503.
-            if (searched != query.trim() || message != null) find()
+            if (searched != query.trim() || catalogState.message != null) find()
         }
     }
     Column(
@@ -99,7 +103,7 @@ fun SearchScreen(
     ) {
         PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
         KindChips(kind, onKind = { kind = it })
-        Status(catalogState.isLoading, message)
+        Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations and what was searched for before; a tap searches it again.
         if (query.isBlank()) {
             Suggestions(recs, catalog, state.queries, onQuery = {
@@ -108,14 +112,19 @@ fun SearchScreen(
             }, onAlbum = onAlbum, modifier = Modifier.weight(1f))
         } else {
             SearchResults(
-                albums = catalogState.albums.takeIf { kind != Kind.Artists }.orEmpty(),
+                albums = catalogState.albums.takeIf { kind == Kind.Top || kind == Kind.Albums }.orEmpty(),
                 artists = artists(kind, catalogState.albums, query),
+                tracks = catalogState.foundTracks.takeIf { kind == Kind.Tracks }.orEmpty(),
                 onArtist = onArtist,
                 catalog = catalog,
                 onAlbum = {
                     // Typed on without the search key, the query goes to the history once it led somewhere.
                     controller.rememberQuery(query.trim())
                     onAlbum(it)
+                },
+                onTrack = {
+                    controller.rememberQuery(query.trim())
+                    onTrack(it)
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -164,7 +173,7 @@ private fun artists(
                 .take(1)
         }
 
-        Kind.Albums -> {
+        Kind.Albums, Kind.Tracks -> {
             emptyList()
         }
     }
@@ -244,11 +253,22 @@ private fun SearchResults(
     onArtist: (String) -> Unit,
     catalog: CatalogController,
     onAlbum: (Album) -> Unit,
+    tracks: List<FoundTrack>,
+    onTrack: (FoundTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
     LazyColumn(modifier = modifier) {
         artistItems(artists, state.likedArtists.map { it.artist }.toSet(), onArtist) { catalog.toggleLike(it, true) }
         albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike)
+        items(tracks, key = { "track/${it.album.id}/${it.title}" }) { track ->
+            TwoLineRow(
+                title = track.title,
+                details = "${track.album.artist} · ${track.album.title}",
+                onClick = { onTrack(track) },
+                coverUrl = track.album.coverUrl,
+            )
+            HorizontalDivider()
+        }
     }
 }
