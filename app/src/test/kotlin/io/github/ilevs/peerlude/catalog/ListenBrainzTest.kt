@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude.catalog
 
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,7 +66,7 @@ class ListenBrainzTest {
                         client
                             .newCall(okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
                             .execute()
-                            .use { it.body!!.string() }
+                            .use { checkNotNull(it.body).string() }
                     }.getOrElse { "{}" }
                 val obj = runCatching { org.json.JSONObject(json) }.getOrElse { org.json.JSONObject() }
                 val ids = obj.keys().asSequence().filter { it != seed }.toList()
@@ -73,7 +74,7 @@ class ListenBrainzTest {
                 if (ids.isEmpty()) continue
                 val body =
                     org.json.JSONObject().put("artist_mbids", org.json.JSONArray(ids)).toString()
-                val pop =
+                val answer =
                     runCatching {
                         client
                             .newCall(
@@ -81,21 +82,22 @@ class ListenBrainzTest {
                                     .Builder()
                                     .url("https://api.listenbrainz.org/1/popularity/artist")
                                     .header("User-Agent", USER_AGENT)
-                                    .post(okhttp3.RequestBody.create(null, body))
+                                    .post(body.toRequestBody())
                                     .build(),
                             ).execute()
-                            .use { it.body!!.string() }
+                            .use { checkNotNull(it.body).string() }
                     }.getOrElse { "[]" }
-                println("explore pop answer head: ${pop.take(200)}")
+                println("explore pop answer head: ${answer.take(200)}")
                 runCatching {
-                    val arr = org.json.JSONArray(pop)
+                    val arr = org.json.JSONArray(answer)
                     for (i in 0 until arr.length()) users += arr.getJSONObject(i).optLong("total_user_count", -1)
                 }
             }
             val sorted = users.filter { it >= 0 }.sorted()
             val median = sorted.getOrNull(sorted.size / 2)
             val under1k = sorted.count { it < 1000 }
-            println("EXPLORE mode=$mode pop=$pop artists=${names.size} median_users=$median under_1k=$under1k/${sorted.size}")
+            println("EXPLORE mode=$mode pop=$pop artists=${names.size} median_users=$median")
+            println("EXPLORE under_1k=$under1k/${sorted.size}")
             println("EXPLORE names $mode $pop: ${names.take(40)}")
         }
     }
