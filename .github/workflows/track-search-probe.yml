@@ -1,0 +1,15 @@
+name: track-search-probe
+
+# Research probe for the track-search report; lives only on its branch, not for main.
+on:
+  push:
+    branches: [claude/project-thread-y6979v]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 probe/track_search_probe.py | tee probe.log
+      - run: grep '^METRIC' probe.log >> "$GITHUB_STEP_SUMMARY" || true
