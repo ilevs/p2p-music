@@ -27,6 +27,7 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.KaraokeState
 import io.github.ilevs.peerlude.playback.StreamController
+import io.github.ilevs.peerlude.playback.shareLink
 import io.github.ilevs.peerlude.playback.shareTarget
 import java.util.logging.Logger
 
@@ -38,8 +39,8 @@ private val MODE_HEIGHT = 48.dp
 private val log = Logger.getLogger("peerlude")
 
 /**
- * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link, nothing else.
- * Peerlude opens either from a tap or pasted into the search.
+ * Shares the track playing as a page link around its release's magnet pointing at it, or its `slsk://` link.
+ * Peerlude opens it from a tap, or pasted into the search.
  */
 @Composable
 internal fun ShareButton(
@@ -50,10 +51,10 @@ internal fun ShareButton(
     val title = stringResource(R.string.share)
     IconButton(
         onClick = {
-            val target = controller.shareTarget()
-            log.info { "share: $target" }
-            if (target == null) return@IconButton
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, target)
+            val link = controller.shareTarget()?.let(::shareLink)
+            log.info { "share: $link" }
+            if (link == null) return@IconButton
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
             context.startActivity(Intent.createChooser(send, title))
         },
         modifier = modifier,

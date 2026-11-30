@@ -41,6 +41,12 @@ fun StreamController.shareTarget(): String? {
  */
 fun linkTarget(text: String): String? = LinkPattern.find(text.replace("&amp;", "&"))?.value
 
+/**
+ * The link to share for [target]: a static page (docs/open on GitHub Pages) that opens Peerlude. Browsers and
+ * messengers open https links, not magnet: or slsk:, and the part after "#" never leaves the phone.
+ */
+fun shareLink(target: String): String = "https://ilevs.github.io/p2p-music/open/#$target"
+
 /** [magnet] pointing at its file [index]: BEP 53 "select only", which torrent clients read too. */
 fun magnetOfFile(
     magnet: String,
