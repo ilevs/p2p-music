@@ -214,13 +214,16 @@ else
   echo "::warning::No new releases for Pink Floyd and similar artists"
 fi
 adb exec-out screencap -p > screen-recommendations.png
-# Albums of the recommended artists, under them: on a short screen a swipe brings the header in.
+# Albums of the recommended artists, under them: on a short screen small swipes bring the header in (half a screen
+# went past it on API 35).
 await_unheard() {
-  await_text "Вы ещё не слушали" "$1" && return 0
   size=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
   x=$((${size%x*} / 2)) h=${size#*x}
-  adb shell input swipe "$x" $((h * 3 / 4)) "$x" $((h / 4)) 500
-  await_text "Вы ещё не слушали" 5
+  for i in $(seq "$1"); do
+    await_text "Вы ещё не слушали" 1 && return 0
+    [ $((i % 3)) -eq 0 ] && adb shell input swipe "$x" $((h * 2 / 3)) "$x" $((h / 2)) 500
+  done
+  return 1
 }
 await_unheard 30 || fail "No albums of the recommended artists the user has not heard"
 metric poll_to_unheard_s "$done_at"
