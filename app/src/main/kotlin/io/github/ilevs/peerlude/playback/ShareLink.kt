@@ -13,6 +13,7 @@ import io.github.ilevs.peerlude.text
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.util.logging.Logger
 
 private const val SLSK = "slsk://"
 private val LinkPattern = Regex("(magnet:\\?|slsk://)\\S+")
@@ -21,6 +22,10 @@ private val NotWord = Regex("[^\\p{L}\\p{N}]+")
 
 private const val QUERY_WORDS = 3
 private const val MIN_WORD = 3
+
+// Answers can be slow right after a login, as when a link starts the app: each round is two searches.
+private const val LINK_ROUNDS = 2
+private val log = Logger.getLogger("peerlude")
 
 /** What to share of the track playing: its release's magnet pointing at it, or its `slsk://` link. */
 fun StreamController.shareTarget(): String? {
@@ -99,15 +104,21 @@ internal fun soulseekFolder(
             .take(QUERY_WORDS)
             .joinToString(" ")
             .ifEmpty { name }
-    val inFolder = { found: List<SoulseekFile> ->
-        found.filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
-    }
     // The owner's shares first, then everyone's: neither answered every time in CI (2026-11-30). The parent
     // folder (often the artist) leads the second query, as one query holds the answers of one search only.
     val parent = folder.substringBeforeLast('\\', "").substringAfterLast('\\').replace(NotWord, " ")
+    val find = { query: String, by: String? ->
+        val found = soulseek.search(query, by) { answers -> answers.any { it.user == owner && it.folder == folder } }
+        val owners = found.count { it.user == owner }
+        log.info { "slsk link «$query» of ${by ?: "everyone"}: ${found.size} answers, $owners of $owner" }
+        found.filter { it.user == owner && it.folder == folder && isAudioFile(it.name) }
+    }
     val files =
-        inFolder(soulseek.search(words, owner) { inFolder(it).isNotEmpty() })
-            .ifEmpty { inFolder(soulseek.search("$parent $words".trim()) { inFolder(it).isNotEmpty() }) }
+        (1..LINK_ROUNDS)
+            .asSequence()
+            .map { find(words, owner).ifEmpty { find("$parent $words".trim(), null) } }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
             .sortedBy { it.path }
     if (files.isEmpty()) throw IOException(text(R.string.link_soulseek_gone, owner, name))
     files.sortedBy { it.path != path }.forEach { runCatching { soulseek.download(it) } }

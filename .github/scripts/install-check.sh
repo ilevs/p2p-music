@@ -1405,6 +1405,7 @@ for _ in $(seq 60); do
 done
 if [ -z "$playing" ]; then
   adb exec-out screencap -p > screen-slsk-link.png
+  adb logcat -d -s peerlude:I | grep "slsk link" || true
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A shared slsk:// link does not play its track"
 fi
