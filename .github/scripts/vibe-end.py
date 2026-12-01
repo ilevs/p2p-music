@@ -65,6 +65,18 @@ def seek_near_end():
             if duration and position >= duration * (SEEK_TO - 0.1):
                 return True
     print("\n".join(line for line in adb("logcat", "-d", "-s", "peerlude:I").splitlines() if "seek to" in line))
+    # The slider did not seek: the media session's fast forward (15 s a press) gets there without the screen.
+    for _ in range(3):
+        spot = re.findall(r"(\d+):(\d+)", (slider() or ET.Element("node")).get("content-desc", ""))
+        if len(spot) != 2:
+            break
+        position, duration = (int(m) * 60 + int(s) for m, s in spot)
+        print("Fast forward from:", spot)
+        if duration and position >= duration * (SEEK_TO - 0.1):
+            return True
+        for _ in range(max(1, int((duration * SEEK_TO - position) // 15))):
+            adb("shell", "input", "keyevent", "KEYCODE_MEDIA_FAST_FORWARD")
+        time.sleep(2)
     for n in nodes():
         print(n.get("class"), repr(n.get("content-desc")), repr(n.get("text")), n.get("bounds"), n.get("enabled"))
     return False
