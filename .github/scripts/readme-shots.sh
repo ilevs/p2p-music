@@ -45,6 +45,7 @@ find_album() {
     sleep 3; tap "$2" && break
   done
 }
+tap "=Search"; sleep 15; shot search
 find_album "Radiohead%sOK%sComputer" "Radiohead · 1997"; sleep 10; adb shell input keyevent 4; sleep 2
 find_album "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon" "Pink Floyd · 1973"
 for _ in $(seq 120); do
@@ -57,12 +58,7 @@ wait_for 'content-desc="Pause"' 120
 tap "Add to my albums" || texts
 sleep 8; shot album
 tap "Open the player"; sleep 25; shot player
-tap "Expand the lyrics" && { sleep 3; shot lyrics-full; tap "Collapse the lyrics"; sleep 2; }
 tap "=Pink Floyd"; sleep 15; shot artist
-adb shell input keyevent 4; sleep 2
-tap "=Search"; sleep 3
-adb shell input keyevent 4; sleep 2
-tap "=Search"; sleep 10; shot search
 tap "=Library"; sleep 8; shot library
 tap "=My vibe"; sleep 5; shot vibe-after
 ls -la raw-screens
