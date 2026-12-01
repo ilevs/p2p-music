@@ -41,6 +41,11 @@ private const val KEY_INTERVAL_S = 2
 private const val SEGMENT_US = 2_000_000L
 private const val SEGMENTS_KEPT = 6
 private const val US_PER_S = 1_000_000L
+private const val MS_PER_S = 1_000L
+private const val MS_PER_MINUTE = 60_000L
+private const val SECONDS_PER_MINUTE = 60L
+private const val BAR_HEIGHT = 8f
+private const val SILENCE_SLACK_MS = 500L
 private const val NS_PER_MS = 1_000_000L
 private const val PCM_QUEUE = 256
 private const val CLIENT_QUEUE = 4_096
@@ -74,6 +79,7 @@ data class Scene(
     val positionMs: Long = 0,
     val atMs: Long = 0,
     val isPlaying: Boolean = false,
+    val durationMs: Long = 0,
 )
 
 /**
@@ -252,6 +258,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         private var config = ByteArray(0)
         private var frames = 0L
         private var nextVideoUs = 0L
+        private var clockStartMs = 0L
 
         @Volatile
         private var isRunning = true
@@ -312,7 +319,9 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             try {
                 open()
                 while (isRunning && SystemClock.elapsedRealtime() - requestedAt < IDLE_MS) {
-                    pcm.poll(POLL_MS, TimeUnit.MILLISECONDS)?.let(::encodeAudio)
+                    val bytes = pcm.poll(POLL_MS, TimeUnit.MILLISECONDS)
+                    if (bytes != null && clockStartMs == 0L) clockStartMs = SystemClock.elapsedRealtime()
+                    if (bytes != null) encodeAudio(bytes) else fillSilence()
                     drainAudio()
                     drainVideo()
                     val now = SystemClock.elapsedRealtime()
@@ -336,6 +345,15 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
                 runCatching { video.release() }
                 runCatching { surface.release() }
             }
+        }
+
+        // A live stream that runs short of real time stalls the TV (its spinner mid-track): while the phone's player
+        // waits for data or is paused, silence keeps the stream going at the wall clock's pace.
+        private fun fillSilence() {
+            if (clockStartMs == 0L) return
+            val mediaMs = frames * MS_PER_S / sampleRate
+            val behindMs = SystemClock.elapsedRealtime() - clockStartMs - mediaMs - SILENCE_SLACK_MS
+            if (behindMs > 0) encodeAudio(ByteArray((behindMs * sampleRate / MS_PER_S).toInt() * 2 * channels))
         }
 
         private fun encodeAudio(bytes: ByteArray) {
@@ -409,6 +427,8 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     }
 }
 
+internal fun clock(ms: Long) = "%d:%02d".format(Locale.ROOT, ms / MS_PER_MINUTE, ms / MS_PER_S % SECONDS_PER_MINUTE)
+
 // Draws one frame: the track at the top, the line being sung big in the middle, the lines around it dim.
 private class Painter {
     private val background = Color.rgb(16, 16, 28)
@@ -421,6 +441,10 @@ private class Painter {
     private val previousY = middle - 120f
     private val nextY = middle + 110f
     private val afterNextY = middle + 190f
+    private val barY = HEIGHT - 110f
+    private val timeY = HEIGHT - 56f
+    private val barTrack = Paint().apply { color = Color.rgb(60, 60, 84) }
+    private val barPlayed = Paint().apply { color = Color.rgb(150, 124, 255) }
 
     fun draw(
         canvas: Canvas,
@@ -436,6 +460,20 @@ private class Painter {
         fit(canvas, lines.getOrNull(at)?.text?.ifEmpty { null } ?: "♪", middle, lit)
         lines.getOrNull(at + 1)?.let { fit(canvas, it.text, nextY, dim) }
         lines.getOrNull(at + 2)?.let { fit(canvas, it.text, afterNextY, dim) }
+        // The track's own time: the receiver's bar only says LIVE and counts from the start of the cast.
+        if (scene.durationMs > 0) {
+            val played = (scene.positionMs + elapsed).coerceIn(0, scene.durationMs)
+            val end = WIDTH - margin
+            canvas.drawRect(margin, barY, end, barY + BAR_HEIGHT, barTrack)
+            canvas.drawRect(
+                margin,
+                barY,
+                margin + (end - margin) * played / scene.durationMs,
+                barY + BAR_HEIGHT,
+                barPlayed,
+            )
+            canvas.drawText("${clock(played)} / ${clock(scene.durationMs)}", margin, timeY, small)
+        }
     }
 
     // Centred, shrunk to the picture's width if it is wider.
