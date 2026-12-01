@@ -245,6 +245,7 @@ class CastController(
                     positionMs = player.currentPosition,
                     atMs = SystemClock.elapsedRealtime(),
                     isPlaying = player.isPlaying,
+                    durationMs = player.duration.coerceAtLeast(0L),
                 )
         }
     }
