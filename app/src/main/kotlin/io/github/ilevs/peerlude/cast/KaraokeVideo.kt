@@ -427,7 +427,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
     }
 }
 
-private fun clock(ms: Long) = "%d:%02d".format(Locale.ROOT, ms / MS_PER_MINUTE, ms / MS_PER_S % SECONDS_PER_MINUTE)
+internal fun clock(ms: Long) = "%d:%02d".format(Locale.ROOT, ms / MS_PER_MINUTE, ms / MS_PER_S % SECONDS_PER_MINUTE)
 
 // Draws one frame: the track at the top, the line being sung big in the middle, the lines around it dim.
 private class Painter {
