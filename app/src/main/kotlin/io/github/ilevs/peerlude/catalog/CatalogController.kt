@@ -1,5 +1,6 @@
 package io.github.ilevs.peerlude.catalog
 
+import io.github.ilevs.peerlude.LikedTrack
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.SettingsStore
@@ -8,6 +9,7 @@ import io.github.ilevs.peerlude.engine.SoulseekEngine
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.parseAlbums
+import io.github.ilevs.peerlude.parseTracks
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.OpenedAlbum
 import io.github.ilevs.peerlude.playback.StreamController
@@ -74,6 +76,7 @@ data class CatalogState(
     val liked: List<Album> = emptyList(),
     /** Each liked artist by an album of theirs. */
     val likedArtists: List<Album> = emptyList(),
+    val likedTracks: List<LikedTrack> = emptyList(),
     val isLoading: Boolean = false,
     val message: String? = null,
     /** The album whose [sources] were found, or null while they are searched for. */
@@ -129,6 +132,7 @@ class CatalogController(
                 library = settings.library().map { it.album },
                 liked = settings.liked(),
                 likedArtists = settings.likedArtists,
+                likedTracks = settings.likedTracks(),
             ),
         )
     val state: StateFlow<CatalogState> = mutableState.asStateFlow()
@@ -160,10 +164,17 @@ class CatalogController(
         if (artist) {
             val liked = state.value.likedArtists.none { it.artist == album.artist }
             settings.likedArtists = withLike(settings.likedArtists, album, liked, Album::artist)
+            if (liked) settings.stampArtist(album.artist)
         } else {
             settings.setLiked(album, state.value.liked.none { it.id == album.id })
         }
         mutableState.update { it.copy(liked = settings.liked(), likedArtists = settings.likedArtists) }
+    }
+
+    /** Puts [track] in the library's «Треки», or takes it out when it is there. */
+    fun toggleLike(track: LikedTrack) {
+        settings.setLiked(track, state.value.likedTracks.none { it.key == track.key })
+        mutableState.update { it.copy(likedTracks = settings.likedTracks()) }
     }
 
     // The search under way: a newer one, typed on, replaces it, so a slow older answer never covers a newer one.
@@ -290,8 +301,8 @@ class CatalogController(
             )
         }
         scope.launch(io) { mutableState.showTracks(album, tracklist(album, Long.MAX_VALUE)) }
-        // A track tapped in the search plays as soon as its album opens.
-        val playFile = track?.let { name -> { file: AudioFile -> file.track == name } }
+        // A track tapped in the search, or in the liked ones by its title in the player, plays as its album opens.
+        val playFile = track?.let { name -> { file: AudioFile -> file.track == name || file.title == name } }
         // A later tap of the same album starts a race of its own; this one must not switch over it.
         val pick = picks.incrementAndGet()
         val unchanged = { pick == picks.get() }
@@ -416,8 +427,8 @@ class CatalogController(
     }
 
     /**
-     * Writes the history with each album's .torrent, and the liked albums and artists, so another device plays them
-     * offline.
+     * Writes the history with each album's .torrent, and the liked albums, artists and tracks, so another device
+     * plays them offline.
      */
     fun exportLibrary(output: OutputStream) {
         run {
@@ -428,8 +439,13 @@ class CatalogController(
                 }
             val liked = JSONArray(settings.liked().map { it.toJson() })
             val artists = JSONArray(settings.likedArtists.map { it.toJson() })
+            val tracks = JSONArray(settings.likedTracks().map { it.toJson() })
             val file =
-                JSONObject().put("albums", JSONArray(albums)).put("liked", liked).put("liked_artists", artists)
+                JSONObject()
+                    .put("albums", JSONArray(albums))
+                    .put("liked", liked)
+                    .put("liked_artists", artists)
+                    .put("liked_tracks", tracks)
             output.use { it.write(file.toString().toByteArray()) }
             text(R.string.albums_saved, albums.size)
         }
@@ -444,6 +460,8 @@ class CatalogController(
             liked.reversed().forEach { settings.setLiked(it, true) }
             val artists = parseAlbums(file.optJSONArray("liked_artists")?.toString() ?: "[]")
             settings.likedArtists = (artists + settings.likedArtists).distinctBy { it.artist }
+            val tracks = parseTracks(file.optJSONArray("liked_tracks")?.toString() ?: "[]")
+            tracks.reversed().forEach { settings.setLiked(it, true) }
             val albums = file.getJSONArray("albums")
             // Oldest first, so the file's order survives addToLibrary putting each one on top.
             for (i in albums.length() - 1 downTo 0) {
@@ -460,7 +478,12 @@ class CatalogController(
             }
             val library = settings.library().map { it.album }
             mutableState.update {
-                it.copy(library = library, liked = settings.liked(), likedArtists = settings.likedArtists)
+                it.copy(
+                    library = library,
+                    liked = settings.liked(),
+                    likedArtists = settings.likedArtists,
+                    likedTracks = settings.likedTracks(),
+                )
             }
             text(R.string.albums_added, albums.length())
         }

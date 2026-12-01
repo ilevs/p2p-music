@@ -97,6 +97,30 @@ internal fun parseLibrary(json: String): List<SavedAlbum> {
     return (0 until array.length()).map { array.getJSONObject(it).toSavedAlbum() }
 }
 
+/** A liked track: its catalog album, and the track's title as the player shows it. */
+data class LikedTrack(
+    val album: Album,
+    val title: String,
+) {
+    val key: String get() = "${album.id}/$title"
+}
+
+internal fun LikedTrack.toJson(): JSONObject = album.toJson().put("track", title)
+
+internal fun parseTracks(json: String): List<LikedTrack> {
+    val array = JSONArray(json)
+    return (0 until array.length()).map {
+        val item = array.getJSONObject(it)
+        LikedTrack(item.toAlbum(), item.getString("track"))
+    }
+}
+
+/** Each artist of [albums] once, the one that came into the library last ([added], millis by name) first. */
+internal fun newestArtists(
+    albums: List<Album>,
+    added: Map<String, Long>,
+): List<Album> = albums.distinctBy { it.artist }.sortedByDescending { added[it.artist] ?: 0L }
+
 internal fun parseAlbums(json: String): List<Album> {
     val array = JSONArray(json)
     return (0 until array.length()).map { array.getJSONObject(it).toAlbum() }
@@ -208,6 +232,7 @@ class SettingsStore(
         val history = listOf(saved) + library().filterNot { it.album.id == saved.album.id }
         val library = trimHistory(history, liked().map { it.id }.toSet())
         prefs.edit { putString(LIBRARY, JSONArray(library.map { it.toJson() }).toString()) }
+        stampArtist(saved.album.artist)
     }
 
     /** "Мои альбомы": the albums the user liked, newest first. */
@@ -219,6 +244,31 @@ class SettingsStore(
     ) {
         val albums = withLike(liked(), album, liked, Album::id)
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
+        if (liked) stampArtist(album.artist)
+    }
+
+    /** The library's «Треки»: the tracks the user liked, newest first. */
+    fun likedTracks(): List<LikedTrack> = parseTracks(prefs.getString(LIKED_TRACKS, "[]").orEmpty())
+
+    fun setLiked(
+        track: LikedTrack,
+        liked: Boolean,
+    ) {
+        val others = likedTracks().filterNot { it.key == track.key }
+        val tracks = if (liked) listOf(track) + others else others
+        prefs.edit { putString(LIKED_TRACKS, JSONArray(tracks.map { it.toJson() }).toString()) }
+        if (liked) stampArtist(track.album.artist)
+    }
+
+    /** When each artist last came into the library (liked, or an album or track of theirs liked or played), by name. */
+    fun artistsAdded(): Map<String, Long> {
+        val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty())
+        return json.keys().asSequence().associateWith { json.getLong(it) }
+    }
+
+    fun stampArtist(name: String) {
+        val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty()).put(name, System.currentTimeMillis())
+        prefs.edit { putString(ARTISTS_ADDED, json.toString()) }
     }
 
     /** "Любимые исполнители", newest first: each one by an album of theirs, for the name and the cover. */
@@ -238,6 +288,8 @@ class SettingsStore(
         const val LIBRARY = "library"
         const val LIKED = "liked"
         const val LIKED_ARTISTS = "liked_artists"
+        const val LIKED_TRACKS = "liked_tracks"
+        const val ARTISTS_ADDED = "artists_added"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"

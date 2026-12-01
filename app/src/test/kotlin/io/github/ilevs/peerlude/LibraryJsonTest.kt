@@ -44,6 +44,23 @@ class LibraryJsonTest {
     }
 
     @Test
+    fun likedTracksSurviveTheRoundTrip() {
+        val tracks = listOf(LikedTrack(Album("1", "Группа крови", "Кино", "1988", "https://e/c.jpg"), "Звезда"))
+        assertEquals(tracks, parseTracks(JSONArray(tracks.map { it.toJson() }).toString()))
+    }
+
+    @Test
+    fun artistsAreListedOnceTheLastAddedFirst() {
+        val wall = Album("1", "The Wall", "Pink Floyd", "1979")
+        val kino = Album("2", "Группа крови", "Кино", "1988")
+        val animals = Album("3", "Animals", "Pink Floyd", "1977")
+        val queen = Album("4", "Jazz", "Queen", "1978")
+        val added = mapOf("Pink Floyd" to 1L, "Кино" to 2L)
+        // Kino came in last; an artist with no time (saved before times were kept) stays after, in list order.
+        assertEquals(listOf(kino, wall, queen), newestArtists(listOf(wall, kino, animals, queen), added))
+    }
+
+    @Test
     fun likedAlbumsSurviveTheRoundTrip() {
         val albums = listOf(Album("1", "Группа крови", "Кино", "1988", "https://e/c.jpg"))
         assertEquals(albums, parseAlbums(JSONArray(albums.map { it.toJson() }).toString()))
