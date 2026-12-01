@@ -55,6 +55,9 @@ import io.github.ilevs.peerlude.playback.Karaoke
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.UNKNOWN_BAR
 import io.github.ilevs.peerlude.playback.WAVEFORM_BARS
+import java.util.logging.Logger
+
+private val log = Logger.getLogger("peerlude")
 
 // The cover's share of its square; the glow shows in the rest.
 private const val COVER_PART = 0.82f
@@ -239,7 +242,11 @@ private fun Seek(
     Column {
         Slider(
             value = if (dragFraction >= 0f) dragFraction else playback.fraction,
-            onValueChange = { dragFraction = it },
+            onValueChange = {
+                // shortcut: tells the CI whether a touch reaches the slider, remove once the vibe seek works
+                if (dragFraction < 0f) log.info { "slider touched at $it" }
+                dragFraction = it
+            },
             onValueChangeFinished = {
                 controller.seekTo((dragFraction * playback.durationMs).toLong())
                 dragFraction = -1f
