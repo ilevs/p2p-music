@@ -75,6 +75,26 @@ tap_scrolling() {
   done
   return 1
 }
+# Taps the library chip $1; on a phone the row scrolls sideways, so swipes it left when the chip is past the edge,
+# then back.
+tap_chip() {
+  python3 "$here/tap.py" "=$1" > /dev/null && return 0
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  y="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Альбомы"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+\]"$' | tr -d ']"')"
+  w="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
+  echo "Chip row: bottom $y px, screen $w px wide"
+  [ -n "$y" ] || { adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40; return 1; }
+  y=$((y - 20))
+  adb shell input swipe $((w * 4 / 5)) "$y" $((w / 5)) "$y" 500
+  sleep 1
+  python3 "$here/tap.py" "=$1" > /dev/null || {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"[^>]*bounds="[^"]*"' | grep -oE '^[a-z-]+="[^"]*"|bounds="[^"]*"' | head -40
+    return 1
+  }
+  sleep 1
+  adb shell input swipe $((w / 5)) "$y" $((w * 4 / 5)) "$y" 500
+}
 # Play a track the way a user does: paste a magnet on the debug screen, which then shows its tracks, tap the
 # track. A seeder on this host is the only peer: the app fetches the metadata from it, then streams the track.
 fail() {
@@ -360,7 +380,7 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Библиотека" > /dev/null && break
   sleep 1
 done || fail "No library tab"
-python3 "$here/tap.py" "На устройстве" || fail "No chip for the tracks on the device"
+tap_chip "На устройстве" || fail "No chip for the tracks on the device"
 for _ in $(seq 10); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
@@ -395,7 +415,7 @@ sleep 3
 python3 "$here/tap.py" "Библиотека" > /dev/null
 sleep 1
 narrow_ok=yes
-python3 "$here/one-line.py" "Альбомы" "Исполнители" "На устройстве" || narrow_ok=
+python3 "$here/one-line.py" "Альбомы" "Исполнители" "Треки" || narrow_ok=
 adb exec-out screencap -p > screen-narrow.png
 adb shell wm density reset
 sleep 3
@@ -558,21 +578,21 @@ await_desc "Свернуть плеер" 10 || {
 metric media_card_to_player_s "$carded"
 python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 await_desc "Открыть плеер" 10 || fail "Collapsing the player did not return to the album"
-# The heart on the player bar likes the album that plays; the full player shows the same like and takes it back.
-await_desc "В мои альбомы: Pink Floyd" 10 || {
+# The heart on the player bar likes the track that plays; the full player shows the same like. The track stays liked
+# for the library's «Треки» below.
+await_desc "В любимые треки: Pink Floyd — " 10 || {
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40
-  fail "No heart for the playing album on the player bar"
+  fail "No heart for the playing track on the player bar"
 }
-like="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="В мои альбомы: Pink Floyd[^"]*"' | head -1 | sed 's/^content-desc="//; s/"$//')"
-album_name="${like#В мои альбомы: }"
+like="$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="В любимые треки: Pink Floyd — [^"]*"' | head -1 | sed 's/^content-desc="//; s/"$//')"
+liked_track="${like#В любимые треки: }"
+liked_title="${liked_track#Pink Floyd — }"
 python3 "$here/tap.py" "$like" || fail "No heart on the player bar"
-await_desc "Убрать из моих альбомов: $album_name" 5 || fail "The bar's heart did not like the playing album"
+await_desc "Убрать из любимых треков: $liked_track" 5 || fail "The bar's heart did not like the playing track"
 python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the album"
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
-adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из моих альбомов: $album_name" ||
-  fail "The full player does not show the album liked from the bar"
-python3 "$here/tap.py" "Убрать из моих альбомов: $album_name" || fail "No heart in the full player"
-await_desc "В мои альбомы: $album_name" 5 || fail "The player's heart did not take the like back"
+adb shell cat /sdcard/ui.xml | grep -qF "content-desc=\"Убрать из любимых треков: $liked_track" ||
+  fail "The full player does not show the track liked from the bar"
 # Lyrics: the toggle under the buttons swaps the cover for the playing track's lyrics, fetched from lrclib.net as
 # the player opened; until they come (or when there are none) the button is greyed out.
 lyrics_tapped=$(date +%s)
@@ -1061,6 +1081,27 @@ grep -q 'text="Wish You Were Here"' ui.xml && ! grep -qi 'text="Little Big' ui.x
   grep -oE 'text="[^"]+"' ui.xml | head -30
   fail "A tap on an artist in the library does not show that artist's albums alone"
 }
+# «Треки»: the track liked on the player bar, after the restart too; a tap plays it, its heart takes the like back.
+python3 "$here/tap.py" "=Треки" || fail "No tracks chip in the library"
+await_desc "Убрать из любимых треков: $liked_track" 5 || {
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -30
+  fail "The track liked on the player bar is not in the library's «Треки»"
+}
+adb exec-out screencap -p > screen-liked-tracks.png
+python3 "$here/tap.py" "=$liked_title" || fail "No row for the liked track"
+tapped=$(date +%s)
+for _ in $(seq 60); do
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  # On the bar and in the album's list: the liked track plays, not the one before.
+  grep -q 'content-desc="Пауза"' ui.xml && [ "$(grep -oF "text=\"$liked_title\"" ui.xml | wc -l)" -ge 2 ] && break
+done || fail "A tap on the liked track «$liked_title» does not play it"
+metric liked_track_tap_to_sound_s "$tapped"
+python3 "$here/tap.py" "Библиотека" || fail "No library tab"
+python3 "$here/tap.py" "=Треки" || fail "No tracks chip in the library"
+python3 "$here/tap.py" "Убрать из любимых треков: $liked_track" || fail "No unlike button on the liked track"
+await_text "Здесь появятся треки" 5 || fail "«Треки» still lists the track after its like was taken back"
 # The library's own search, as typed: back to all albums, then "Wish" keeps only that album.
 python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
 python3 "$here/tap.py" "Поиск в библиотеке" || fail "No search field in the library"

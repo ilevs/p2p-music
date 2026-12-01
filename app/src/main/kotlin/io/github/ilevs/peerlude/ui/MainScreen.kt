@@ -239,7 +239,11 @@ private fun TabContent(
                 graph.stream,
                 graph.settings,
                 openAlbum,
-                onArtist,
+                onTrack = { track ->
+                    graph.catalog.open(track.album, track.title)
+                    onScreen(Screen.Album)
+                },
+                onArtist = onArtist,
                 onSettings = { onScreen(Screen.Settings) },
                 modifier = modifier,
             )

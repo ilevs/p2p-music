@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import io.github.ilevs.peerlude.LikedTrack
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
@@ -132,7 +133,7 @@ internal fun positionText(playback: Playback): String =
     stringResource(R.string.position, formatTime(playback.positionMs), formatTime(playback.durationMs))
 
 /**
- * The bar over the tabs while a track is loaded: what plays, the heart of its album, pause, and a tap opens the
+ * The bar over the tabs while a track is loaded: what plays, its heart, pause, and a tap opens the
  * player. While the track waits for data it says so instead of the artist.
  */
 @Composable
@@ -189,15 +190,7 @@ fun MiniPlayer(
                         )
                     }
                 }
-                album?.let {
-                    LikeButton(
-                        it,
-                        catalogState.liked.any { liked ->
-                            liked.id == it.id
-                        },
-                        catalog::toggleLike,
-                    )
-                }
+                album?.let { TrackLikeButton(LikedTrack(it, playback.title), catalog) }
                 PlayPauseButton(controller.player, playback.isPlaying)
             }
         }

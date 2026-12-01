@@ -24,7 +24,7 @@ data class CachedTrack(
     val title: String get() = AudioFile(file.ref.fileIndex, file.name, 0).title
 }
 
-/** [files] with the albums their torrents were opened as in [saved], by artist, album and track. */
+/** [files] with the albums their torrents were opened as in [saved], the newest downloaded first, then by name. */
 fun cachedTracks(
     files: List<WholeFile>,
     saved: List<SavedAlbum>,
@@ -36,9 +36,7 @@ fun cachedTracks(
             val album =
                 saved.firstOrNull { it.hash == file.ref.hash && albumFiles(it.album.title, file.torrent, audio).any() }
             CachedTrack(file, album?.album)
-        }.sortedWith(
-            compareBy({ it.album?.artist.orEmpty() }, { it.album?.title ?: it.file.torrent }, { it.file.name }),
-        )
+        }.sortedWith(compareByDescending<CachedTrack> { it.file.modified }.thenBy { it.file.name })
 
 /** The tracks whole on the device, and forgets the finished ones deleted since. Main thread: it writes [done]. */
 suspend fun SettingsStore.cachedTracks(engine: TorrentEngine): List<CachedTrack> {

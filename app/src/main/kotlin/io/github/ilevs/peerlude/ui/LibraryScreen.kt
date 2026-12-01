@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -23,31 +25,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.ilevs.peerlude.LikedTrack
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
+import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.playback.StreamController
 
-/** What the library shows: albums, their artists, or the tracks on the device. */
+/** What the library shows: albums, their artists, the liked tracks, or the tracks on the device. */
 private enum class Shelf(
     @StringRes val label: Int,
 ) {
     Albums(R.string.albums),
     Artists(R.string.artists),
+    Tracks(R.string.tracks),
     Cached(R.string.cached_tracks),
 }
 
 /**
  * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
  * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of);
- * or the tracks on the device. The search above filters each of them.
+ * or the liked tracks, where a tap plays one ([onTrack]); or the tracks on the device. The search above filters each
+ * of them. Every list is newest first: by when it was liked, played or downloaded.
  */
 @Composable
 fun LibraryScreen(
@@ -55,6 +62,7 @@ fun LibraryScreen(
     stream: StreamController,
     settings: SettingsStore,
     onAlbum: (Album) -> Unit,
+    onTrack: (LikedTrack) -> Unit,
     onArtist: (String) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -105,10 +113,18 @@ fun LibraryScreen(
             shelf = it
             if (it != Shelf.Albums) artist = null
         }
-        if (shelf == Shelf.Cached) {
-            CachedTracks(stream, settings, query)
-        } else {
-            LibraryList(catalog, shelf == Shelf.Artists, artist, ofArtist, onAlbum, onArtistTap)
+        when (shelf) {
+            Shelf.Cached -> {
+                CachedTracks(stream, settings, query)
+            }
+
+            Shelf.Tracks -> {
+                LikedTracks(catalog, query, onTrack)
+            }
+
+            Shelf.Albums, Shelf.Artists -> {
+                LibraryList(catalog, settings, shelf == Shelf.Artists, artist, ofArtist, onAlbum, onArtistTap)
+            }
         }
     }
 }
@@ -117,6 +133,7 @@ fun LibraryScreen(
 @Composable
 private fun LibraryList(
     catalog: CatalogController,
+    settings: SettingsStore,
     artists: Boolean,
     artist: String?,
     ofArtist: (List<Album>) -> List<Album>,
@@ -128,10 +145,12 @@ private fun LibraryList(
     val liked = state.liked.map { it.id }.toSet()
     val likedArtists = state.likedArtists.map { it.artist }.toSet()
     val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
+    // Read again as the library changes: each like and each played album stamps its artist.
+    val added = remember(state.likedArtists, state.likedTracks, state.liked, state.library) { settings.artistsAdded }
     LazyColumn(modifier = modifier) {
         if (artists) {
-            val all = ofArtist(state.likedArtists + state.liked + state.library)
-            artistItems(all, likedArtists, onArtist, onArtistLike)
+            val all = state.likedArtists + state.likedTracks.map { it.album } + state.liked + state.library
+            artistItems(newestArtists(ofArtist(all), added), likedArtists, onArtist, onArtistLike)
         } else {
             if (artist == null && state.likedArtists.isNotEmpty()) {
                 item { Header(R.string.favorite_artists) }
@@ -146,6 +165,37 @@ private fun LibraryList(
         }
         if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
             item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
+        }
+    }
+}
+
+/** The liked tracks, newest first, filtered as the user types; a tap plays one, the heart takes the like back. */
+@Composable
+private fun LikedTracks(
+    catalog: CatalogController,
+    query: String,
+    onTrack: (LikedTrack) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by catalog.state.collectAsState()
+    val tracks =
+        state.likedTracks.filter {
+            "${it.title} ${it.album.artist} ${it.album.title}".contains(query.trim(), ignoreCase = true)
+        }
+    LazyColumn(modifier = modifier) {
+        items(tracks, key = { it.key }) { track ->
+            TwoLineRow(
+                title = track.title,
+                details = "${track.album.artist} · ${track.album.title}",
+                onClick = { onTrack(track) },
+                coverUrl = track.album.coverUrl,
+            ) {
+                TrackLikeButton(track, catalog)
+            }
+            HorizontalDivider()
+        }
+        if (state.likedTracks.isEmpty()) {
+            item { Text(stringResource(R.string.liked_tracks_empty), modifier = Modifier.padding(vertical = 16.dp)) }
         }
     }
 }

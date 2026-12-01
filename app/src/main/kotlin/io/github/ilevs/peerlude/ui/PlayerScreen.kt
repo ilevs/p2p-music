@@ -46,9 +46,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.ilevs.peerlude.LikedTrack
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.cast.CastController
-import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.LrcLib
 import io.github.ilevs.peerlude.playback.Karaoke
@@ -217,9 +217,8 @@ private fun PlayerControls(
             ShareButton(controller)
         }
         Seek(controller, playback)
-        val isLiked = catalogState.liked.any { it.id == album?.id }
         val dislike = { onDislike(playback.artistOf(album), playback.title) }
-        Transport(controller, playback, album, isLiked, catalog::toggleLike, dislike)
+        Transport(controller, playback, album?.let { LikedTrack(it, playback.title) }, catalog, dislike)
         PlayModes(controller.player, karaoke, showLyrics && hasLyrics, hasLyrics, onLyrics)
         KaraokePanel(karaoke)
     }
@@ -302,9 +301,8 @@ private fun Waveform(
 private fun Transport(
     controller: StreamController,
     playback: Playback,
-    album: Album?,
-    isLiked: Boolean,
-    onLike: (Album) -> Unit,
+    track: LikedTrack?,
+    catalog: CatalogController,
     onDislike: () -> Unit,
 ) {
     val player = controller.player
@@ -324,7 +322,7 @@ private fun Transport(
         }
         // The heart's place stays when the track has no catalog album, so the buttons do not shift.
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            album?.let { LikeButton(it, isLiked, onLike) }
+            track?.let { TrackLikeButton(it, catalog) }
         }
     }
 }

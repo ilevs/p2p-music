@@ -309,6 +309,8 @@ data class WholeFile(
     val ref: TorrentRef,
     val name: String,
     val torrent: String,
+    /** When it was last written on disk, in millis: when it finished downloading. */
+    val modified: Long = 0L,
 )
 
 // libtorrent checked these torrents' pieces in this run, so their file progress is what is on disk.
@@ -333,7 +335,10 @@ fun TorrentEngine.wholeAudio(done: Set<String>): List<WholeFile> =
             .filter {
                 progress?.let { p -> p.getOrNull(it) == files.fileSize(it) }
                     ?: (TorrentRef(hash, it).toUri() in done)
-            }.map { WholeFile(TorrentRef(hash, it), files.filePath(it), info.name()) }
+            }.map {
+                val modified = File(files.filePath(it, downloadsDir.path)).lastModified()
+                WholeFile(TorrentRef(hash, it), files.filePath(it), info.name(), modified)
+            }
     }
 
 /** Bytes of [hash]'s downloaded files on disk. */

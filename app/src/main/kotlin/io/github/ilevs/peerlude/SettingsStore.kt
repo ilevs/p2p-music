@@ -208,6 +208,7 @@ class SettingsStore(
         val history = listOf(saved) + library().filterNot { it.album.id == saved.album.id }
         val library = trimHistory(history, liked().map { it.id }.toSet())
         prefs.edit { putString(LIBRARY, JSONArray(library.map { it.toJson() }).toString()) }
+        stampArtist(saved.album.artist)
     }
 
     /** "Мои альбомы": the albums the user liked, newest first. */
@@ -219,6 +220,32 @@ class SettingsStore(
     ) {
         val albums = withLike(liked(), album, liked, Album::id)
         prefs.edit { putString(LIKED, JSONArray(albums.map { it.toJson() }).toString()) }
+        if (liked) stampArtist(album.artist)
+    }
+
+    /** The library's «Треки»: the tracks the user liked, newest first. */
+    val likedTracks: List<LikedTrack> get() = parseTracks(prefs.getString(LIKED_TRACKS, "[]").orEmpty())
+
+    fun setLiked(
+        track: LikedTrack,
+        liked: Boolean,
+    ) {
+        val others = likedTracks.filterNot { it.key == track.key }
+        val tracks = if (liked) listOf(track) + others else others
+        prefs.edit { putString(LIKED_TRACKS, JSONArray(tracks.map { it.toJson() }).toString()) }
+        if (liked) stampArtist(track.album.artist)
+    }
+
+    /** When each artist last came into the library (liked, or an album or track of theirs liked or played), by name. */
+    val artistsAdded: Map<String, Long>
+        get() {
+            val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty())
+            return json.keys().asSequence().associateWith { json.getLong(it) }
+        }
+
+    fun stampArtist(name: String) {
+        val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty()).put(name, System.currentTimeMillis())
+        prefs.edit { putString(ARTISTS_ADDED, json.toString()) }
     }
 
     /** "Любимые исполнители", newest first: each one by an album of theirs, for the name and the cover. */
@@ -238,6 +265,8 @@ class SettingsStore(
         const val LIBRARY = "library"
         const val LIKED = "liked"
         const val LIKED_ARTISTS = "liked_artists"
+        const val LIKED_TRACKS = "liked_tracks"
+        const val ARTISTS_ADDED = "artists_added"
         const val SEEDING = "seeding"
         const val CACHE_DOWNLOADED = "cache_downloaded"
         const val CACHE_PLAYED = "cache_played"

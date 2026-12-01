@@ -15,20 +15,22 @@ class CachedTrackTest {
     private fun file(
         index: Int,
         name: String,
-    ) = WholeFile(TorrentRef(hash, index), name, "Исполнитель - Дискография")
+        modified: Long = 0L,
+    ) = WholeFile(TorrentRef(hash, index), name, "Исполнитель - Дискография", modified)
 
-    // A discography opened as two albums: each track shows under the album it belongs to, the rest under the release.
+    // A discography opened as two albums: each track shows under the album it belongs to, the rest under the release;
+    // the newest downloaded first.
     @Test
-    fun givesEachTrackTheAlbumItWasOpenedAs() {
+    fun givesEachTrackTheAlbumItWasOpenedAsNewestFirst() {
         val files =
             listOf(
-                file(0, "2003 - Second Album/01 Song.flac"),
-                file(1, "2001 - Первый альбом/01 Песня.mp3"),
-                file(2, "Live/01 Bootleg.mp3"),
+                file(0, "2003 - Second Album/01 Song.flac", modified = 2),
+                file(1, "2001 - Первый альбом/01 Песня.mp3", modified = 3),
+                file(2, "Live/01 Bootleg.mp3", modified = 1),
             )
         val tracks = cachedTracks(files, listOf(SavedAlbum(first, hash), SavedAlbum(second, hash)))
-        assertEquals(listOf(null, second, first), tracks.map { it.album })
-        assertEquals(listOf("01 Bootleg", "01 Song", "01 Песня"), tracks.map { it.title })
+        assertEquals(listOf(first, second, null), tracks.map { it.album })
+        assertEquals(listOf("01 Песня", "01 Song", "01 Bootleg"), tracks.map { it.title })
     }
 
     @Test
