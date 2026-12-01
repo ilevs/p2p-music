@@ -67,7 +67,8 @@ def seek_near_end():
     print("\n".join(line for line in adb("logcat", "-d", "-s", "peerlude:I").splitlines() if "seek to" in line or "slider touched" in line))
     # The slider did not seek: the media session's fast forward (15 s a press) gets there without the screen.
     for _ in range(3):
-        spot = re.findall(r"(\d+):(\d+)", (slider() or ET.Element("node")).get("content-desc", ""))
+        node = slider()
+        spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
         if len(spot) != 2:
             break
         position, duration = (int(m) * 60 + int(s) for m, s in spot)
