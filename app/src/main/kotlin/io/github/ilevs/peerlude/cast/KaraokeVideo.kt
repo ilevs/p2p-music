@@ -41,6 +41,8 @@ private const val KEY_INTERVAL_S = 2
 private const val SEGMENT_US = 2_000_000L
 private const val SEGMENTS_KEPT = 6
 private const val US_PER_S = 1_000_000L
+private const val MS_PER_S = 1_000L
+private const val SILENCE_SLACK_MS = 500L
 private const val NS_PER_MS = 1_000_000L
 private const val PCM_QUEUE = 256
 private const val CLIENT_QUEUE = 4_096
@@ -252,6 +254,7 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
         private var config = ByteArray(0)
         private var frames = 0L
         private var nextVideoUs = 0L
+        private var clockStartMs = 0L
 
         @Volatile
         private var isRunning = true
@@ -312,7 +315,9 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
             try {
                 open()
                 while (isRunning && SystemClock.elapsedRealtime() - requestedAt < IDLE_MS) {
-                    pcm.poll(POLL_MS, TimeUnit.MILLISECONDS)?.let(::encodeAudio)
+                    val bytes = pcm.poll(POLL_MS, TimeUnit.MILLISECONDS)
+                    if (bytes != null && clockStartMs == 0L) clockStartMs = SystemClock.elapsedRealtime()
+                    if (bytes != null) encodeAudio(bytes) else fillSilence()
                     drainAudio()
                     drainVideo()
                     val now = SystemClock.elapsedRealtime()
@@ -336,6 +341,15 @@ class KaraokeVideo : TeeAudioProcessor.AudioBufferSink {
                 runCatching { video.release() }
                 runCatching { surface.release() }
             }
+        }
+
+        // A live stream that runs short of real time stalls the TV (its spinner mid-track): while the phone's player
+        // waits for data or is paused, silence keeps the stream going at the wall clock's pace.
+        private fun fillSilence() {
+            if (clockStartMs == 0L) return
+            val mediaMs = frames * MS_PER_S / sampleRate
+            val behindMs = SystemClock.elapsedRealtime() - clockStartMs - mediaMs - SILENCE_SLACK_MS
+            if (behindMs > 0) encodeAudio(ByteArray((behindMs * sampleRate / MS_PER_S).toInt() * 2 * channels))
         }
 
         private fun encodeAudio(bytes: ByteArray) {
