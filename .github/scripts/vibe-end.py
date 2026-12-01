@@ -44,21 +44,28 @@ def slider():
 
 def seek_near_end():
     # The player slides in: a tap mid-animation misses the slider, so the seek is checked and tried again.
-    for _ in range(6):
+    for attempt in range(6):
         time.sleep(2)
         node = slider()
         if node is None:
             continue
         x1, y1, x2, y2 = bounds(node)
-        adb("shell", "input", "tap", str(x1 + int((x2 - x1) * SEEK_TO)), str((y1 + y2) // 2))
+        x, y = x1 + int((x2 - x1) * SEEK_TO), (y1 + y2) // 2
+        # Every other try drags the thumb there instead: a tap went unseen six times in a row on API 37.0.
+        if attempt % 2:
+            adb("shell", "input", "swipe", str(x1 + 4), str(y), str(x), str(y), "600")
+        else:
+            adb("shell", "input", "tap", str(x), str(y))
         time.sleep(1)
         node = slider()
         spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
-        print("Seek:", spot)
+        print("Seek:", spot, "enabled" if node is not None and node.get("enabled") == "true" else "disabled")
         if len(spot) == 2:
             position, duration = (int(m) * 60 + int(s) for m, s in spot)
             if duration and position >= duration * (SEEK_TO - 0.1):
                 return True
+    for n in nodes():
+        print(n.get("class"), repr(n.get("content-desc")), repr(n.get("text")), n.get("bounds"), n.get("enabled"))
     return False
 
 
