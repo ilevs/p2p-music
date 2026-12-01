@@ -201,8 +201,7 @@ fun VibeScreen(
     ) {
         Text(stringResource(R.string.tab_vibe), style = MaterialTheme.typography.headlineSmall)
         PlayButton(state.isOn, stream, onPlay = vibe::play)
-        Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-        if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
+        status(state)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         Options(R.string.vibe_activity, ActivityLabels, settings.activity, { set(settings.copy(activity = it)) }) {
             Emoji(ActivityIcons.getValue(it))
         }
@@ -221,11 +220,12 @@ fun VibeScreen(
     }
 }
 
+// The playing track is named in the player bar only (ilia, 2026-12-01).
 @Composable
-private fun status(state: VibeState): String =
+private fun status(state: VibeState): String? =
     when {
         state.isLoading -> stringResource(R.string.vibe_loading)
-        state.isOn && state.track != null -> "${state.track.artist} — ${state.track.title}"
+        state.isOn && state.track != null -> null
         else -> state.message ?: stringResource(R.string.vibe_hint)
     }
 
