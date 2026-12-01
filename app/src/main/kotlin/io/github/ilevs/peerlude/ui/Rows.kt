@@ -36,6 +36,12 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.coverUrl
 
+/** Each artist of [albums] once, the one that came into the library last ([added], millis by name) first. */
+internal fun newestArtists(
+    albums: List<Album>,
+    added: Map<String, Long>,
+): List<Album> = albums.distinctBy { it.artist }.sortedByDescending { added[it.artist] ?: 0L }
+
 /** Each artist of [albums] once, by the cover of the first album of theirs, round; a heart likes them. */
 internal fun LazyListScope.artistItems(
     albums: List<Album>,

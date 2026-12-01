@@ -38,7 +38,6 @@ import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.coverUrl
-import io.github.ilevs.peerlude.newestArtists
 import io.github.ilevs.peerlude.playback.StreamController
 
 /** What the library shows: albums, their artists, the liked tracks, or the tracks on the device. */
@@ -115,8 +114,14 @@ fun LibraryScreen(
             if (it != Shelf.Albums) artist = null
         }
         when (shelf) {
-            Shelf.Cached -> CachedTracks(stream, settings, query)
-            Shelf.Tracks -> LikedTracks(catalog, query, onTrack)
+            Shelf.Cached -> {
+                CachedTracks(stream, settings, query)
+            }
+
+            Shelf.Tracks -> {
+                LikedTracks(catalog, query, onTrack)
+            }
+
             Shelf.Albums, Shelf.Artists -> {
                 LibraryList(catalog, settings, shelf == Shelf.Artists, artist, ofArtist, onAlbum, onArtistTap)
             }
@@ -141,7 +146,7 @@ private fun LibraryList(
     val likedArtists = state.likedArtists.map { it.artist }.toSet()
     val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
     // Read again as the library changes: each like and each played album stamps its artist.
-    val added = remember(state.likedArtists, state.likedTracks, state.liked, state.library) { settings.artistsAdded() }
+    val added = remember(state.likedArtists, state.likedTracks, state.liked, state.library) { settings.artistsAdded }
     LazyColumn(modifier = modifier) {
         if (artists) {
             val all = state.likedArtists + state.likedTracks.map { it.album } + state.liked + state.library

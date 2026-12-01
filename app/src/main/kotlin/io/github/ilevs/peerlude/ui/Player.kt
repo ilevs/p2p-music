@@ -223,23 +223,6 @@ internal fun LikeButton(
     Heart(isLiked, stringResource(if (isLiked) R.string.unlike else R.string.like, name), { onLike(album) }, modifier)
 }
 
-/**
- * The heart that puts the track playing in the library's «Треки» or takes it out. Its album has a heart of its own on
- * the album screen: in the player the heart is the track's, as in other music apps.
- */
-@Composable
-internal fun TrackLikeButton(
-    track: LikedTrack,
-    catalog: CatalogController,
-    modifier: Modifier = Modifier,
-) {
-    val state by catalog.state.collectAsState()
-    val isLiked = state.likedTracks.any { it.key == track.key }
-    val name = "${track.album.artist} — ${track.title}"
-    val description = stringResource(if (isLiked) R.string.unlike_track else R.string.like_track, name)
-    Heart(isLiked, description, { catalog.toggleLike(track) }, modifier)
-}
-
 @Composable
 internal fun Heart(
     isLiked: Boolean,

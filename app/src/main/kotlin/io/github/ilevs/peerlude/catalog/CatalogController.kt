@@ -132,7 +132,7 @@ class CatalogController(
                 library = settings.library().map { it.album },
                 liked = settings.liked(),
                 likedArtists = settings.likedArtists,
-                likedTracks = settings.likedTracks(),
+                likedTracks = settings.likedTracks,
             ),
         )
     val state: StateFlow<CatalogState> = mutableState.asStateFlow()
@@ -174,7 +174,7 @@ class CatalogController(
     /** Puts [track] in the library's «Треки», or takes it out when it is there. */
     fun toggleLike(track: LikedTrack) {
         settings.setLiked(track, state.value.likedTracks.none { it.key == track.key })
-        mutableState.update { it.copy(likedTracks = settings.likedTracks()) }
+        mutableState.update { it.copy(likedTracks = settings.likedTracks) }
     }
 
     // The search under way: a newer one, typed on, replaces it, so a slow older answer never covers a newer one.
@@ -439,7 +439,7 @@ class CatalogController(
                 }
             val liked = JSONArray(settings.liked().map { it.toJson() })
             val artists = JSONArray(settings.likedArtists.map { it.toJson() })
-            val tracks = JSONArray(settings.likedTracks().map { it.toJson() })
+            val tracks = JSONArray(settings.likedTracks.map { it.toJson() })
             val file =
                 JSONObject()
                     .put("albums", JSONArray(albums))
@@ -482,7 +482,7 @@ class CatalogController(
                     library = library,
                     liked = settings.liked(),
                     likedArtists = settings.likedArtists,
-                    likedTracks = settings.likedTracks(),
+                    likedTracks = settings.likedTracks,
                 )
             }
             text(R.string.albums_added, albums.length())

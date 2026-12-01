@@ -97,30 +97,6 @@ internal fun parseLibrary(json: String): List<SavedAlbum> {
     return (0 until array.length()).map { array.getJSONObject(it).toSavedAlbum() }
 }
 
-/** A liked track: its catalog album, and the track's title as the player shows it. */
-data class LikedTrack(
-    val album: Album,
-    val title: String,
-) {
-    val key: String get() = "${album.id}/$title"
-}
-
-internal fun LikedTrack.toJson(): JSONObject = album.toJson().put("track", title)
-
-internal fun parseTracks(json: String): List<LikedTrack> {
-    val array = JSONArray(json)
-    return (0 until array.length()).map {
-        val item = array.getJSONObject(it)
-        LikedTrack(item.toAlbum(), item.getString("track"))
-    }
-}
-
-/** Each artist of [albums] once, the one that came into the library last ([added], millis by name) first. */
-internal fun newestArtists(
-    albums: List<Album>,
-    added: Map<String, Long>,
-): List<Album> = albums.distinctBy { it.artist }.sortedByDescending { added[it.artist] ?: 0L }
-
 internal fun parseAlbums(json: String): List<Album> {
     val array = JSONArray(json)
     return (0 until array.length()).map { array.getJSONObject(it).toAlbum() }
@@ -248,23 +224,24 @@ class SettingsStore(
     }
 
     /** The library's «Треки»: the tracks the user liked, newest first. */
-    fun likedTracks(): List<LikedTrack> = parseTracks(prefs.getString(LIKED_TRACKS, "[]").orEmpty())
+    val likedTracks: List<LikedTrack> get() = parseTracks(prefs.getString(LIKED_TRACKS, "[]").orEmpty())
 
     fun setLiked(
         track: LikedTrack,
         liked: Boolean,
     ) {
-        val others = likedTracks().filterNot { it.key == track.key }
+        val others = likedTracks.filterNot { it.key == track.key }
         val tracks = if (liked) listOf(track) + others else others
         prefs.edit { putString(LIKED_TRACKS, JSONArray(tracks.map { it.toJson() }).toString()) }
         if (liked) stampArtist(track.album.artist)
     }
 
     /** When each artist last came into the library (liked, or an album or track of theirs liked or played), by name. */
-    fun artistsAdded(): Map<String, Long> {
-        val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty())
-        return json.keys().asSequence().associateWith { json.getLong(it) }
-    }
+    val artistsAdded: Map<String, Long>
+        get() {
+            val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty())
+            return json.keys().asSequence().associateWith { json.getLong(it) }
+        }
 
     fun stampArtist(name: String) {
         val json = JSONObject(prefs.getString(ARTISTS_ADDED, "{}").orEmpty()).put(name, System.currentTimeMillis())
