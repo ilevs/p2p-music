@@ -68,6 +68,7 @@ private val ICON_SIZE = 72.dp
 private val GLOW_SIZE = 280.dp
 
 private const val MS_PER_SECOND = 1_000f
+
 // The aura's frame time: about 30 fps with music, 12 at rest; the loop sleeps in between instead of waking each vsync.
 private const val PLAYING_FRAME_MS = 33L
 private const val IDLE_FRAME_MS = 83L
