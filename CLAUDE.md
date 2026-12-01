@@ -2,7 +2,7 @@
 
 # Project rules
 
-- Talk to the owner in Russian. Code, comments, commits and PR titles stay in English.
+- Talk to the owner in Russian. Everything in the repository is English, except localization (see "Repository language" in AGENTS.md).
 - Architecture: one `:app` module split into packages (`engine`, `playback`, `search`, `catalog`, `library`, `ui`), manual wiring in `AppGraph`, no DI framework. libtorrent4j downloads, Media3 plays, `TorrentDataSource` connects them.
 - The app runs standalone on a phone or a car head unit: no servers, no Google Play Services. minSdk 26 (Android 8.1 head units), native libs for arm64-v8a, armeabi-v7a, x86 and x86_64.
 - Sources of releases are only those that need no account and serve public data: a new tracker is added only if its search and its magnet or .torrent open without a login, a captcha or a browser check (today Rutor, Knaben, NNM-Club). The one exception is Soulseek, whose account the app creates itself at the first login. RuTracker was removed on 2026-11-28 for this reason.

@@ -1,3 +1,7 @@
+# Repository language
+
+Everything written in this repository is in English: code, identifiers, comments, docs, scripts, commit messages, PR titles and descriptions, review comments. The exceptions are localization (`res/values-xx/strings.xml`, `fastlane/metadata/android/<locale>/`, translated texts in `docs/open/index.html`) and real data quoted as it is: artist and album names, file paths, search queries, test fixtures, and on-screen texts a check taps or asserts in another locale. When you quote a non-English UI label in a comment, use the English string instead.
+
 <!-- From Ponytail by DietrichGebert, https://github.com/DietrichGebert/ponytail, MIT License (see the end of this file). -->
 
 # Ponytail, lazy senior dev mode

@@ -1,102 +1,124 @@
-# Источники музыки для Peerlude: что есть и что добавить
+# Music sources for Peerlude: what there is and what to add
 
-Дата: 29.11.2026. Правило отбора: только источники без логина пользователя, с публичными данными. Исключение одно: Soulseek. Оценка идёт по охвату в разных странах, андеграунд тоже учитывается.
+Date: 2026-11-29. Selection rule: only sources with public data and no user login. The one exception is Soulseek.
+Sources are judged by their coverage across countries, the underground included.
 
-## Как мерил
+## How it was measured
 
-Все запросы шли из GitHub Actions (сервер в США), ветка `claude/project-thread-swh6bv`, workflow «Source probe», запуски 1–8. Скрипты и workflow лежат в истории ветки `claude/project-thread-swh6bv` (коммиты «Probe …») и в файлах проекта `sources/probes/`. Запрос строится как в приложении, «исполнитель альбом». Находкой считается результат, в названии которого есть название альбома.
+All requests ran from GitHub Actions (a server in the US), branch `claude/project-thread-swh6bv`, workflow "Source
+probe", runs 1–8. The scripts and the workflow are in the history of branch `claude/project-thread-swh6bv` (commits
+"Probe …") and in the project files `sources/probes/`. A query is built as in the app, "artist album". A hit is a
+result whose title contains the album title.
 
-Использовал три набора альбомов:
-- **RU+West, 16 альбомов**: Кино, Сплин, Земфира, Би-2, КиШ, Аквариум, Pink Floyd, Radiohead, Massive Attack, Daft Punk, Burial, Molchat Doma, Слава КПСС, Oxxxymiron, Монеточка, Скриптонит.
-- **Intl, 18 альбомов**: Taylor Swift, Adele, Kendrick Lamar, Beyoncé, Bad Bunny, Rosalía, Shakira, Stromae, Måneskin, Rammstein, BTS, BLACKPINK, Utada Hikaru, YOASOBI, Burna Boy, Fela Kuti, Tarkan, Caetano Veloso.
-- **Underground, 14 альбомов**: Have a Nice Life, Grouper, Duster, Mount Eerie, Lingua Ignota, Machine Girl, Sewerslvt, Sematary, Haru Nemuri, Буерак, Shortparis, Кровосток, Аигел, Molchat Doma.
+Three album sets were used:
+- **RU+West, 16 albums**: Кино, Сплин, Земфира, Би-2, КиШ, Аквариум, Pink Floyd, Radiohead, Massive Attack, Daft
+  Punk, Burial, Molchat Doma, Слава КПСС, Oxxxymiron, Монеточка, Скриптонит.
+- **Intl, 18 albums**: Taylor Swift, Adele, Kendrick Lamar, Beyoncé, Bad Bunny, Rosalía, Shakira, Stromae, Måneskin,
+  Rammstein, BTS, BLACKPINK, Utada Hikaru, YOASOBI, Burna Boy, Fela Kuti, Tarkan, Caetano Veloso.
+- **Underground, 14 albums**: Have a Nice Life, Grouper, Duster, Mount Eerie, Lingua Ignota, Machine Girl, Sewerslvt,
+  Sematary, Haru Nemuri, Буерак, Shortparis, Кровосток, Аигел, Molchat Doma.
 
-**Живость** проверял так: по лучшей находке на каждый альбом открывал magnet в libtorrent и ждал метаданные до 90 секунд. Время, за которое они приходили, в этом замере не точное: проверка начиналась через 20 с после добавления. Поэтому привожу только счёт «живых». Настоящее время от нажатия до звука в приложении меряет install-check, этот замер его не заменяет.
+**Liveness** was checked like this: the best hit for each album was opened as a magnet in libtorrent, waiting up to
+90 seconds for metadata. The time the metadata took is not precise in this measurement: the check started 20 s after
+adding. So only the count of live ones is given. The real time from tap to sound in the app is measured by
+install-check; this measurement does not replace it.
 
-## Сейчас в коде
+## In the code now
 
-| Что | Роль | Логин |
+| What | Role | Login |
 |---|---|---|
-| Rutor | основной трекер | нет |
-| RuTracker | основной трекер, удаляется в PR 58 | да, за Cloudflare |
-| Knaben | запасной, ищется только если трекеры ничего не нашли | нет |
-| NNM-Club | запасной | нет на поиск, на .torrent нужен |
-| Soulseek | запасной, если трекеры не нашли альбом | да (исключение из правила) |
-| MusicBrainz + iTunes RU + Deezer | каталог альбомов, результаты объединяются | нет |
+| Rutor | main tracker | no |
+| RuTracker | main tracker, removed in PR 58 | yes, behind Cloudflare |
+| Knaben | fallback, searched only if the trackers found nothing | no |
+| NNM-Club | fallback | not for search, needed for .torrent |
+| Soulseek | fallback, if the trackers did not find the album | yes (the exception to the rule) |
+| MusicBrainz + iTunes RU + Deezer | album catalog, results merged | no |
 
-## Источники контента (торренты)
+## Content sources (torrents)
 
-| Источник | Страна | RU+West | Intl | Underground | Ответ | Живых раздач | Примечание |
+| Source | Country | RU+West | Intl | Underground | Answer | Live releases | Note |
 |---|---|---|---|---|---|---|---|
-| **torrents-csv** | международный, индекс DHT | 7/16 | **13/18** | 2/14 | 0,3–0,4 с | **7/7** | открытый JSON API, отдаёт infohash и сиды, Cloudflare нет |
-| **Knaben** (уже в коде) | агрегатор TPB/1337x/RuTracker | 5/16 | **14/18** | 4/14 | 0,2 с | **5/5** | 14 из 14 находок intl в lossless, но сейчас ищется только как запасной |
-| Rutor (уже в коде) | RU | 10/16 | 9/18 | 1/14 | 0,4 с | 6/10 | |
-| NNM-Club (уже в коде) | RU | 12/16 | 9/18 | 2/14 | 0,4 с | 2/11 | рои русские, из США почти не отвечают |
-| bt4g | международный, индекс DHT | **14/16** | 14/18 | не измерен (429) | 0,2 с | **2/14** | находит всё, но почти всё мёртвое, после 15 запросов отвечает 429 |
-| bitsearch | международный, индекс DHT | 7/16 | 9/18 | 2/14 | 0,75 с | не мерил | половина запросов получает 429 |
-| therarbg | международный | 4/16 | 5/18 | 2/14 | 0,2 с | не мерил | |
-| archive.org | международный, легальный | 8/16 | 8/18 | 5/14 | 0,3–0,9 с | не мерил | у каждого элемента есть торрент, сильно в нетлейблах и лайвах, много случайных загрузок |
-| nyaa | JP | 0/16 | 4/18 | 0/14 | 0,4 с | не мерил | японская музыка и аниме |
-| tokyotosho | JP | — | 2/18 | 0/14 | 1,5–2 с | не мерил | медленный |
-| torrentdownloads, limetorrents | международные | — | 17/18, 8/18 | 14/14, 14/14 | 0,3–0,9 с | не мерил | **результат не проверен**: парсер общий и мог посчитать ссылки «похожие запросы». limetorrents часто таймаутит |
-| oxtorrent | FR | — | 4/18 | 0/14 | 0,1 с | | |
-| TPB API (apibay) | международный | 3/16 | — | — | 20 с, таймауты | | почти не отвечает |
+| **torrents-csv** | international, DHT index | 7/16 | **13/18** | 2/14 | 0.3–0.4 s | **7/7** | open JSON API, gives infohash and seeds, no Cloudflare |
+| **Knaben** (already in the code) | aggregator of TPB/1337x/RuTracker | 5/16 | **14/18** | 4/14 | 0.2 s | **5/5** | 14 of 14 intl hits lossless, but now searched only as a fallback |
+| Rutor (already in the code) | RU | 10/16 | 9/18 | 1/14 | 0.4 s | 6/10 | |
+| NNM-Club (already in the code) | RU | 12/16 | 9/18 | 2/14 | 0.4 s | 2/11 | Russian swarms, barely answer from the US |
+| bt4g | international, DHT index | **14/16** | 14/18 | not measured (429) | 0.2 s | **2/14** | finds everything, but nearly all of it is dead; answers 429 after 15 requests |
+| bitsearch | international, DHT index | 7/16 | 9/18 | 2/14 | 0.75 s | not measured | half the requests get 429 |
+| therarbg | international | 4/16 | 5/18 | 2/14 | 0.2 s | not measured | |
+| archive.org | international, legal | 8/16 | 8/18 | 5/14 | 0.3–0.9 s | not measured | every item has a torrent; strong in netlabels and live recordings, many random uploads |
+| nyaa | JP | 0/16 | 4/18 | 0/14 | 0.4 s | not measured | Japanese music and anime |
+| tokyotosho | JP | — | 2/18 | 0/14 | 1.5–2 s | not measured | slow |
+| torrentdownloads, limetorrents | international | — | 17/18, 8/18 | 14/14, 14/14 | 0.3–0.9 s | not measured | **result not verified**: the parser is generic and may have counted "related searches" links. limetorrents often times out |
+| oxtorrent | FR | — | 4/18 | 0/14 | 0.1 s | | |
+| TPB API (apibay) | international | 3/16 | — | — | 20 s, timeouts | | barely answers |
 
-**Недоступны или закрыты**:
-- За Cloudflare: 1337x и его зеркала, ext.to, torlock, rargb, yourbittorrent, comando (BR).
-- Отказ в соединении: Kinozal.
-- Не открывается из-за ошибки сертификата (TLS): underverse.
-- Домен продаётся: torrent9 (FR).
-- Не работают: dontorrent, mejortorrent (ES), ilcorsaronero (IT), torrentgalaxy и tgx.
-- Домен захвачен чужим сайтом: idope.
-- Проверка через JavaScript: btsow (CN).
-- Не найден по адресу: megapeer.
-- `api.rutracker.cc` по-прежнему отвечает «Temporarily disabled».
+**Unreachable or closed**:
+- Behind Cloudflare: 1337x and its mirrors, ext.to, torlock, rargb, yourbittorrent, comando (BR).
+- Connection refused: Kinozal.
+- Does not open because of a certificate (TLS) error: underverse.
+- Domain for sale: torrent9 (FR).
+- Not working: dontorrent, mejortorrent (ES), ilcorsaronero (IT), torrentgalaxy and tgx.
+- Domain taken over by another site: idope.
+- JavaScript check: btsow (CN).
+- Not found at its address: megapeer.
+- `api.rutracker.cc` still answers "Temporarily disabled".
 
-**Поиск по DHT без трекера.** В DHT нельзя искать по словам, там ищут только по хэшу. Чтобы искать по названию, нужно неделями собирать индекс (BEP 51), а это работа сервера, не телефона. bt4g, torrents-csv и bitsearch как раз и есть такие готовые индексы. Сам DHT приложение уже использует, чтобы находить пиров по magnet.
+**DHT search without a tracker.** The DHT cannot be searched by words, only by hash. Searching by title needs an
+index collected over weeks (BEP 51), which is a server's job, not a phone's. bt4g, torrents-csv and bitsearch are
+exactly such ready-made indexes. The app already uses the DHT itself to find peers for a magnet.
 
-**Soulseek** в этом замере не участвовал: для него нужен аккаунт, а CI логинится только в install-check. По прошлым замерам: поиск 3–5 с, звук через 40–127 с после нажатия на папку. Для андеграунда он скорее всего сильнее любого трекера, но это не измерено.
+**Soulseek** was not in this measurement: it needs an account, and CI logs in only in install-check. From earlier
+measurements: search 3–5 s, sound 40–127 s after a tap on a folder. For the underground it is probably stronger than
+any tracker, but that is not measured.
 
-## Источники метаданных (каталоги альбомов)
+## Metadata sources (album catalogs)
 
-| Каталог | Страна | RU+West | Intl | Underground | Ответ | Ключ | Примечание |
+| Catalog | Country | RU+West | Intl | Underground | Answer | Key | Note |
 |---|---|---|---|---|---|---|---|
-| **Deezer** (уже в коде) | FR, весь мир | 16/16 | 17/18 | **14/14** | 0,3 с | нет | лучший по всем наборам |
-| **Discogs** | весь мир | 12–14/16 | **17/18** | **13/14** | 0,15–0,2 с | **не нужен** | лучше всех знает андеграунд, лейблы и форматы. Без ключа лимит около 25 запросов в минуту, при пачке получал 429 |
-| **NetEase Cloud Music** | CN | — | 17/18 | 11/14 | 1,0–1,2 с | нет | сильный по Азии |
-| TheAudioDB | весь мир | 12/16 | 12/18 | 9/14 | 0,15 с | публичный тестовый ключ «123» | |
-| iTunes (US/JP/BR/IN/KR) | по странам | 12/16 (RU) | 7–9/18 | 0–1/14 | 0,2 с | нет | из CI часто получал 429 и 403, так что цифры занижены. В KR 0 |
-| MusicBrainz (уже в коде) | весь мир, открытый | 7/16 (половина 503) | 8/18 (половина 503) | 6/14 (половина 503) | 0,45 с | нет | GitHub-раннеры упираются в лимит. Прошлый честный замер в CI: 14–15/17 |
-| Wikidata | весь мир, открытый | 15/16 по названию альбома | 0 при запросе «исполнитель + альбом» | 0 | 0,1–0,2 с | нет | ищет только по точному названию |
-| JioSaavn | IN | — | 5/18 | 2/14 | 0,3 с | нет | |
-| Naver VIBE (KR), Anghami (MENA) | | — | 17/18, 18/18 | 14/14, 14/14 | 0,3–0,8 с | нет | **результат не проверен**: отвечают, но я не разбирал ответ, а только искал строку в странице |
-| Bandcamp | весь мир, инди | — | 0 | 0 | 0,1 с | нет | JSON API отдаёт HTML-заглушку, в поиске не нашёл ни одного результата. Нужен отдельный разбор, пока «не измерено» |
-| Audius | децентрализованный | — | 0 | 0 | 0,2 с | нет | там в основном отдельные треки, альбомов нет |
-| Mixcloud | весь мир | — | — | 1/14 | 0,4 с | нет | это DJ-миксы, а не альбомы |
-| Melon (KR) | | — | 0 | 0 | 1,7 с | | перенаправляет на мобильную версию |
-| Boomplay (Africa) | | — | 0 | 0 | | | за Cloudflare |
-| Yandex Music | RU | 0 (451 из США) | | | | нет | закрыт по стране, может работать из России, не проверено |
-| Jamendo, Last.fm | весь мир | | | | | нужен бесплатный ключ приложения | логин пользователя не нужен, решает ilia |
-| Spotify, Tidal, Qobuz, SoundCloud | | | | | | нужен токен разработчика | не подходят по правилу |
+| **Deezer** (already in the code) | FR, worldwide | 16/16 | 17/18 | **14/14** | 0.3 s | no | best on every set |
+| **Discogs** | worldwide | 12–14/16 | **17/18** | **13/14** | 0.15–0.2 s | **not needed** | knows the underground, labels and formats best. Without a key the limit is about 25 requests a minute; bursts got 429 |
+| **NetEase Cloud Music** | CN | — | 17/18 | 11/14 | 1.0–1.2 s | no | strong in Asia |
+| TheAudioDB | worldwide | 12/16 | 12/18 | 9/14 | 0.15 s | public test key "123" | |
+| iTunes (US/JP/BR/IN/KR) | per country | 12/16 (RU) | 7–9/18 | 0–1/14 | 0.2 s | no | often got 429 and 403 from CI, so the numbers are low. 0 in KR |
+| MusicBrainz (already in the code) | worldwide, open | 7/16 (half 503) | 8/18 (half 503) | 6/14 (half 503) | 0.45 s | no | GitHub runners hit the rate limit. The last fair measurement in CI: 14–15/17 |
+| Wikidata | worldwide, open | 15/16 by album title | 0 for "artist + album" | 0 | 0.1–0.2 s | no | searches only by the exact title |
+| JioSaavn | IN | — | 5/18 | 2/14 | 0.3 s | no | |
+| Naver VIBE (KR), Anghami (MENA) | | — | 17/18, 18/18 | 14/14, 14/14 | 0.3–0.8 s | no | **result not verified**: they answer, but the answer was not parsed, only searched for a string in the page |
+| Bandcamp | worldwide, indie | — | 0 | 0 | 0.1 s | no | the JSON API returns an HTML stub; search found no results. Needs a separate look, "not measured" for now |
+| Audius | decentralized | — | 0 | 0 | 0.2 s | no | mostly single tracks there, no albums |
+| Mixcloud | worldwide | — | — | 1/14 | 0.4 s | no | DJ mixes, not albums |
+| Melon (KR) | | — | 0 | 0 | 1.7 s | | redirects to the mobile site |
+| Boomplay (Africa) | | — | 0 | 0 | | | behind Cloudflare |
+| Yandex Music | RU | 0 (451 from the US) | | | | no | region-locked, may work from Russia, not checked |
+| Jamendo, Last.fm | worldwide | | | | | free app key needed | no user login needed; ilia decides |
+| Spotify, Tidal, Qobuz, SoundCloud | | | | | | developer token needed | do not fit the rule |
 
-## Рекомендация
+## Recommendation
 
-**Контент, по порядку:**
-1. **Подключить torrents-csv** как основной источник рядом с Rutor, а не запасной. Он хорошо ищет международную музыку (13/18), все его находки живые (7/7), у него открытый JSON API и нет Cloudflare. Код небольшой, по образцу Knaben.
-2. **Пересмотреть роль Knaben.** На международной музыке он 14/18, всё в lossless и всё живое. Сейчас он только запасной, потому что 28.11 его выдачи утроили время до звука (с 6–10 до 24–39 с), но тогда он выбирал медленные раздачи RuTracker. Нужно заново замерить `album_tap_to_sound_s` с ним в основных источниках, теперь без RuTracker.
-3. archive.org добавить позже для андеграунда и нетлейблов.
-4. bt4g не добавлять сейчас: охват лучший, но живы 2 из 14 раздач, плюс лимит запросов. Можно вернуться к нему как к последнему запасному с фильтром живости.
+**Content, in order:**
+1. **Add torrents-csv** as a main source next to Rutor, not a fallback. It searches international music well
+   (13/18), all its hits are live (7/7), it has an open JSON API and no Cloudflare. The code is small, modeled on
+   Knaben.
+2. **Reconsider Knaben's role.** On international music it gets 14/18, all lossless and all live. Now it is only a
+   fallback, because on 2026-11-28 its results tripled the time to sound (from 6–10 to 24–39 s), but back then it
+   picked slow RuTracker releases. `album_tap_to_sound_s` must be measured again with it among the main sources, now
+   without RuTracker.
+3. Add archive.org later for the underground and netlabels.
+4. Do not add bt4g now: the best coverage, but only 2 of 14 releases are alive, plus the rate limit. It can come back
+   as the last fallback with a liveness filter.
 
-**Метаданные, по порядку:**
-1. **Подключить Discogs**: лучший после Deezer, особенно в андеграунде (13/14), ключ не нужен. Нужно держать лимит около 25 запросов в минуту, хватит кэша и запросов по одному.
-2. **Подключить NetEase** для азиатской музыки.
-3. Wikidata и TheAudioDB добавлять не стоит: они только повторяют то, что уже дают Deezer и Discogs.
+**Metadata, in order:**
+1. **Add Discogs**: the best after Deezer, especially in the underground (13/14), no key needed. It needs to stay
+   within about 25 requests a minute; a cache and one request at a time are enough.
+2. **Add NetEase** for Asian music.
+3. Wikidata and TheAudioDB are not worth adding: they only repeat what Deezer and Discogs already give.
 
-**Решение ilia (29.11):** сервисы с бесплатным ключом приложения (Last.fm, Jamendo) пока не брать; вернуться к ним, если покрытия каталогов не хватит.
+**ilia's decision (2026-11-29):** services with a free app key (Last.fm, Jamendo) are not taken for now; come back to
+them if the catalogs' coverage falls short.
 
-## Что не проверено
+## Not checked
 
-- Все цифры получены из США. Из России может не работать Deezer или iTunes, а Yandex Music, наоборот, может заработать.
-- Строки с пометкой «не проверен» требуют настоящего парсера, прежде чем делать выводы.
-- Soulseek и время до звука здесь не мерились.
-- Цифры одного прогона шумные, и 429 от bt4g, bitsearch и iTunes занижают их результаты.
+- All numbers come from the US. From Russia Deezer or iTunes may not work, while Yandex Music, on the contrary, may.
+- Rows marked "not verified" need a real parser before drawing conclusions.
+- Soulseek and the time to sound were not measured here.
+- Numbers from a single run are noisy, and 429s from bt4g, bitsearch and iTunes lower their results.

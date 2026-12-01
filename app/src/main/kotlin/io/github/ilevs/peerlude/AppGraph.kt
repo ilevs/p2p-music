@@ -408,7 +408,7 @@ class AppGraph(
 }
 
 // The player retries a failed read four times: after a user sent nothing for two minutes, that kept
-// "Загружаю трек…" up for about nine minutes before the error showed. Asking the same user again does not help.
+// "Loading the track…" up for about nine minutes before the error showed. Asking the same user again does not help.
 @OptIn(UnstableApi::class)
 private object NoRetryOnStall : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =

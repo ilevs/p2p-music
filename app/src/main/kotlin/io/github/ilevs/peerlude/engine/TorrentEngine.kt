@@ -319,7 +319,7 @@ private val CheckedStates =
 
 /**
  * The audio files of every cached torrent that are whole on disk: found whole by libtorrent in this run, or else
- * finished in an earlier one ([done], media URIs), and not deleted since by the cache limit, «Очистить» or the
+ * finished in an earlier one ([done], media URIs), and not deleted since by the cache limit, "Clear" or the
  * switches. Blocking.
  */
 fun TorrentEngine.wholeAudio(done: Set<String>): List<WholeFile> =

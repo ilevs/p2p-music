@@ -142,8 +142,8 @@ class TorrentReaderTest {
         assertArrayEquals(track, readAll(TorrentReader(engine, ref, 0)))
     }
 
-    // "Кешировать воспроизводимое" on and "Кешировать скачанное" off: the played track still plays offline after the
-    // start trimmed the rest; "Очистить" spares the playing torrent; with nothing kept no file stays.
+    // "Cache played music" on and "Cache downloaded music" off: the played track still plays offline after the
+    // start trimmed the rest; "Clear" spares the playing torrent; with nothing kept no file stays.
     @Test
     fun keepsOnlyWhatTheCacheSettingsKeep() {
         val ref = TorrentRef(hash, trackIndex())
@@ -197,7 +197,7 @@ class TorrentReaderTest {
         assertArrayEquals(track, read.get(SEED_TIMEOUT_MS, TimeUnit.MILLISECONDS))
     }
 
-    // «На устройстве» lists a track once it is whole: from libtorrent while the torrent is in the session, from the
+    // "On this device" lists a track once it is whole: from libtorrent while the torrent is in the session, from the
     // finished files kept after a restart, and no more once its file is deleted.
     @Test
     fun listsTracksWholeOnDisk() {

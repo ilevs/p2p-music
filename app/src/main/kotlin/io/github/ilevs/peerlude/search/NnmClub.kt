@@ -12,7 +12,7 @@ import java.io.IOException
 
 private const val CHARSET = "windows-1251"
 
-// The forums of the "Трекер: Музыка" group in the search form, read on 2026-11-28.
+// The forums of the "Трекер: Музыка" (Tracker: Music) group in the search form, read on 2026-11-28.
 private val MusicForums =
     """
     313 1291 680 1149 429 681 330 1256 1285 370 1260 371 1261 375 1259 374 1257 373 1258 372

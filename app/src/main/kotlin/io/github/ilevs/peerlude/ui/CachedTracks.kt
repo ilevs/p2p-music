@@ -29,7 +29,7 @@ internal fun CachedTracks(
     query: String,
     modifier: Modifier = Modifier,
 ) {
-    // Read again each time the section opens: the cache limit or «Очистить» may have deleted tracks since.
+    // Read again each time the section opens: the cache limit or "Clear" may have deleted tracks since.
     val cached by produceState<List<CachedTrack>?>(null) { value = settings.cachedTracks(stream.engine) }
     val tracks = cached.orEmpty().filter { it.matches(query) }
     val playingId = playingMediaId(stream.player)

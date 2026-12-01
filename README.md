@@ -7,8 +7,8 @@
 <p><b>A Spotify-style music player for Android that streams albums straight from BitTorrent and Soulseek.</b><br>
 Search an artist, open an album, tap a track: it plays while it downloads.</p>
 
-[![Latest release](https://img.shields.io/github/v/release/ilevs/p2p-music?label=release&sort=semver)](https://github.com/ilevs/p2p-music/releases/latest)
-[![Release build](https://img.shields.io/github/actions/workflow/status/ilevs/p2p-music/release.yml?branch=main&label=build)](https://github.com/ilevs/p2p-music/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/ilevs/peerlude?label=release&sort=semver)](https://github.com/ilevs/peerlude/releases/latest)
+[![Release build](https://img.shields.io/github/actions/workflow/status/ilevs/peerlude/release.yml?branch=main&label=build)](https://github.com/ilevs/peerlude/actions/workflows/release.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](#license)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
@@ -45,7 +45,7 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 
 ## Download
 
-Every merge to `main` publishes a signed APK on the [Releases](https://github.com/ilevs/p2p-music/releases/latest) page.
+Every merge to `main` publishes a signed APK on the [Releases](https://github.com/ilevs/peerlude/releases/latest) page.
 
 | File | For |
 |---|---|
@@ -115,8 +115,8 @@ Requirements: JDK 17, Android SDK (compileSdk 36), Android NDK, Rust with
 [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) for the Soulseek client in `native/soulseek`.
 
 ```bash
-git clone https://github.com/ilevs/p2p-music.git
-cd p2p-music
+git clone https://github.com/ilevs/peerlude.git
+cd peerlude
 ./gradlew assembleDebug
 ```
 

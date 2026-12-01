@@ -1,291 +1,290 @@
-# Треки вместо альбомов: модель, сопоставление с раздачами, поиск по уровням
+# Tracks instead of albums: model, matching to releases, search by level
 
-Проект, 28.11.2026; ответы ilia на вопросы 29.11 (раздел 10). Замер сделан скриптом `probe/singles_probe.py`
-в истории ветки `claude/project-thread-vrkla3` (прогоны в GitHub Actions); шаг 1 плана — `catalog/TrackMatch.kt`.
-Пометки: **[замер]** проверено на живых данных, **[док]** прочитано в документации,
-**[предположение]** не проверено.
+Design, 2026-11-28; ilia's answers to the questions on 2026-11-29 (section 10). Measured with the script
+`probe/singles_probe.py` in the history of branch `claude/project-thread-vrkla3` (runs in GitHub Actions); step 1
+of the plan is `catalog/TrackMatch.kt`.
+Marks: **[measured]** checked on live data, **[docs]** read in documentation, **[assumption]** not checked.
 
-## 1. Коротко
+## 1. Summary
 
-- Единица подбора сейчас альбом: релиз каталога ищется среди раздач по названию, и сингл почти всегда
-  «не найден», потому что раздач с синглами мало, а трек лежит внутри альбома, сборника или дискографии.
-- Предлагаю сделать единицей **запись (трек)**, а раздачу считать **деревом файлов**, которое разбирается
-  один раз и кладётся в индекс на устройстве. Сингл, альбом и дискография тогда одно и то же: набор
-  треков каталога, каждый из которых сопоставлен с файлом в какой-то раздаче.
-- Основа модели: **MusicBrainz** (исполнитель, релиз-группа с типом, релиз, носитель, трек, запись),
-  ключ записи **ISRC**, без ISRC нормализованное название плюс длительность.
-- Сопоставление по одним именам файлов из метаданных раздачи, без скачивания звука, занимает
-  **4–8 мс в медиане, до 51 мс в худшем случае** даже в скрипте на Python без индекса, по всем
-  раздачам исполнителя (до 3525 файлов в одной) **[замер]**. Ждать приходится только поиска на трекерах и списка
-  файлов: .torrent 0,6–2,7 с, магнит 2,7–3,6 с в медиане **[замер]**. Это делается заранее и кешируется.
-- Последний замер (после решения убрать RuTracker): 78 синглов из Deezer, 26 исполнителей, из них 8
-  западных и андеграундных. Источники Rutor, NNM-Club, Knaben, torrents-csv. Сопоставление по трекам
-  нашло файл для **50 из 78**. Если не брать раздачи RuTracker, которые Knaben отдаёт из своего индекса,
-  остаётся **31 из 78** **[замер]**. По источникам без RuTracker: torrents-csv 15, NNM-Club 12, Knaben
-  10, Rutor 9 (одна находка бывает в нескольких источниках).
-- Нынешняя логика на тех же раздачах нашла 42 из 78. Но приложение спрашивает Knaben, только когда Rutor
-  ничего не нашёл, поэтому на деле до большинства этих раздач оно не доходит **[оценка по логу]**.
-  Главный выигрыш даёт не хитрый алгоритм, а то, что раздачи исполнителя (особенно дискографии с папкой
-  «Синглы») ищутся во всех источниках и разбираются целиком.
-- Промахи бывают двух видов. Первый: свежие синглы 2024–2025, которых в найденных раздачах ещё нет
-  (Макс Корж, Скриптонит, Zivert, Burial). Второй: русский андеграунд, Ploho и Буерак, 0 из 6 во всех
-  источниках **[замер]**. Это вопрос источников (Soulseek), а не сопоставления. Soulseek в замер не
-  вошёл: для него нужен логин.
-- Из 34 найденных 5 точно другая версия (ремикс вместо оригинала, инструментал, «гитарная версия») и
-  ещё 5 спорные («Single Version» против альбомной) **[замер, проверено вручную]**. Значит, правило
-  версий должно быть строже, чем в прототипе (раздел 5).
-- Поиск делится на уровни, как на твоих скриншотах: Топ, Исполнители, Альбомы (с пометкой «сингл»,
-  «EP»), Треки, плюс наша вкладка «Раздачи».
+- Today the unit of picking is the album: the catalog release is looked up among torrents by title, and a single
+  is almost always "not found", because few torrents hold singles and the track sits inside an album, a
+  compilation or a discography.
+- Proposal: make the unit the **recording (track)**, and treat a release as a **file tree** that is parsed once
+  and stored in an index on the device. A single, an album and a discography are then the same thing: a set of
+  catalog tracks, each matched to a file in some release.
+- The model is based on **MusicBrainz** (artist, release group with a type, release, medium, track, recording);
+  the recording key is the **ISRC**, and without an ISRC the normalized title plus the duration.
+- Matching by file names alone, from the torrent metadata, without downloading audio, takes **4–8 ms median, up to
+  51 ms worst case** even in a Python script without an index, over all of an artist's releases (up to 3525 files
+  in one) **[measured]**. The only waits are the tracker search and the file list: .torrent 0.6–2.7 s, magnet
+  2.7–3.6 s median **[measured]**. This is done ahead of time and cached.
+- Latest measurement (after the decision to remove RuTracker): 78 singles from Deezer, 26 artists, 8 of them
+  Western and underground. Sources Rutor, NNM-Club, Knaben, torrents-csv. Track matching found a file for
+  **50 of 78**. Without the RuTracker releases that Knaben serves from its index, **31 of 78** remain
+  **[measured]**. By source without RuTracker: torrents-csv 15, NNM-Club 12, Knaben 10, Rutor 9 (one hit can be in
+  several sources).
+- The current logic found 42 of 78 on the same releases. But the app asks Knaben only when Rutor found nothing, so
+  in practice it never reaches most of these releases **[estimate from the log]**. The main gain comes not from a
+  clever algorithm but from searching an artist's releases (especially discographies with a "Singles" folder) in
+  all sources and parsing them whole.
+- Misses are of two kinds. First: fresh 2024–2025 singles not yet in the releases found (Макс Корж, Скриптонит,
+  Zivert, Burial). Second: Russian underground, Ploho and Буерак, 0 of 6 in all sources **[measured]**. That is a
+  question of sources (Soulseek), not of matching. Soulseek was not in the measurement: it needs a login.
+- Of 34 found, 5 are certainly another version (a remix instead of the original, an instrumental, a "guitar
+  version") and 5 more are disputable ("Single Version" against the album one) **[measured, checked by hand]**. So
+  the version rule must be stricter than in the prototype (section 5).
+- Search splits into levels, as on your screenshots: Top, Artists, Albums (marked "single", "EP"), Tracks, plus
+  our "Releases" tab.
 
-## 2. Что сейчас и почему синглы не находятся
+## 2. What happens now and why singles are not found
 
-Путь сейчас (`CatalogController.openRelease`, `AlbumPicker.kt`):
+The current path (`CatalogController.openRelease`, `AlbumPicker.kt`):
 
-1. Каталог (MusicBrainz + Deezer + iTunes) отдаёт альбом: исполнитель и название, у Deezer и iTunes
-   « - Single» отрезается (`storeTitle`).
-2. Трекеры ищут «исполнитель название», потом «исполнитель».
-3. До 6 раздач, где в названии есть исполнитель, открываются по очереди; раздача подходит, если её
-   название или путь файла содержит название альбома (`albumFiles`).
+1. The catalog (MusicBrainz + Deezer + iTunes) gives an album: artist and title; for Deezer and iTunes
+   " - Single" is cut off (`storeTitle`).
+2. Trackers search for "artist title", then "artist".
+3. Up to 6 releases whose title contains the artist are opened one by one; a release fits if its title or a file
+   path contains the album title (`albumFiles`).
 
-Для сингла это иногда срабатывает случайно: название сингла совпадает с именем файла в дискографии.
-Но раздачи ранжируются по названию альбома, которого в названии дискографии нет, пробуется только 6,
-а совпадение «подстрока в пути» даёт и ложные попадания (сингл «Intro» совпадёт с любым «Intro»).
+For a single this sometimes works by chance: the single's title matches a file name in a discography. But releases
+are ranked by the album title, which a discography's title lacks, only 6 are tried, and a "substring of the path"
+match also gives false hits (the single "Intro" matches any "Intro").
 
-## 3. Какой стандарт взять
+## 3. Which standard to take
 
-| Кандидат | Что это | Подходит ли |
+| Candidate | What it is | Does it fit |
 |---|---|---|
-| **Модель MusicBrainz** **[док]** | Artist; Release group (абстрактный альбом, сингл, EP с одним типом); Release (конкретное издание); Medium (диск); Track (позиция на диске, ссылается ровно на одну запись); Recording (конкретная звукозапись, «distinct audio»); Work (произведение) | **Да, как основа.** Уже используется в каталоге, разделяет «что звучит» (запись) и «где лежит» (трек на диске релиза), а это ровно наша задача: одна запись лежит и в сингле, и в альбоме, и в дискографии |
-| ISRC **[док]** | Код записи, в MusicBrainz привязан к recording, не к треку | **Да, как ключ.** Deezer отдаёт ISRC в `/album/{id}/tracks` и `/track/{id}`, есть поиск `/track/isrc:XXX` **[замер]**. iTunes ISRC не отдаёт **[док]** |
-| Теги Picard (ID3v2 / Vorbis) **[док]** | `TSRC`/`ISRC`, `MUSICBRAINZ_TRACKID` (это id записи), `MUSICBRAINZ_ALBUMID`, `MUSICBRAINZ_RELEASEGROUPID`, `TRCK`/`TRACKNUMBER`, `TPOS`/`DISCNUMBER` | **Позже, как подтверждение.** Теги лежат внутри файла, их видно только после скачивания начала файла; в Soulseek и у уже скачанного это самое надёжное доказательство |
-| AcoustID / Chromaprint **[док]** | Отпечаток звука, нужны декодированные ~120 с аудио, ключ приложения, 3 запроса/с, с 1.01.2027 ещё и ключ пользователя | **Нет для поиска.** Требует скачать и декодировать звук и внешний сервер. Можно держать на будущее для спорных случаев |
-| DDEX ERN **[док]** | Формат поставки релизов от лейблов магазинам (B2B) | Нет: не для клиентского приложения |
-| schema.org MusicRecording **[док]** | Разметка веб-страниц: `isrcCode`, `inAlbum`, `duration` | Нет, только как словарь имён |
+| **MusicBrainz model** **[docs]** | Artist; Release group (an abstract album, single or EP with one type); Release (a specific edition); Medium (a disc); Track (a position on a disc, points to exactly one recording); Recording (a specific sound recording, "distinct audio"); Work (a composition) | **Yes, as the base.** Already used in the catalog; it separates "what sounds" (the recording) from "where it lies" (the track on a release's disc), which is exactly our task: one recording lies in a single, an album and a discography |
+| ISRC **[docs]** | Recording code; in MusicBrainz it belongs to the recording, not the track | **Yes, as the key.** Deezer gives the ISRC in `/album/{id}/tracks` and `/track/{id}`, and has a search `/track/isrc:XXX` **[measured]**. iTunes does not give ISRCs **[docs]** |
+| Picard tags (ID3v2 / Vorbis) **[docs]** | `TSRC`/`ISRC`, `MUSICBRAINZ_TRACKID` (the recording id), `MUSICBRAINZ_ALBUMID`, `MUSICBRAINZ_RELEASEGROUPID`, `TRCK`/`TRACKNUMBER`, `TPOS`/`DISCNUMBER` | **Later, as confirmation.** Tags live inside the file and are visible only after its start is downloaded; for Soulseek and for files already downloaded they are the most reliable proof |
+| AcoustID / Chromaprint **[docs]** | Audio fingerprint; needs ~120 s of decoded audio, an app key, 3 requests/s, and from 2027-01-01 a user key too | **Not for search.** Needs the audio downloaded and decoded, and an external server. Can be kept for disputed cases later |
+| DDEX ERN **[docs]** | The format labels use to deliver releases to stores (B2B) | No: not for a client app |
+| schema.org MusicRecording **[docs]** | Web page markup: `isrcCode`, `inAlbum`, `duration` | No, only as a vocabulary of names |
 
-**Минимум, который берём в приложение** (без своей копии базы MusicBrainz):
+**The minimum the app takes** (without its own copy of the MusicBrainz database):
 
 ```
-Artist        id каталога, имя, псевдонимы (для транслита)
-Album         = release group: id, исполнитель, название, год, тип (album | single | ep | compilation)
-Track         = recording + позиция: название, исполнитель(и), длительность, ISRC?, номер, диск
-TrackKey      ISRC, а без него (ключ исполнителя, ключ названия, длительность ±3 с)
+Artist        catalog id, name, aliases (for transliteration)
+Album         = release group: id, artist, title, year, type (album | single | ep | compilation)
+Track         = recording + position: title, artist(s), duration, ISRC?, number, disc
+TrackKey      ISRC, or without it (artist key, title key, duration ±3 s)
 ```
 
-Как свести три каталога **[замер на Deezer, док на остальных]**:
-- Deezer: `record_type` = album / ep / single (у Radiohead все три), в списке треков есть `isrc`,
-  `duration`, `track_position`, `disk_number`, `title_short` и отдельно `title_version` (это «Remix»,
-  «Live» и т.п., не надо выковыривать из названия).
-- MusicBrainz: `primary-type` у release group, ISRC у записи, поиск записи по ISRC `/ws/2/isrc/…`
-  с `inc=releases+release-groups` даёт все альбомы, где есть запись. Лимит 1 запрос/с, на прогоне
-  он ответил 503 **[замер]**, так что MusicBrainz только как дополнение.
-- iTunes: ISRC нет, сводится по названию и `trackTimeMillis`.
-- Слияние: одинаковый ISRC значит одна запись; без ISRC одинаковые ключ исполнителя, ключ названия и
-  длительность в пределах 3 с.
+How to merge the three catalogs **[measured on Deezer, docs for the others]**:
+- Deezer: `record_type` = album / ep / single (Radiohead has all three); the track list has `isrc`, `duration`,
+  `track_position`, `disk_number`, `title_short` and a separate `title_version` ("Remix", "Live" and so on, no
+  need to dig it out of the title).
+- MusicBrainz: `primary-type` on the release group, ISRC on the recording; a recording search by ISRC
+  `/ws/2/isrc/…` with `inc=releases+release-groups` gives every album holding the recording. The limit is 1
+  request/s, and during the run it answered 503 **[measured]**, so MusicBrainz is only a supplement.
+- iTunes: no ISRC; merged by title and `trackTimeMillis`.
+- Merging: the same ISRC means one recording; without an ISRC, the same artist key, title key and a duration
+  within 3 s.
 
-## 4. Как моделировать раздачу
+## 4. How to model a release
 
-Раздача (торрент или папка пользователя Soulseek) это дерево путей с размерами. Список файлов есть в
-метаданных торрента до скачивания звука. Разбор каждого аудиофайла:
+A release (a torrent or a Soulseek user's folder) is a tree of paths with sizes. The file list is in the torrent
+metadata before any audio is downloaded. Parsing of each audio file:
 
 ```
 "Земфира/02. Синглы и мини альбомы/2018 - Джозеф/01 - Джозеф.mp3"
-  папки:   исполнитель «Земфира» · раздел «Синглы и мини альбомы» · год 2018 · альбом «Джозеф»
-  файл:    номер 01 · название «Джозеф» · формат mp3 · размер
+  folders: artist "Земфира" · section "Синглы и мини альбомы" (singles and EPs) · year 2018 · album "Джозеф"
+  file:    number 01 · title "Джозеф" · format mp3 · size
 ```
 
-Правила разбора:
-- Номер трека и диска: `01`, `01.`, `1-03`, `CD2/…`, `Disc 2/…`.
-- «Исполнитель - Название» в имени файла: префикс отрезается, если он совпадает с исполнителем.
-  В сборниках («Баста, Zivert - неболей») исполнители идут в отдельное поле.
-- Папка альбома: «2018 - Джозеф», «Артист - Альбом (2018) [FLAC]», год и формат в скобках выделяются.
-- Ключ названия: нижний регистр, ё→е, без диакритики, транслит кириллицы в латиницу на обеих сторонах
-  (Molchat Doma «Ty Zhe Ne Znaesh» и «Ты же не знаешь» дают один ключ), без «feat./ft./prod.»,
-  содержимое скобок отдельно.
-- Версии: remix, live, instrumental, минус, acoustic, demo, radio edit считаются **другой записью**,
-  если их нет в названии каталога. «Remastered», «Deluxe», год издания считаются той же записью.
-- Cue + один образ (FLAC/APE + .cue): в списке файлов один большой файл. Нужно скачать сам .cue
-  (килобайты, один кусок), взять `TRACK nn`, `TITLE`, `INDEX 01 mm:ss:ff` (75 кадров в секунду **[док]**)
-  и играть отрезок по времени. В выборке такие раздачи есть (Burial, Coldplay «image+.cue») **[замер]**.
-  Это отдельный шаг плана.
+Parsing rules:
+- Track and disc number: `01`, `01.`, `1-03`, `CD2/…`, `Disc 2/…`.
+- "Artist - Title" in a file name: the prefix is cut off if it matches the artist. In compilations ("Баста,
+  Zivert - неболей") the artists go to a separate field.
+- Album folder: "2018 - Джозеф", "Artist - Album (2018) [FLAC]"; the year and format in brackets are picked out.
+- Title key: lower case, ё→е, no diacritics, Cyrillic transliterated to Latin on both sides (Molchat Doma "Ty Zhe
+  Ne Znaesh" and "Ты же не знаешь" give one key), without "feat./ft./prod.", the contents of brackets kept apart.
+- Versions: remix, live, instrumental, backing track, acoustic, demo, radio edit count as **another recording** if
+  the catalog title lacks them. "Remastered", "Deluxe" and the edition year count as the same recording.
+- Cue + one image (FLAC/APE + .cue): the file list holds one big file. The .cue itself has to be downloaded
+  (kilobytes, one piece), then `TRACK nn`, `TITLE`, `INDEX 01 mm:ss:ff` (75 frames per second **[docs]**) are read
+  and a time range is played. The sample has such releases (Burial, Coldplay "image+.cue") **[measured]**. This is
+  a separate step of the plan.
 
-Размеры раздач **[замер, 240 раздач]**: в медиане 91 файл, самая большая 3525 файлов. Пример удачной дискографии: `БИ-2/3) Синглы, макси-синглы, EP`s/27.1)
-2025 - Танцуй (feat. Л. Вайкуле) [M2™]/01. Танцуй (feat. Л. Вайкуле).flac`.
+Release sizes **[measured, 240 releases]**: median 91 files, the largest 3525 files. An example of a good
+discography: `БИ-2/3) Синглы, макси-синглы, EP`s/27.1) 2025 - Танцуй (feat. Л. Вайкуле) [M2™]/01. Танцуй (feat. Л. Вайкуле).flac`.
 
-## 5. Алгоритм сопоставления
+## 5. Matching algorithm
 
-Нажатие на трек (или открытие альбома) не должно ждать сети, поэтому работа делится на «заранее» и
-«по нажатию».
+A tap on a track (or opening an album) must not wait for the network, so the work splits into "ahead of time" and
+"on tap".
 
-**Заранее, сразу как появились результаты поиска, а не по нажатию (подтверждено ilia 29.11), параллельно и
-независимо для каждого исполнителя и альбома на экране:**
-1. Каталог: треки альбома с ISRC и длительностями (Deezer один запрос, ~0,35 с **[замер]**).
-   Для сингла ещё: в каких альбомах того же исполнителя лежит эта запись (по ISRC или по ключу и
-   длительности). Таких синглов 15 из 54 (11 по ISRC) **[замер]**; название такого альбома добавляется к
-   запросам на трекеры, потому что трекеры называют раздачи альбомами.
-2. Трекеры: «исполнитель» (там дискографии и сборники), «исполнитель альбом», для сингла ещё
-   «исполнитель трек».
-3. Списки файлов лучших раздач из **всех** источников, не только запасных при пустом ответе (по сидам;
-   .torrent 0,6–2,7 с, магнит 2,7–3,6 с в медиане **[замер]**, все раздачи исполнителя параллельно),
-   разбор, запись в индекс. У Knaben ссылка на .torrent через RuTracker отвечала 500 и 429, по магниту
-   метаданные пришли **[замер]**: значит, только магнит.
+**Ahead of time, as soon as search results appear rather than on tap (confirmed by ilia on 2026-11-29), in
+parallel and independently for each artist and album on screen:**
+1. Catalog: the album's tracks with ISRCs and durations (Deezer, one request, ~0.35 s **[measured]**). For a
+   single also: which albums of the same artist hold this recording (by ISRC or by key and duration). 15 of 54
+   singles are such (11 by ISRC) **[measured]**; that album's title is added to the tracker queries, because
+   trackers name releases after albums.
+2. Trackers: "artist" (discographies and compilations are there), "artist album", and for a single also "artist
+   track".
+3. File lists of the best releases from **all** sources, not only from fallbacks after an empty answer (by seeds;
+   .torrent 0.6–2.7 s, magnet 2.7–3.6 s median **[measured]**, all of an artist's releases in parallel), parsing,
+   writing to the index. Knaben's .torrent link via RuTracker answered 500 and 429, while the metadata came by
+   magnet **[measured]**: so magnet only.
 
-**Индекс на устройстве:** для каждого исполнителя `ключ названия → [(infohash, номер файла, путь, размер,
-формат, сиды)]`. Хранится на диске (это килобайты), раз разобранная раздача не разбирается снова.
-Индекс живёт и между запусками, поэтому возврат к исполнителю мгновенный.
+**Index on the device:** for each artist `title key → [(infohash, file index, path, size, format, seeds)]`. Kept on
+disk (it is kilobytes); a release parsed once is not parsed again. The index lives across launches, so going back
+to an artist is instant.
 
-**По нажатию:** поиск в индексе (в прототипе без индекса 4–8 мс медиана **[замер]**), выбор лучшего файла:
-1. Ключ названия совпадает точно, и исполнитель есть в пути или в названии раздачи (это то же правило
-   «чужое не подставляется», только на уровне трека).
-2. Если совпадений несколько (одинаковые «Intro»): ближе по номеру трека и папке альбома, длительность
-   по размеру файла не противоречит каталогу (mp3 320: размер/40 000 = секунды; для FLAC только грубо),
-   версия совпадает в обе стороны: ремикс в каталоге не берёт оригинал, оригинал не берёт ремикс или
-   инструментал. Слова версий на двух языках («remix», «ремикс», «instrumental», «инструментальная
-   версия», «гитарная версия», «acoustic», «live»…), а у Deezer версия приходит отдельным полем
-   `title_version`. В прототипе этого не было, отсюда 5 ошибок. Решение ilia (29.11): если оригинала
-   нет, а есть live или ремастер, предлагать его с пометкой «live» / «ремастер», а не «не найдено».
-3. Среди подходящих: уже скачанное на диске, затем раздача, которая уже открыта, затем больше сидов,
-   затем формат по настройке.
-4. Точную длительность и теги можно проверить по первому куску файла, который всё равно качается для
-   старта звука (`prefetchStart`); при расхождении больше 5 с берём следующий вариант.
+**On tap:** a lookup in the index (4–8 ms median in the prototype without an index **[measured]**), then the best
+file is chosen:
+1. The title key matches exactly, and the artist is in the path or in the release title (the same "no foreign
+   album" rule, at the track level).
+2. If there are several matches (identical "Intro"s): closer by track number and album folder, a duration from the
+   file size that does not contradict the catalog (mp3 320: size/40,000 = seconds; for FLAC only roughly), and the
+   version matches both ways: a remix in the catalog does not take the original, the original does not take a
+   remix or an instrumental. Version words in two languages ("remix", "ремикс", "instrumental", "инструментальная
+   версия", "гитарная версия", "acoustic", "live"…), and Deezer sends the version in a separate field
+   `title_version`. The prototype lacked this, hence its 5 errors. ilia's decision (2026-11-29): if there is no
+   original but there is a live or remastered one, offer it marked "live" / "remaster" rather than "not found".
+3. Among the fitting ones: already downloaded on disk, then a release already open, then more seeds, then the
+   format by the setting.
+4. The exact duration and tags can be checked from the first piece of the file, which is downloaded anyway to
+   start the sound (`prefetchStart`); with a difference over 5 s the next candidate is taken.
 
-Если ничего нет: трек серый с подписью «нет на трекерах», Soulseek ищется по «исполнитель трек»
-(папки Soulseek разбираются тем же разбором).
+If nothing is found: the track is greyed out with the caption "not on the trackers", and Soulseek is searched for
+"artist track" (Soulseek folders go through the same parsing).
 
-## 6. Замер
+## 6. Measurement
 
-Набор: 26 исполнителей. 18 первых: русские и западные, от Басты и Zivert до Radiohead и Burial. Ещё 8
-добавлены после решения убрать RuTracker, ради международной аудитории и андеграунда: Aphex Twin,
-Boards of Canada, Kendrick Lamar, Billie Eilish, Fontaines D.C., Death Grips, Ploho, Буерак. У каждого
-3 последних сингла из Deezer, ведущий трек каждого, всего 78. Источники: Rutor (.torrent), NNM-Club,
-Knaben и torrents-csv (магнит через libtorrent, как в приложении). До 8 раздач на исполнителя плюс до
-6 по запросу «исполнитель трек». Прогон в GitHub Actions из США, 28.11.2026, 27 минут.
+Set: 26 artists. The first 18: Russian and Western, from Баста and Zivert to Radiohead and Burial. 8 more were added
+after the decision to remove RuTracker, for the international audience and the underground: Aphex Twin, Boards of
+Canada, Kendrick Lamar, Billie Eilish, Fontaines D.C., Death Grips, Ploho, Буерак. For each, the 3 latest singles from
+Deezer and the lead track of each, 78 in all. Sources: Rutor (.torrent), NNM-Club, Knaben and torrents-csv (magnet
+through libtorrent, as in the app). Up to 8 releases per artist plus up to 6 for the query "artist track". Run in
+GitHub Actions from the US, 2026-11-28, 27 minutes.
 
-| Метрика | Нынешняя логика (подстрока в пути, 6 раздач) | Сопоставление по трекам |
+| Metric | Current logic (substring of the path, 6 releases) | Track matching |
 |---|---|---|
-| Найден файл, все 78 синглов | 42 при поиске во всех источниках, меньше так, как ищет приложение | **50** |
-| То же без раздач RuTracker из индекса Knaben | — | **31** |
-| 18 первых исполнителей: все / без RuTracker | 31 / — | 33 / 18 из 54 |
-| 8 западных и андеграундных: все / без RuTracker | 11 / — | 17 / 13 из 24 |
-| По источникам (без RuTracker) | — | torrents-csv 15, NNM-Club 12, Knaben 10, Rutor 9 |
-| 64 сингла без ремиксов и версий | 33 | 37 |
-| Точно другая версия среди найденных (прогон на 54) | не размечено | 5 из 34, ещё 5 спорных |
-| Время сопоставления | — | 4 мс медиана, 49 мс максимум |
-| Список файлов раздачи | .torrent 2,7 с медиана (n=146), магнит 3,6 с (n=94), 94 раздачи не ответили за 25 с | то же, но заранее |
-| Синглы, чья запись есть в альбоме того же исполнителя в Deezer | 24 из 78 (20 по ISRC) | |
+| File found, all 78 singles | 42 searching all sources, fewer the way the app searches | **50** |
+| The same without RuTracker releases from the Knaben index | — | **31** |
+| First 18 artists: all / without RuTracker | 31 / — | 33 / 18 of 54 |
+| 8 Western and underground: all / without RuTracker | 11 / — | 17 / 13 of 24 |
+| By source (without RuTracker) | — | torrents-csv 15, NNM-Club 12, Knaben 10, Rutor 9 |
+| 64 singles without remixes and versions | 33 | 37 |
+| Certainly another version among those found (run on 54) | not labeled | 5 of 34, 5 more disputable |
+| Matching time | — | 4 ms median, 49 ms max |
+| Release file list | .torrent 2.7 s median (n=146), magnet 3.6 s (n=94), 94 releases did not answer within 25 s | the same, but ahead of time |
+| Singles whose recording is on an album of the same artist in Deezer | 24 of 78 (20 by ISRC) | |
 
-**Soulseek [замер, 29.11, тот же набор 78 синглов, поиск «исполнитель трек», аккаунт CI]:** файл с названием
-трека в имени нашёлся для 61 из 78, ответ в медиане за 1,0 с. Там, где трекеры ничего не нашли (28 синглов),
-Soulseek дал 18, но по ручной проверке верных из них около 11: Макс Корж (все 3 свежих сингла), Ploho
-(«Напалм», «Плохо с тобой»), Буерак, Слава КПСС «Во все принцы», Burial «Chemz», Kygo «Stars Will Align», «Ma
-Meilleure Ennemie». Остальные 7 это чужие треки или DJ-версии («Intro», «Amapiano Edit»), их строгое
-сопоставление из шага 1 отбросит. Итого трекеры плюс Soulseek: около **61 из 78**, а русский андеграунд
-закрывается именно Soulseek.
+**Soulseek [measured, 2026-11-29, the same set of 78 singles, search "artist track", CI account]:** a file with the
+track title in its name was found for 61 of 78, with a median answer in 1.0 s. Where the trackers found nothing (28
+singles), Soulseek gave 18, but checked by hand about 11 of them are right: Макс Корж (all 3 fresh singles), Ploho
+("Напалм", "Плохо с тобой"), Буерак, Слава КПСС "Во все принцы", Burial "Chemz", Kygo "Stars Will Align", "Ma
+Meilleure Ennemie". The other 7 are someone else's tracks or DJ versions ("Intro", "Amapiano Edit"), which the strict
+matching of step 1 drops. In total, trackers plus Soulseek: about **61 of 78**, and Russian underground is covered
+precisely by Soulseek.
 
-Прежний прогон (54 сингла, только Rutor и Knaben): по трекам 34, нынешняя логика 30, а так, как ищет
-приложение, около 9.
+The previous run (54 singles, Rutor and Knaben only): by tracks 34, current logic 30, and the way the app searches,
+about 9.
 
-Наблюдения **[замер]**:
-- Нынешняя логика по подстроке на тех же раздачах находит почти столько же (42 против 50): разница не
-  в алгоритме, а в том, какие раздачи вообще смотрятся. Но подстрока даёт неточности: на «брызги»
-  она отдаёт 7 файлов, на «Крым» 2, а сингл «Обломки чувств» находит в дискографии Noize MC
-  (это верно: там feat. Монеточка, но подписывать источник нужно).
-- Дискографии с папкой синглов есть почти у всех русских исполнителей набора (Баста «111 синглов»,
-  БИ-2, Zivert «4 сингла», Ленинград «85 Singles»), но если они новее раздачи, свежих синглов там нет.
-- Поиск исполнителя на трекере с ответом «чужое» (Баста/Гуф, ДДТ «с участием Ленинграда», After The
-  Burial для Burial) это норма: правило «исполнитель в пути или в названии раздачи» на уровне файла
-  нужно обязательно.
-- Западный андеграунд закрывают публичные «complete discography» (Death Grips, Boards of Canada): их
-  находит torrents-csv и Knaben не из RuTracker. Русский андеграунд (Ploho, Буерак) не нашёлся нигде.
-- Решение, которое нужно от тебя: Knaben отдаёт и раздачи RuTracker (магнит работает без логина). Если
-  они остаются, находим 50 из 78; если «без RuTracker» значит и без них, то 31 из 78.
-- MusicBrainz из GitHub Actions отвечал 503 на поиск ISRC в трёх прогонах из трёх: на него нельзя
-  опираться в пути до звука.
-- Каталоги отвечают быстро: Deezer 0,3–0,7 с, iTunes 0,02–0,4 с, MusicBrainz 0,5–2,3 с.
+Observations **[measured]**:
+- The current substring logic finds almost as many on the same releases (42 against 50): the difference is not in
+  the algorithm but in which releases are looked at at all. But the substring is imprecise: for "брызги" it gives 7
+  files, for "Крым" 2, and finds the single "Обломки чувств" in Noize MC's discography (correct: it is feat.
+  Монеточка, but the source must be labeled).
+- Discographies with a singles folder exist for almost every Russian artist of the set (Баста "111 синглов", БИ-2,
+  Zivert "4 сингла", Ленинград "85 Singles"), but when a single is newer than the release, it is not there.
+- A tracker search for an artist answered with "someone else" (Баста/Гуф, ДДТ "featuring Ленинград", After The
+  Burial for Burial) is normal: the rule "artist in the path or in the release title" at the file level is a must.
+- Western underground is covered by public "complete discography" releases (Death Grips, Boards of Canada): torrents-csv
+  and Knaben (not from RuTracker) find them. Russian underground (Ploho, Буерак) was found nowhere.
+- A decision needed from you: Knaben also serves RuTracker releases (the magnet works without a login). If they stay,
+  we find 50 of 78; if "without RuTracker" means without them too, 31 of 78.
+- MusicBrainz answered 503 to the ISRC search from GitHub Actions in three runs of three: it cannot be relied on in
+  the path to sound.
+- The catalogs answer fast: Deezer 0.3–0.7 s, iTunes 0.02–0.4 s, MusicBrainz 0.5–2.3 s.
 
-Предлагаемые постоянные метрики (строки `METRIC` в CI, как велит CLAUDE.md):
-- `track_match_found` = доля треков контрольного набора, для которых найден файл (синглы, альбомные
-  треки, треки с feat., кириллица и латиница). Отдельно `single_match_found`.
-- `track_match_wrong` = число неверных файлов на размеченном наборе (ожидаемый путь записан в тесте).
-  Цель 0: неверный трек хуже честного «нет».
-- `track_match_ms` = время поиска в индексе (прототип без индекса: 4–8 / 49–51 мс).
-- `artist_index_cold_s` = от появления исполнителя до готового индекса.
-- `single_tap_to_sound_s` на эмуляторе: нажатие на сингл в поиске до звука.
-- `album_tap_to_tracks_s` должен упасть с ~3 с до времени ответа каталога (~0,4 с), см. ниже.
+Proposed permanent metrics (`METRIC` lines in CI, as CLAUDE.md requires):
+- `track_match_found` = share of tracks in the control set for which a file is found (singles, album tracks, tracks
+  with feat., Cyrillic and Latin). Separately `single_match_found`.
+- `track_match_wrong` = number of wrong files on the labeled set (the expected path is written in the test). Target
+  0: a wrong track is worse than an honest "no".
+- `track_match_ms` = index lookup time (prototype without an index: 4–8 / 49–51 ms).
+- `artist_index_cold_s` = from the artist showing up to the index being ready.
+- `single_tap_to_sound_s` on the emulator: from a tap on a single in search to sound.
+- `album_tap_to_tracks_s` should fall from ~3 s to the catalog's answer time (~0.4 s), see below.
 
-## 7. Поиск по уровням (по скриншотам)
+## 7. Search by level (after the screenshots)
 
-Берём идею разделения, оформление остаётся нашим. Вкладки над результатами:
-**Топ · Исполнители · Альбомы · Треки** (вкладка «Раздачи» уходит в «Отладку», решение 29.11). Плейлисты, подкасты и радио не делаем.
+We take the idea of the split; the look stays ours. Tabs above the results: **Top · Artists · Albums · Tracks** (the
+"Releases" tab moves to "Debug", decided 2026-11-29). No playlists, podcasts or radio.
 
-Запросы к каталогам на один ввод (параллельно), время одного ответа **[замер из США]**:
+Catalog requests per input (in parallel), time of one answer **[measured from the US]**:
 
-| Уровень | Deezer | iTunes (RU) | MusicBrainz |
+| Level | Deezer | iTunes (RU) | MusicBrainz |
 |---|---|---|---|
-| Исполнители | `search/artist` 0,35 с | `entity=musicArtist` 0,25 с | `artist` 0,5 с |
-| Альбомы | `search/album` 0,4 с (как сейчас) | `entity=album` (как сейчас) | `release-group` (как сейчас) |
-| Треки | `search/track` 0,34 с | `entity=song` 0,44 с | `recording` 2,1 с, лимит 1/с: не звать на каждый ввод |
+| Artists | `search/artist` 0.35 s | `entity=musicArtist` 0.25 s | `artist` 0.5 s |
+| Albums | `search/album` 0.4 s (as now) | `entity=album` (as now) | `release-group` (as now) |
+| Tracks | `search/track` 0.34 s | `entity=song` 0.44 s | `recording` 2.1 s, limit 1/s: not called on every input |
 
-«Топ»: первая карточка это точное совпадение запроса с именем исполнителя (с учётом транслита:
-«глюкоза» = «Glukoza»), иначе с названием альбома, иначе трека. Ниже вперемешку: два-три исполнителя,
-затем альбомы и треки по порядку ответа каталога (у Deezer есть поле `rank`, популярность), не больше
-двух подряд одного типа. Строка альбома: «Исполнитель · 2026 · сингл» (тип из `record_type` /
-`primary-type`).
+"Top": the first card is an exact match of the query with an artist name (taking transliteration into account:
+"глюкоза" = "Glukoza"), otherwise with an album title, otherwise with a track. Below it, mixed: two or three
+artists, then albums and tracks in the catalog's answer order (Deezer has a `rank` field, popularity), no more than
+two of one type in a row. An album row: "Artist · 2026 · single" (the type from `record_type` / `primary-type`).
 
-Переходы: исполнитель → его страница (Альбомы, Синглы и EP, Сборники из `artist/{id}/albums` по
-`record_type`; популярные треки `artist/{id}/top`) → альбом → треки. Нажатие на трек играет его
-(правило PR 48 сохраняется: альбом только открывается, звук по треку).
+Navigation: artist → their page (Albums, Singles and EPs, Compilations from `artist/{id}/albums` by `record_type`;
+popular tracks from `artist/{id}/top`) → album → tracks. A tap on a track plays it (the rule of PR 48 stays: an album
+only opens, sound starts from a track).
 
-Заодно заметно на твоих скриншотах: там «Glukoza» и «Глюк'oZa» два разных исполнителя. Склеивать
-такое по транслиту рискованно (разные люди с похожими именами), предлагаю не склеивать, а показывать
-рядом **[предположение]**.
+Also visible on your screenshots: "Glukoza" and "Глюк'oZa" are two different artists there. Merging such names by
+transliteration is risky (different people with similar names); the proposal is not to merge but to show them side
+by side **[assumption]**.
 
-Как ложится на нынешние вкладки: «Альбомы» становится вкладкой нового поиска, «Раздачи» остаётся
-как есть (ручной выбор раздачи), лайки и история (PR 47) не меняются, только лайкнуть можно будет и трек.
+How it fits the current tabs: "Albums" becomes a tab of the new search, "Releases" stays as it is (manual release
+choice), likes and history (PR 47) do not change, except that a track can be liked too.
 
-Обложки (проверено по коду 29.11): сейчас каждая видимая строка грузит свою обложку сама, параллельно,
-с кешем в памяти и на диске (`ui/Cover.kt`), но только когда строка появилась на экране; заранее ничего не
-грузится и время не мерится. В шаге 4 обложки (и фото исполнителей) первых результатов начинают грузиться
-сразу с приходом ответа каталога, вместе с прогревом раздач, и появляется метрика `search_to_covers_s`.
+Covers (checked in the code on 2026-11-29): today each visible row loads its own cover, in parallel, with a memory
+and disk cache (`ui/Cover.kt`), but only once the row is on screen; nothing loads ahead of time and nothing is
+measured. In step 4 the covers (and artist photos) of the first results start loading as soon as the catalog
+answers, together with the release warm-up, and a metric `search_to_covers_s` appears.
 
-## 8. Что меняется в интерфейсе и плеере
+## 8. What changes in the UI and the player
 
-- **Альбом открывается списком треков из каталога сразу** (~0,4 с), а не после того, как найдена и
-  открыта раздача (~3 с, `album_tap_to_tracks_s`). Треки, для которых ещё ищется файл, показывают
-  крутящийся индикатор (просьба ilia 29.11: видно, что трек ищется); не найденные серые. Альбом, который лежит только внутри дискографии, находится так же, как отдельный.
-- **Сингл** играет файл из альбома или дискографии. Под названием в плеере: «из «Бордерлайн (deluxe
-  edition)» · дискография Земфиры · Rutor». В выпадающем списке источников (PR 52) все найденные файлы
-  этого трека, от быстрого к медленному.
-- **Прогрев** (PR 45) греет не «вероятную раздачу альбома», а индекс исполнителя: поиск по артисту и
-  списки файлов лучших раздач. Одна дискография покрывает все альбомы и синглы сразу.
-- Правило «чужой альбом не подставляется» становится правилом на уровне трека и строже, чем сейчас:
-  точный ключ названия плюс исполнитель, а не подстрока в пути.
+- **An album opens as the catalog's track list at once** (~0.4 s), not after a release is found and opened (~3 s,
+  `album_tap_to_tracks_s`). Tracks whose file is still being searched for show a spinner (ilia's request on
+  2026-11-29: it shows the track is being searched for); tracks not found are greyed out. An album that exists only
+  inside a discography is found the same way as a standalone one.
+- **A single** plays a file from an album or a discography. Under the title in the player: "from «Бордерлайн
+  (deluxe edition)» · Земфира discography · Rutor". The source drop-down (PR 52) lists all files found for this
+  track, from fast to slow.
+- **Warm-up** (PR 45) warms not "the album's likely release" but the artist index: the artist search and the file
+  lists of the best releases. One discography covers all albums and singles at once.
+- The "no foreign album" rule becomes a track-level rule and stricter than now: an exact title key plus the artist,
+  not a substring of the path.
 
-## 9. План по шагам
+## 9. Plan by step
 
-| Шаг | Что | Объём | Риск |
+| Step | What | Size | Risk |
 |---|---|---|---|
-| 1 | Разбор путей, ключи, сопоставление: чистые функции + юнит-тесты на реальных путях из замера + live-тест с метриками `track_match_*` | ~300 строк, 1 PR | Низкий, интерфейс не трогает |
-| 2 | Треки альбома из каталога (Deezer `/album/{id}/tracks`, MusicBrainz release, iTunes lookup), альбом открывается списком сразу, файл под каждый трек из индекса | средний, 1–2 PR | Средний: меняет экран альбома и `StreamController`; издания с бонус-треками не совпадут с каталогом |
-| 3 | Индекс исполнителя на диске + прогрев вместо нынешнего (после влития PR 45) | средний | Нагрузка на трекеры (Knaben отвечал 429 при частых .torrent **[замер]**), нужен темп и кеш |
-| 4 | Поиск по уровням: Топ / Исполнители / Альбомы / Треки / Раздачи, страница исполнителя | средний–большой, 2 PR | Конфликты с PR 52, 53 (перевод), лучше после их влития |
-| 5 | Сингл и трек из поиска играют из любой раздачи, подпись источника, список источников трека | малый поверх 2–4 | — |
-| 6 | Cue + образ | средний | Media3 отрезок по времени внутри FLAC/APE, APE Media3 не играет **[предположение]** |
-| 7 | Soulseek: поиск «исполнитель трек», тот же разбор папок | малый | — |
+| 1 | Path parsing, keys, matching: pure functions + unit tests on real paths from the measurement + a live test with `track_match_*` metrics | ~300 lines, 1 PR | Low, does not touch the UI |
+| 2 | Album tracks from the catalog (Deezer `/album/{id}/tracks`, MusicBrainz release, iTunes lookup), the album opens as a list at once, a file for each track from the index | medium, 1–2 PRs | Medium: changes the album screen and `StreamController`; editions with bonus tracks will not match the catalog |
+| 3 | Artist index on disk + warm-up instead of the current one (after PR 45 is merged) | medium | Load on trackers (Knaben answered 429 to frequent .torrent requests **[measured]**), needs pacing and a cache |
+| 4 | Search by level: Top / Artists / Albums / Tracks / Releases, artist page | medium–large, 2 PRs | Conflicts with PRs 52, 53 (translation), better after they merge |
+| 5 | A single and a track from search play from any release, source caption, a track's source list | small on top of 2–4 | — |
+| 6 | Cue + image | medium | Media3 time range inside FLAC/APE; Media3 does not play APE **[assumption]** |
+| 7 | Soulseek: search "artist track", the same folder parsing | small | — |
 
-Шаги 1 и 2 дают основную пользу; 4 можно делать параллельно с 2–3 в другой ветке.
+Steps 1 and 2 bring the main benefit; 4 can be done in parallel with 2–3 in another branch.
 
-## 10. Вопросы к тебе
+## 10. Questions for you
 
-1. ~~Открывать альбом сразу списком треков из каталога?~~ Ответ 29.11: да, ненайденные серые.
-2. ~~Что играть после сингла?~~ Ответ 29.11: другие синглы и популярные треки исполнителя.
-3. ~~Если оригинала нет, а есть live или ремастер: предлагать с пометкой или «не найдено»?~~
-   Ответ 29.11: предлагать с пометкой.
-4. ~~Вкладку «Раздачи» оставляем в поиске или убираем в отладку?~~ Ответ 29.11: убрать в «Отладку».
-5. ~~Раздачи RuTracker, которые приходят через Knaben, оставляем?~~ Ответ 29.11: оставляем (50 из 78).
+1. ~~Open an album at once as the catalog's track list?~~ Answer 2026-11-29: yes, tracks not found greyed out.
+2. ~~What to play after a single?~~ Answer 2026-11-29: other singles and the artist's popular tracks.
+3. ~~If there is no original but there is a live or remastered one: offer it marked, or "not found"?~~
+   Answer 2026-11-29: offer it marked.
+4. ~~Keep the "Releases" tab in search or move it to debug?~~ Answer 2026-11-29: move it to "Debug".
+5. ~~Keep the RuTracker releases that come through Knaben?~~ Answer 2026-11-29: keep them (50 of 78).
 
-## 11. Что не проверено
+## 11. Not checked
 
-- Доступность Deezer и iTunes из России (все замеры из США).
-- Точность (неверные файлы) пока оценена только по совпадению ключа имени, размеченного набора нет:
-  это первая задача шага 1.
-- RuTracker напрямую и NNM-Club в замер не вошли (у NNM нет .torrent без входа).
+- Whether Deezer and iTunes are reachable from Russia (all measurements are from the US).
+- Precision (wrong files) is so far judged only by the name key matching; there is no labeled set yet: that is the
+  first task of step 1.
+- RuTracker directly and NNM-Club were not in the measurement (NNM has no .torrent without a login).
