@@ -28,18 +28,43 @@ class ListenBrainzTest {
                    "total_listen_count":10}],
              "c":[]}
             """.trimIndent()
-        assertEquals(listOf("Portishead"), parseRadioArtists(json, "seed"))
+        assertEquals(mapOf("b" to "Portishead"), parseRadioArtists(json, "seed"))
+    }
+
+    @Test
+    fun readsListenersLeavingOutUnknownCounts() {
+        val json =
+            """
+            [{"artist_mbid":"a","total_listen_count":5,"total_user_count":2},
+             {"artist_mbid":"b","total_listen_count":null,"total_user_count":null}]
+            """.trimIndent()
+        assertEquals(mapOf("a" to 2L), parseListeners(json))
     }
 
     @Test
     fun findsArtistsLikeAnArtistLive() {
         assumeTrue("LIVE_TESTS is not set", System.getenv("LIVE_TESTS") == "true")
         val client = OkHttpClient()
+        val musicBrainz = MusicBrainz(client)
+        val listenBrainz = ListenBrainz(client, musicBrainz)
         var similar = emptyList<String>()
-        val ms = measureTimeMillis { similar = ListenBrainz(client, MusicBrainz(client)).similarArtists("Radiohead") }
+        val ms = measureTimeMillis { similar = listenBrainz.similarArtists("Radiohead") }
         println("METRIC listenbrainz_similar_ms=$ms")
         println("METRIC listenbrainz_similar_artists=${similar.size}")
         println("ListenBrainz: like Radiohead $similar")
         assertTrue("ListenBrainz named no artists like Radiohead", similar.isNotEmpty())
+        // How famous the kept artists are; the 10 most similar ones, kept before, had a median of 166423 users over
+        // these seeds (measured in PR 116).
+        val users =
+            listOf("Radiohead", "Кино", "Portishead", "Burial", "Daft Punk").flatMap { seed ->
+                val radio = listenBrainz.radio(checkNotNull(musicBrainz.artistId(seed)))
+                val kept = listenBrainz.similarArtists(seed)
+                listenBrainz.listeners(radio.filterValues { it in kept }.keys).values
+            }
+        println("METRIC listenbrainz_similar_median_users=${users.sorted().getOrNull(users.size / 2)}")
+        println("METRIC listenbrainz_similar_under_1k_users=${users.count { it < UNDERGROUND_USERS }}")
     }
 }
+
+// Listeners under which an artist counts as underground on ListenBrainz.
+private const val UNDERGROUND_USERS = 1000
