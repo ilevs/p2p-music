@@ -64,6 +64,7 @@ def seek_near_end():
             position, duration = (int(m) * 60 + int(s) for m, s in spot)
             if duration and position >= duration * (SEEK_TO - 0.1):
                 return True
+    print("\n".join(line for line in adb("logcat", "-d", "-s", "peerlude:I").splitlines() if "seek to" in line))
     for n in nodes():
         print(n.get("class"), repr(n.get("content-desc")), repr(n.get("text")), n.get("bounds"), n.get("enabled"))
     return False
