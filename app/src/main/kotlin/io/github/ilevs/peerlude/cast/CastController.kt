@@ -220,6 +220,7 @@ class CastController(
     // While the TV shows the karaoke, keeps the video's track, lyrics and position up to date.
     private suspend fun showScenes() {
         var shown: String? = null
+        var withLyrics: String? = null
         while (currentCoroutineContext().isActive) {
             delay(SCENE_INTERVAL_MS)
             val item = player.currentMediaItem
@@ -231,7 +232,12 @@ class CastController(
             if (item.mediaId != shown) {
                 shown = item.mediaId
                 video.scene = Scene(title = title)
+            }
+            // The lyrics are picked by the track's length, unknown until the new track is prepared.
+            if (withLyrics != shown && player.duration > 0) {
+                withLyrics = shown
                 val (artist, lines) = karaoke.lyrics(item)
+                log.info("TV video lyrics «$artist - $title»: ${lines?.size ?: "none synced"}")
                 if (player.currentMediaItem?.mediaId == shown) video.scene = Scene(title, artist, lines)
             }
             video.scene =

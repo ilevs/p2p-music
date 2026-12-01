@@ -1,7 +1,8 @@
 // Plays an HLS stream the way a Cast receiver does: Shaka Player (mux.js turning TS into MP4) in Chrome, from a
 // page on another origin, so CORS, codecs and the playlist must all suit a real TV.
 // Usage: MODULES=<node_modules with playwright-core, shaka-player, mux.js> node cast-receiver.js <m3u8 url>
-// Prints METRIC karaoke_cast_first_frame_s=<s> and exits 0 once 4 s played, else prints why and exits 1.
+// Prints METRIC karaoke_cast_first_frame_s=<s> and exits 0 once 20 s played, else prints why and exits 1; also how
+// long and how often the picture stood still on the way (a real TV showed its spinner mid-track, ilia 2026-12-01).
 const http = require("http");
 const path = require("path");
 const fs = require("fs");
@@ -36,20 +37,31 @@ server.listen(0, "127.0.0.1", async () => {
     tab.on("console", (m) => m.type() === "error" && console.log("receiver console: " + m.text()));
     const started = Date.now();
     let first = null; // the first frame: when and at which stream time (a live stream starts near its end)
+    let last = null; // the previous sample, to see the picture stand still
+    let stallMs = 0;
+    let stalls = 0;
     await tab.goto(`http://127.0.0.1:${server.address().port}/?src=${encodeURIComponent(process.argv[2])}`);
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 600; i++) {
       const s = await tab.evaluate(() => ({ failure, t: v.currentTime, w: v.videoWidth, h: v.videoHeight }));
       if (s.failure) { console.log("Cast receiver: " + s.failure); break; }
       if (!first && s.w > 0 && s.t > 0) first = { at: Date.now(), t: s.t };
-      if (first && s.t - first.t >= 4) {
+      if (first && last) {
+        const stuck = s.t === last.t;
+        if (stuck) stallMs += Date.now() - last.at;
+        if (stuck && !last.stuck) stalls++;
+      }
+      if (first) last = { at: Date.now(), t: s.t, stuck: last && s.t === last.t };
+      if (first && s.t - first.t >= 20) {
         console.log(`Cast receiver: played ${(s.t - first.t).toFixed(1)} s of ${s.w}x${s.h}`);
         console.log(`METRIC karaoke_cast_first_frame_s=${((first.at - started) / 1000).toFixed(1)}`);
+        console.log(`METRIC karaoke_cast_stall_s=${(stallMs / 1000).toFixed(1)}`);
+        console.log(`METRIC karaoke_cast_stalls=${stalls}`);
         code = 0;
         break;
       }
       await tab.waitForTimeout(200);
     }
-    if (code) console.log("Cast receiver: the stream did not play 4 s within a minute");
+    if (code) console.log(`Cast receiver: the stream did not play 20 s within two minutes; stood still ${(stallMs / 1000).toFixed(1)} s in ${stalls} stalls`);
   } finally {
     await browser.close();
     server.close();
