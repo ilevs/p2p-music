@@ -37,8 +37,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.catalog.AutoSource
 import io.github.ilevs.peerlude.catalog.CatalogController
-import io.github.ilevs.peerlude.catalog.SoulseekSource
 import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.StreamController
@@ -46,6 +46,7 @@ import io.github.ilevs.peerlude.playback.StreamState
 import io.github.ilevs.peerlude.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
+private const val MS_PER_SECOND = 1_000f
 
 /** The opened album: its cover and name, where it plays from, and its tracks; a tap on one plays it. */
 @Composable
@@ -191,12 +192,16 @@ private fun SourcePicker(
             }
             val sources = if (catalogState.sourcesOf == albumId) catalogState.sources else emptyList()
             sources.forEach { source ->
-                val details = sourceDetails(source, catalogState.folders[source.id])
+                val details = sourceDetails(source, catalogState.folders[source.id], catalogState.starts[source.id])
                 val current = source == picked
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(text = source.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (source == AutoSource) stringResource(R.string.source_auto) else source.title,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Text(
                                 text = if (current) stringResource(R.string.source_current, details) else details,
                                 style = MaterialTheme.typography.bodySmall,
@@ -216,18 +221,21 @@ private fun SourcePicker(
 }
 
 // The line under a source: a release's tracker, size and seeds; for a Soulseek [folder], who shares it, in what
-// format, and how soon they would send it.
+// format, and how soon they would send it; and how many ms after the tap it [started] sending, once measured.
 @Composable
 private fun sourceDetails(
     source: SearchResult,
     folder: List<SoulseekFile>?,
+    started: Long?,
 ): String {
     val size = source.sizeBytes / BYTES_PER_MB
-    return when {
-        source == SoulseekSource -> stringResource(R.string.soulseek_details)
-        folder == null -> stringResource(R.string.result_details, source.source, size, source.seeds)
-        else -> folderDetails(folder)
-    }
+    val listed =
+        when {
+            source == AutoSource -> stringResource(R.string.source_auto_details)
+            folder == null -> stringResource(R.string.result_details, source.source, size, source.seeds)
+            else -> folderDetails(folder)
+        }
+    return started?.let { stringResource(R.string.source_started, listed, it / MS_PER_SECOND) } ?: listed
 }
 
 @Composable

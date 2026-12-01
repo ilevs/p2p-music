@@ -24,6 +24,8 @@ fun matchTrack(
     files: List<AudioFile>,
 ): TrackMatch? {
     val wanted = titleKey(title)
+    // "Breathe (In the Air)" in the catalog is "Breathe In The Air" in a release (CI, 2026-11-30).
+    val whole = looseKey(title).trim()
     val named = versions(title)
     // A remaster is the same recording: a store's "(2011 Remaster)" is served by the original file too.
     val asked = named - Version.Remaster
@@ -34,7 +36,7 @@ fun matchTrack(
         .filter { isAudioFile(it.name) && (by in looseKey(it.name) || by in looseKey(release)) }
         .mapNotNull { file ->
             val own = fileTitle(file.name, artist)
-            if (titleKey(own) != wanted) return@mapNotNull null
+            if (titleKey(own) != wanted && looseKey(own).trim() != whole) return@mapNotNull null
             val extra = versions(own) - named
             when {
                 !versions(own).containsAll(asked) -> null

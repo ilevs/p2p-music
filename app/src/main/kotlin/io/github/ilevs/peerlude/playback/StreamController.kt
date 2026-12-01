@@ -309,9 +309,13 @@ class StreamController(
         }
     }
 
-    /** The place in the album's queue of the track playing now, or null when it plays nothing of this album. */
-    fun playingIndex(): Int? {
-        val playing = player.currentMediaItem?.mediaId?.takeIf { player.isPlaying } ?: return null
+    /**
+     * The place in the album's queue of the track playing now, or with [waiting] of the one tapped and still waiting
+     * for its sound; null when there is none in this album.
+     */
+    fun playingIndex(waiting: Boolean = false): Int? {
+        val sounds = if (waiting) player.playWhenReady && !player.isPlaying else player.isPlaying
+        val playing = player.currentMediaItem?.mediaId?.takeIf { sounds } ?: return null
         return queueItems().indexOfFirst { it.mediaId == playing }.takeIf { it >= 0 }
     }
 

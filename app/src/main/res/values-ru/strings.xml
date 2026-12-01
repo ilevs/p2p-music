@@ -30,7 +30,9 @@
   <string name="source">Источник: %1$s</string>
   <string name="sources_searching">Ищу раздачи…</string>
   <string name="source_current">Сейчас · %1$s</string>
-  <string name="soulseek_details">Авто: играет тот, кто первым начнёт отдавать; звук через 40–120 с</string>
+  <string name="source_auto">Авто</string>
+  <string name="source_auto_details">Все источники сразу, трекеры и Soulseek наравне: играет тот, кто первым начнёт отдавать</string>
+  <string name="source_started">%1$s · начало за %2$.1f с</string>
   <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f МБ · %4$.1f МБ/с · %5$s</string>
   <string name="soulseek_slot_free">слот свободен</string>
   <string name="soulseek_queue">очередь: %1$d</string>
@@ -159,7 +161,6 @@
   <string name="soulseek_invalid_password">неверный пароль, или это имя уже занял кто-то другой</string>
   <string name="soulseek_invalid_username">такое имя нельзя, нужно латиницей и не длиннее 30 знаков</string>
   <string name="soulseek_server_full">сервер переполнен, попробуйте позже</string>
-  <string name="source_picked">Выбран источник %1$s</string>
   <string name="source_no_start">«%1$s» не отдаёт начало трека, играет прежний источник</string>
   <string name="link_to_soulseek">Ссылка ведёт в Soulseek</string>
   <string name="link_soulseek_gone">%1$s сейчас не в сети Soulseek или больше не делится «%2$s»</string>
