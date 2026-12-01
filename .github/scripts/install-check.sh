@@ -75,6 +75,20 @@ tap_scrolling() {
   done
   return 1
 }
+# Taps the library chip $1; on a phone the row scrolls sideways, so swipes it left when the chip is past the edge,
+# then back.
+tap_chip() {
+  python3 "$here/tap.py" "=$1" > /dev/null && return 0
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  y="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Альбомы"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+\]"$' | tr -d ']"')"
+  [ -n "$y" ] || return 1
+  y=$((y - 20))
+  adb shell input swipe 600 "$y" 100 "$y" 500
+  sleep 1
+  python3 "$here/tap.py" "=$1" > /dev/null || return 1
+  sleep 1
+  adb shell input swipe 100 "$y" 600 "$y" 500
+}
 # Play a track the way a user does: paste a magnet on the debug screen, which then shows its tracks, tap the
 # track. A seeder on this host is the only peer: the app fetches the metadata from it, then streams the track.
 fail() {
@@ -360,7 +374,7 @@ for _ in $(seq 20); do
   python3 "$here/tap.py" "Библиотека" > /dev/null && break
   sleep 1
 done || fail "No library tab"
-python3 "$here/tap.py" "На устройстве" || fail "No chip for the tracks on the device"
+tap_chip "На устройстве" || fail "No chip for the tracks on the device"
 for _ in $(seq 10); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
@@ -395,7 +409,7 @@ sleep 3
 python3 "$here/tap.py" "Библиотека" > /dev/null
 sleep 1
 narrow_ok=yes
-python3 "$here/one-line.py" "Альбомы" "Исполнители" "На устройстве" || narrow_ok=
+python3 "$here/one-line.py" "Альбомы" "Исполнители" "Треки" || narrow_ok=
 adb exec-out screencap -p > screen-narrow.png
 adb shell wm density reset
 sleep 3
