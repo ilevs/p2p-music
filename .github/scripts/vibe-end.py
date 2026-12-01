@@ -1,0 +1,85 @@
+"""The vibe's own track change: a vibe track plays to its end and the next one must sound by itself, as when the
+phone lies in a pocket. Run by install-check.sh with a vibe track playing. Seeks near the end in the full player,
+optionally turns the screen off, and prints the app's "vibe end to sound" time as a METRIC line.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+SEEK_TO = 0.97
+WAIT_S = 180
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=False, capture_output=True, text=True).stdout
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    try:
+        return list(ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def bounds(node):
+    return list(map(int, re.findall(r"\d+", node.get("bounds"))))
+
+
+def tap(text, fraction=0.5):
+    for node in nodes():
+        if text in node.get("text", "") + node.get("content-desc", ""):
+            x1, y1, x2, y2 = bounds(node)
+            adb("shell", "input", "tap", str(x1 + int((x2 - x1) * fraction)), str((y1 + y2) // 2))
+            return True
+    return False
+
+
+def seek_near_end():
+    # The player slides in: bounds read mid-animation miss the slider, so the seek is tried again.
+    for _ in range(4):
+        time.sleep(2)
+        sliders = [n for n in nodes() if "SeekBar" in n.get("class", "")]
+        if not sliders:
+            continue
+        node = max(sliders, key=lambda n: bounds(n)[2] - bounds(n)[0])
+        x1, y1, x2, y2 = bounds(node)
+        adb("shell", "input", "tap", str(x1 + int((x2 - x1) * SEEK_TO)), str((y1 + y2) // 2))
+        time.sleep(1)
+        spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", ""))
+        print("Seek:", node.get("bounds"), spot)
+        return True
+    return False
+
+
+def measure(name, screen_off):
+    ended = adb("logcat", "-d", "-s", "peerlude:I").count("vibe end to sound: ")
+    if not tap("Открыть плеер"):
+        sys.exit("No player bar while the vibe plays")
+    if not seek_near_end():
+        sys.exit("No position slider in the player")
+    tap("Свернуть плеер")
+    if screen_off:
+        adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+    deadline = time.time() + WAIT_S
+    log = ""
+    while time.time() < deadline:
+        time.sleep(2)
+        log = adb("logcat", "-d", "-s", "peerlude:I")
+        times = re.findall(r"vibe end to sound: (\d+) ms", log)
+        if len(times) > ended:
+            break
+    if screen_off:
+        adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        adb("shell", "wm", "dismiss-keyguard")
+    print("\n".join([line for line in log.splitlines() if "vibe" in line][-12:]))
+    times = re.findall(r"vibe end to sound: (\d+) ms", log)
+    if len(times) <= ended:
+        sys.exit(f"The vibe's next track did not sound {WAIT_S} s after the one before ended ({name})")
+    print(f"METRIC {name}={times[-1]}")
+
+
+measure("vibe_end_to_sound_ms", screen_off=False)
+measure("vibe_end_screen_off_to_sound_ms", screen_off=True)

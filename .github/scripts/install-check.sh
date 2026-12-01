@@ -1274,6 +1274,13 @@ sleep 1
 echo "METRIC vibe_skip_to_sound_ms_max=$(echo $skips | tr ' ' '\n' | sort -n | tail -1)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "METRIC vibe_skip_to_sound_ms_median=$(echo $skips | tr ' ' '\n' | sort -n | sed -n 2p)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
+# ilia, 2026-12-01: "after the first track the next one did not start". A vibe track plays to its end, screen on
+# and then off, and the next one must sound by itself from the window.
+python3 -u "$here/vibe-end.py" > vibe-end.log 2>&1
+vibe_end=$?
+cat vibe-end.log
+grep "^METRIC" vibe-end.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$vibe_end" -eq 0 ] || fail "The vibe's next track did not play after the one before ended"
 # Skips 2 and 3 came seconds into their tracks: early skips the vibe learns from (vibe_early_skip_rate).
 learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
 [ -n "$learned" ] || fail "The vibe learned nothing from the skip"
