@@ -37,20 +37,28 @@ def tap(text, fraction=0.5):
     return False
 
 
+def slider():
+    sliders = [n for n in nodes() if "SeekBar" in n.get("class", "")]
+    return max(sliders, key=lambda n: bounds(n)[2] - bounds(n)[0]) if sliders else None
+
+
 def seek_near_end():
-    # The player slides in: bounds read mid-animation miss the slider, so the seek is tried again.
-    for _ in range(4):
+    # The player slides in: a tap mid-animation misses the slider, so the seek is checked and tried again.
+    for _ in range(6):
         time.sleep(2)
-        sliders = [n for n in nodes() if "SeekBar" in n.get("class", "")]
-        if not sliders:
+        node = slider()
+        if node is None:
             continue
-        node = max(sliders, key=lambda n: bounds(n)[2] - bounds(n)[0])
         x1, y1, x2, y2 = bounds(node)
         adb("shell", "input", "tap", str(x1 + int((x2 - x1) * SEEK_TO)), str((y1 + y2) // 2))
         time.sleep(1)
-        spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", ""))
-        print("Seek:", node.get("bounds"), spot)
-        return True
+        node = slider()
+        spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
+        print("Seek:", spot)
+        if len(spot) == 2:
+            position, duration = (int(m) * 60 + int(s) for m, s in spot)
+            if duration and position >= duration * (SEEK_TO - 0.1):
+                return True
     return False
 
 
@@ -59,7 +67,7 @@ def measure(name, screen_off):
     if not tap("Открыть плеер"):
         sys.exit("No player bar while the vibe plays")
     if not seek_near_end():
-        sys.exit("No position slider in the player")
+        sys.exit("The seek near the end did not take in the player")
     tap("Свернуть плеер")
     if screen_off:
         adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
