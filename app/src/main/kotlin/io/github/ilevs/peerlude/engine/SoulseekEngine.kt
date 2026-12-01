@@ -111,14 +111,16 @@ class SoulseekEngine(
     }
 
     /**
-     * Searches until the answers so far are [enough] or [SEARCH_MS] pass: users behind NAT answer through the
-     * server, the first of them about five seconds in, so a fixed short window finds nothing.
+     * Searches everyone, or [user] alone, until the answers so far are [enough] or [SEARCH_MS] pass: users behind
+     * NAT answer through the server, the first of them about five seconds in, so a fixed short window finds nothing.
      */
     fun search(
         query: String,
+        user: String? = null,
         enough: (List<SoulseekFile>) -> Boolean,
     ): List<SoulseekFile> {
-        api().search(query, 0)
+        // One user's shares alone, when given: a search of everyone can miss them among many answers.
+        if (user == null) api().search(query, 0) else api().searchUser(user, query)
         val deadline = System.currentTimeMillis() + SEARCH_MS
         var files = emptyList<SoulseekFile>()
         while (System.currentTimeMillis() < deadline && !enough(files)) {

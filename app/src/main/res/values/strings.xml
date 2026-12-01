@@ -42,6 +42,13 @@
   <string name="soulseek_queue">queue: %1$d</string>
   <string name="search_field">Search field</string>
   <string name="search_hint">What to listen to?</string>
+  <!-- The search field's hints, taking turns; the first one is the search for music. -->
+  <string-array name="search_hints">
+    <item>What to listen to?</item>
+    <item>An artist you love</item>
+    <item>That album you wanted to hear</item>
+    <item>Or paste a link from a friend</item>
+  </string-array>
   <string name="search">Find</string>
   <string name="albums">Albums</string>
   <string name="releases">Releases</string>
@@ -116,6 +123,8 @@
   <string name="favorite_artists_hint">Recommendations on the search tab follow them and your likes.</string>
   <string name="favorite_artists_change">Change</string>
   <string name="share">Share</string>
+  <string name="share_text">Paste this link into the search field of Peerlude:\n%1$s</string>
+  <string name="open_copied_link">Open the copied link</string>
   <string name="dislike">Dislike: remove from the queue</string>
   <string name="repeat_off">Repeat off</string>
   <string name="repeat_all">Repeat queue</string>

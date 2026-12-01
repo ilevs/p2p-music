@@ -192,9 +192,8 @@ class StreamController(
         val slsk = parseSlskLink(link)
         val (magnet, file) = splitMagnetFile(link)
         if (slsk != null) {
-            val (owner, path) = slsk
-            linkedFile = { it.uri?.let(::parseSoulseekUri)?.path == path }
-            openAlbum(null) { soulseekFolder(soulseek, settings.load(), owner, path) }
+            linkedFile = { it.uri?.let(::parseSoulseekUri)?.path == slsk.path }
+            openAlbum(null) { soulseekFolder(soulseek, settings.load(), slsk) }
             return
         }
         // Count peers while the metadata is still on its way, so a stuck magnet shows why.

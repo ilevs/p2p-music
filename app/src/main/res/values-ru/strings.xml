@@ -38,6 +38,13 @@
   <string name="soulseek_queue">очередь: %1$d</string>
   <string name="search_field">Строка поиска</string>
   <string name="search_hint">Что послушать?</string>
+  <!-- The search field's hints, taking turns; the first one is the search for music. -->
+  <string-array name="search_hints">
+    <item>Что послушать?</item>
+    <item>Любимый исполнитель</item>
+    <item>Альбом, который давно хотели</item>
+    <item>Или вставьте ссылку от друга</item>
+  </string-array>
   <string name="search">Найти</string>
   <string name="albums">Альбомы</string>
   <string name="releases">Раздачи</string>
@@ -111,6 +118,8 @@
   <string name="favorite_artists_hint">По ним и по лайкам подбираются рекомендации на вкладке поиска.</string>
   <string name="favorite_artists_change">Изменить</string>
   <string name="share">Поделиться</string>
+  <string name="share_text">Вставьте эту ссылку в строку поиска Peerlude:\n%1$s</string>
+  <string name="open_copied_link">Открыть скопированную ссылку</string>
   <string name="dislike">Не нравится: убрать из очереди</string>
   <string name="repeat_off">Повтор выключен</string>
   <string name="repeat_all">Повтор очереди</string>

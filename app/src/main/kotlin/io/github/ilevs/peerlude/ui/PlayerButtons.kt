@@ -38,8 +38,8 @@ private val MODE_HEIGHT = 48.dp
 private val log = Logger.getLogger("peerlude")
 
 /**
- * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link, nothing else.
- * Peerlude opens either from a tap or pasted into the search.
+ * Shares the track playing as its release's magnet pointing at it, or its `slsk://` link, with a line asking to
+ * paste it into Peerlude's search, which finds the link in the whole message.
  */
 @Composable
 internal fun ShareButton(
@@ -48,12 +48,14 @@ internal fun ShareButton(
 ) {
     val context = LocalContext.current
     val title = stringResource(R.string.share)
+    // The friend's messenger does not open the link, so the message says where it goes.
+    val text = { link: String -> context.getString(R.string.share_text, link) }
     IconButton(
         onClick = {
             val target = controller.shareTarget()
             log.info { "share: $target" }
             if (target == null) return@IconButton
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, target)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text(target))
             context.startActivity(Intent.createChooser(send, title))
         },
         modifier = modifier,

@@ -133,6 +133,11 @@ class SoulseekEngineTest {
             timeoutMs: Long,
         ) = ""
 
+        override fun searchUser(
+            username: String,
+            query: String,
+        ) = Unit
+
         override fun results(query: String) = ""
 
         override fun download(

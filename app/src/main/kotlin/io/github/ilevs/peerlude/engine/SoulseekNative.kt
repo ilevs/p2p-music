@@ -20,7 +20,13 @@ interface SoulseekApi {
         timeoutMs: Long,
     ): String
 
-    /** The answers to a search started by [search] so far, in the same format. */
+    /** Starts a search of [username]'s shares alone; the answers come in under [query], read with [results]. */
+    fun searchUser(
+        username: String,
+        query: String,
+    )
+
+    /** The answers to a search started by [search] or [searchUser] so far, in the same format. */
     fun results(query: String): String
 
     /** The id of a queued download into [dir], or [FAILED]. */
@@ -63,6 +69,11 @@ object SoulseekNative : SoulseekApi {
         query: String,
         timeoutMs: Long,
     ): String
+
+    external override fun searchUser(
+        username: String,
+        query: String,
+    )
 
     external override fun results(query: String): String
 

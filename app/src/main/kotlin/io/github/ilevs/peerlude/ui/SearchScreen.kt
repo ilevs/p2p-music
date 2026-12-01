@@ -112,11 +112,12 @@ fun SearchScreen(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PillField(query, { query = it }, R.string.search_field, R.string.search_hint, Modifier.fillMaxWidth(), search)
+        SearchField(query, { query = it }, search)
         KindChips(kind, onKind = { kind = it })
         Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations; a tap on an artist searches their albums.
         if (query.isBlank()) {
+            ClipboardLink(onLink)
             Suggestions(recs, catalog, onQuery = {
                 query = it
                 search()
@@ -134,6 +135,18 @@ fun SearchScreen(
             )
         }
     }
+}
+
+/** The search field, whose hints take turns: music first, a friend's link among them. */
+@Composable
+private fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val field = modifier.fillMaxWidth()
+    PillField(query, onQuery, R.string.search_field, R.string.search_hint, field, onSearch, R.array.search_hints)
 }
 
 @Composable

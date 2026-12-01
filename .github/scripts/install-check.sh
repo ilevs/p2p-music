@@ -1420,6 +1420,46 @@ else
 fi
 echo "::endgroup::"
 
+# The share button on a Soulseek track sends its slsk:// link; opened with the app closed, as on the phone of
+# whoever gets it, it must find that user's folder and play the shared track.
+echo "::group::Share a Soulseek track and open its link"
+await_desc "Свернуть плеер" 1 || python3 "$here/tap.py" "Открыть плеер" || fail "No player bar to share from"
+await_desc "Поделиться" 10 || fail "No share button in the player"
+adb logcat -c
+python3 "$here/tap.py" "Поделиться" || fail "No share button in the player"
+slsk=
+for _ in $(seq 10); do
+  sleep 1
+  slsk="$(adb shell logcat -d -s peerlude:I | grep -o 'share: slsk://[^ ]*' | head -1 | cut -c8- | tr -d '\r')"
+  [ -n "$slsk" ] && break
+done
+[ -n "$slsk" ] || fail "Share on a Soulseek track did not send its slsk:// link"
+echo "Shared: $slsk"
+# Back out of the share sheet or the app that took the text: it sits in the app's task and would cover it later.
+for _ in 1 2 3; do
+  adb shell dumpsys window | grep "mCurrentFocus" | grep -q "$package" && break
+  adb shell input keyevent 4
+  sleep 1
+done
+adb shell am force-stop "$package"
+slsk_opened=$(date +%s)
+adb shell "am start -a android.intent.action.VIEW -p $package -d '$slsk'"
+playing=
+for _ in $(seq 60); do
+  sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  grep -q 'content-desc="Пауза' ui.xml && playing=yes && break
+done
+if [ -z "$playing" ]; then
+  adb exec-out screencap -p > screen-slsk-link.png
+  adb logcat -d -s peerlude:I | grep "slsk link" || true
+  grep -oE 'text="[^"]+"' ui.xml | head -30
+  fail "A shared slsk:// link does not play its track"
+fi
+echo "METRIC shared_slsk_link_to_sound_s=$(($(date +%s) - slsk_opened))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "::endgroup::"
+
 # The debug screen's release search with the trackers still failing: it must list Soulseek folders, and a tapped
 # folder must play. ilia moved the raw releases there from the search tab on 2026-11-29.
 echo "::group::Play a Soulseek folder from the debug screen's release search"
