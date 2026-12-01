@@ -69,9 +69,9 @@ private val GLOW_SIZE = 280.dp
 
 private const val MS_PER_SECOND = 1_000f
 
-// The aura's frame time: about 30 fps with music, 12 at rest; the loop sleeps in between instead of waking each vsync.
-private const val PLAYING_FRAME_MS = 33L
-private const val IDLE_FRAME_MS = 83L
+// The aura sleeps this long, then waits for the next vsync: about 30 fps with music, 12 at rest (CI frames_10s).
+private const val PLAYING_FRAME_MS = 20L
+private const val IDLE_FRAME_MS = 70L
 private const val TAU = 2 * PI.toFloat()
 private const val RING_POINTS = 96
 
