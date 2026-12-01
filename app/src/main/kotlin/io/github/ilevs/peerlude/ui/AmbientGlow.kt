@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
@@ -34,7 +35,7 @@ private const val OPAQUE = 0xFF000000.toInt()
 
 // The sink plays this long after it processes, roughly its AudioTrack buffer.
 // shortcut: a fixed guess, read the sink's real latency if the pulse looks early or late on some phones.
-private const val AUDIO_LEAD_MS = 250L
+internal const val AUDIO_LEAD_MS = 250L
 
 // The envelope: a beat rises at once and falls over a few frames; the average follows the song's loudness.
 private const val ATTACK = 0.6f
@@ -90,6 +91,36 @@ private fun distance(
     centre: DoubleArray,
 ): Double = pixel.indices.sumOf { (pixel[it] - centre[it]).let { d -> d * d } }
 
+/** The music's pulse, fed one loudness (0 to 1) a frame: how far (0 to 1) the sound now swells over the song's own. */
+internal class Beat {
+    private var average = 0f
+    private var pulse = 0f
+
+    fun next(level: Float): Float {
+        average += (level - average) * AVERAGE
+        // A beat is the sound over the song's own loudness, so quiet and loud songs both pulse.
+        val beat = ((level - average) / (average + QUIET)).coerceIn(0f, 1f)
+        pulse += (beat - pulse) * if (beat > pulse) ATTACK else RELEASE
+        return pulse
+    }
+}
+
+/** The main colours of the cover at [url], most covered first; none until it loads. */
+@Composable
+internal fun coverColors(url: String?): State<List<Color>> {
+    val image by coverImage(url)
+    return produceState(emptyList(), image) {
+        val bitmap = image?.asAndroidBitmap() ?: return@produceState
+        value =
+            withContext(Dispatchers.Default) {
+                val small = bitmap.scale(SAMPLE_SIDE, SAMPLE_SIDE)
+                val pixels = IntArray(SAMPLE_SIDE * SAMPLE_SIDE)
+                small.getPixels(pixels, 0, SAMPLE_SIDE, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE)
+                dominantColors(pixels).take(GLOWS).map(::Color)
+            }
+    }
+}
+
 /**
  * [content] (the cover) over a glow in the main colours of the cover at [url], which swells with the loudness of
  * what plays. The glow is redrawn every frame only while [isPlaying].
@@ -102,28 +133,12 @@ internal fun AmbientGlow(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val image by coverImage(url)
-    val colors by produceState(emptyList<Color>(), image) {
-        val bitmap = image?.asAndroidBitmap() ?: return@produceState
-        value =
-            withContext(Dispatchers.Default) {
-                val small = bitmap.scale(SAMPLE_SIDE, SAMPLE_SIDE)
-                val pixels = IntArray(SAMPLE_SIDE * SAMPLE_SIDE)
-                small.getPixels(pixels, 0, SAMPLE_SIDE, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE)
-                dominantColors(pixels).take(GLOWS).map(::Color)
-            }
-    }
+    val colors by coverColors(url)
     var pulse by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying) {
-        var average = 0f
+        val beat = Beat()
         while (isPlaying) {
-            withFrameMillis {
-                val level = meter.level(AUDIO_LEAD_MS)
-                average += (level - average) * AVERAGE
-                // A beat is the sound over the song's own loudness, so quiet and loud songs both pulse.
-                val beat = ((level - average) / (average + QUIET)).coerceIn(0f, 1f)
-                pulse += (beat - pulse) * if (beat > pulse) ATTACK else RELEASE
-            }
+            withFrameMillis { pulse = beat.next(meter.level(AUDIO_LEAD_MS)) }
         }
         pulse = 0f
     }

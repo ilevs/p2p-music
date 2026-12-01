@@ -81,8 +81,11 @@ class Waveforms(
             if (bars != null && isActive) {
                 log.info { "waveform «${source.name}»: ${SystemClock.elapsedRealtime() - started} ms" }
                 send(bars)
-                dir.mkdirs()
-                cached.writeBytes(ByteArray(bars.size) { (bars[it] * BYTE_MAX).toInt().toByte() })
+                // Only a cache: a full disk (or the system clearing the cache dir) must not close the app.
+                runCatching {
+                    dir.mkdirs()
+                    cached.writeBytes(ByteArray(bars.size) { (bars[it] * BYTE_MAX).toInt().toByte() })
+                }.onFailure { log.warning { "waveform cache «${source.name}»: $it" } }
             }
         }.conflate().flowOn(decoder)
 

@@ -172,7 +172,6 @@
   <string name="tab_vibe">My vibe</string>
   <string name="vibe_hint">An endless stream of tracks for your mood</string>
   <string name="vibe_play">Listen</string>
-  <string name="vibe_next">Next</string>
   <string name="vibe_stop">Turn the vibe off</string>
   <string name="vibe_loading">Picking a track…</string>
   <string name="vibe_activity">Activity</string>
@@ -194,6 +193,18 @@
   <string name="vibe_my_language">In my language</string>
   <string name="vibe_other_languages">In other languages</string>
   <string name="vibe_no_words">No words</string>
+  <!-- The vibe's chips' icons: emoji, the same in every language. -->
+  <string name="vibe_icon_waking_up" translatable="false">🌅</string>
+  <string name="vibe_icon_on_the_road" translatable="false">🚗</string>
+  <string name="vibe_icon_working" translatable="false">💻</string>
+  <string name="vibe_icon_workout" translatable="false">🏋️</string>
+  <string name="vibe_icon_falling_asleep" translatable="false">🌙</string>
+  <string name="vibe_icon_favorite" translatable="false">❤️</string>
+  <string name="vibe_icon_unfamiliar" translatable="false">✨</string>
+  <string name="vibe_icon_popular" translatable="false">⚡</string>
+  <string name="vibe_icon_my_language" translatable="false">🗣️</string>
+  <string name="vibe_icon_other_languages" translatable="false">🌍</string>
+  <string name="vibe_icon_no_words" translatable="false">🎵</string>
   <string name="vibe_no_tracks">No tracks found for this vibe</string>
   <string name="vibe_offline_empty">No internet, and no tracks whole on the device yet</string>
   <string name="vibe_no_albums">Could not play the vibe’s tracks: the trackers have none of their albums</string>

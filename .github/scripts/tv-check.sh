@@ -69,7 +69,14 @@ fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-dpad "Search field" DOWN 6 || dpad "Search field" RIGHT 4 || fail "The search field cannot be reached by remote"
+# The app opens on "My vibe": over to the tabs (a bar below, or a rail on a wide screen), along them to the search
+# tab, then into its field.
+# Into the bar by any tab, then along it: pressing on past the bar wastes the track's time.
+dpad "My vibe|Search|Library" DOWN 12 || fail "The tabs cannot be reached by remote"
+dpad "Search" RIGHT 4 || dpad "Search" LEFT 4 || fail "The search tab cannot be reached by remote"
+key CENTER
+dpad "Search field" UP 10 || dpad "Search field" RIGHT 4 || dpad "Search field" DOWN 6 ||
+  fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"
@@ -152,15 +159,29 @@ echo "::group::Settings with the remote"
 # Back collapses the full player to the album, under which are the tabs.
 key BACK
 screen | grep -q 'content-desc="Collapse the player"' && fail "Back does not collapse the player"
-dpad "Settings" DOWN 20 || dpad "Settings" RIGHT 4 || dpad "Settings" LEFT 4 || fail "The settings tab cannot be reached by remote"
+# The settings open from the library tab's corner: down to the tabs, along to the library, up to its gear.
+dpad "My vibe|Search|Library" DOWN 20 || fail "The tabs cannot be reached by remote"
+dpad "Library" RIGHT 4 || dpad "Library" LEFT 4 || fail "The library tab cannot be reached by remote"
 key CENTER
-# The tabs are a bar under the screen here: up enters the visible fields and climbs to the first one, then down
-# passes every field, scrolling, to the buttons. No field may catch the remote or pop the keyboard up.
-dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
+dpad "Settings" UP 20 || fail "The library's settings button cannot be reached by remote"
+key CENTER
+# Up climbs to the first field, then down passes every field, scrolling, to the buttons. No field may catch the
+# remote or pop the keyboard up.
+dpad "Login" UP 20 || dpad "Login" DOWN 20 || fail "The settings fields cannot be climbed by remote"
 dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
 playing || fail "The track stopped while moving around the settings"
+echo "::endgroup::"
+
+echo "::group::My vibe with the remote"
+# The vibe button glows round its focus; the remote must reach it from the tabs.
+dpad "My vibe|Search|Library" DOWN 20 || fail "The tabs cannot be reached by remote"
+dpad "My vibe" LEFT 4 || fail "The vibe tab cannot be reached by remote"
+key CENTER
+dpad "Listen" UP 20 || dpad "Listen" RIGHT 4 || fail "The vibe button cannot be reached by remote"
+sleep 2
+adb exec-out screencap -p > screen-tv-vibe.png
 echo "::endgroup::"
 adb shell pidof "$package" > /dev/null || fail "The app died on Android TV"
 echo "Played and controlled a track with the remote only."

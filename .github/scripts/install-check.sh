@@ -88,7 +88,7 @@ fail() {
   adb logcat -d -s peerlude:I | tail -30
   echo "Texts on screen:"; adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40
   # The stats line (peers, trackers, DHT) is on the debug screen of the settings.
-  python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
+  python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && tap_scrolling "Отладка"; sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml | grep -o 'text="Старт[^"]*"'
   adb shell ls -lR "/sdcard/Android/data/$package/files/torrent/downloads" | head -20
   adb shell dumpsys media_session | grep -E "state=|error" | head -10
@@ -107,9 +107,9 @@ open_magnet() {
   adb logcat -c
   adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
   for _ in $(seq 20); do
-    python3 "$here/tap.py" "Настройки" > /dev/null && break
+    python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && break
     sleep 1
-  done || fail "No settings tab"
+  done || fail "No settings button on the library tab"
   tap_scrolling "Отладка" || fail "No debug button in the settings"
   # A slow emulator can drop keys typed while its keyboard still opens, or the tap before focus: tap and type again.
   for typing in 1 2 3; do
@@ -224,6 +224,8 @@ done || fail "The poll's search does not find Pink Floyd"
 metric poll_search_to_artist_s "$typed"
 python3 "$here/tap.py" "Готово (1)" || fail "Picking Pink Floyd did not count on the done button"
 done_at=$(date +%s)
+# The app opens on "Мой вайб"; the recommendations are on the search tab.
+for _ in $(seq 10); do python3 "$here/tap.py" "Поиск" > /dev/null && break; sleep 1; done || fail "No search tab after the poll"
 await_text "Для вас" 30 || fail "No recommendations for the picked artist"
 metric poll_to_recommendations_s "$done_at"
 # New releases need one in the last year by Pink Floyd or an artist like them: not always there, so not a failure.
@@ -249,6 +251,8 @@ metric poll_to_unheard_s "$done_at"
 adb shell am force-stop "$package"
 launched=$(date +%s)
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+await_desc "Слушать" 20 || fail "The app did not open on its vibe tab"
+python3 "$here/tap.py" "Поиск" > /dev/null || fail "No search tab"
 await_text "Для вас" 20 || fail "The recommendations did not come back after a restart"
 metric launch_to_recommendations_s "$launched"
 await_unheard 10 || fail "The albums not heard yet did not come back after a restart"
@@ -1150,13 +1154,44 @@ grep "^METRIC" scenario.log >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell pidof "$package" > /dev/null || fail "The app died in the listening scenario"
 echo "::endgroup::"
 
+# The vibe button's glow redraws every frame: frames, jank and the app's CPU over 10 s on the vibe tab, as METRIC $1_*.
+frame_cost() {
+  local pid ticks
+  pid=$(adb shell pidof "$package" | tr -d '\r')
+  adb shell dumpsys gfxinfo "$package" reset > /dev/null
+  ticks=$(adb shell cat "/proc/$pid/stat" | awk '{ print $14 + $15 }')
+  sleep 10
+  ticks=$(($(adb shell cat "/proc/$pid/stat" | awk '{ print $14 + $15 }') - ticks))
+  adb shell dumpsys gfxinfo "$package" > gfx.txt
+  {
+    echo "METRIC $1_frames_10s=$(grep -m1 -oE 'Total frames rendered: [0-9]+' gfx.txt | grep -oE '[0-9]+$')"
+    echo "METRIC $1_frame_p90_ms=$(grep -m1 -oE '90th percentile: [0-9]+' gfx.txt | grep -oE '[0-9]+$')"
+    echo "METRIC $1_janky_pct=$(grep -m1 -oE 'Janky frames: [0-9]+ \([0-9.]+' gfx.txt | grep -oE '[0-9.]+$')"
+    # Clock ticks are 1/100 s: ticks over 10 s are a percent of one core times 10.
+    echo "METRIC $1_cpu_pct=$(awk -v t="$ticks" 'BEGIN { printf "%.1f", t / 10 }')"
+  } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
 # "Мой вайб": one tap plays a stream of tracks by the user's favorite artists (Pink Floyd from the poll), each from
-# its album's release; "Дальше" skips to the next one.
+# its album's release; the player's next button skips to the next one (the vibe button has no skip of its own).
 echo "::group::My vibe"
 await_desc "Пауза" 1 && python3 "$here/tap.py" "Пауза" > /dev/null
 python3 "$here/tap.py" "=Мой вайб" || fail "No vibe tab"
-await_text "Слушать" 10 || fail "No play button on the vibe tab"
-python3 "$here/tap.py" "=Любимое" || fail "No taste chips on the vibe tab"
+await_desc "Слушать" 10 || fail "No play button on the vibe tab"
+frame_cost vibe_idle
+adb exec-out screencap -p > screen-vibe-idle.png
+echo "SCREEN vibe-idle.jpg base64: $(convert screen-vibe-idle.png -resize 540x -quality 75 jpg:- | base64 -w0)"
+# The aura pushes the chips below a small screen's edge: scroll to them from mid-screen (the player bar at the
+# bottom does not scroll), then back up to the button.
+read -r width height <<< "$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')"
+chip=
+for _ in 1 2 3 4; do
+  python3 "$here/tap.py" "=Любимое" > /dev/null && chip=1 && break
+  adb shell input swipe $((width / 2)) $((height / 2)) $((width / 2)) $((height / 5)) 800
+  sleep 1
+done
+[ -n "$chip" ] || fail "No taste chips on the vibe tab"
+for _ in 1 2 3 4; do adb shell input swipe $((width / 2)) $((height / 5)) $((width / 2)) $((height / 2)) 300; done
+sleep 1
 python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
 started=$(date +%s)
 await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
@@ -1165,15 +1200,6 @@ metric vibe_play_to_sound_s "$started"
 vibe_ms() { adb logcat -d -s peerlude:I | grep -oE "$1" | tail -1 | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+'; }
 cold="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"
 [ -n "$cold" ] && echo "METRIC vibe_unprepared_tap_to_sound_ms=$cold" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-# The album of the vibe's track playing, as "artist — title", from the app's log.
-vibe_album() {
-  adb logcat -d -s peerlude:I | grep -E 'vibe «[^»]*» of «[^»]*»: .* in [0-9]+ ms' | grep -v ': null in' | tail -1 |
-    sed -E 's/.* of «//; s/»: .*//'
-}
-album="$(vibe_album)"
-[ -n "$album" ] || fail "The vibe logged no album it plays"
-check_metadata "${album%% — *}" "${album#* — }" "Vibe"
-adb exec-out screencap -p > screen-vibe.png
 # ilia, 2026-11-30: "треки не переключаются быстро", fetch five tracks ahead. While a track plays the vibe fetches the
 # next ones' openings ("vibe ahead N"); three quick skips must each sound at once from that window.
 for _ in $(seq 120); do
@@ -1183,9 +1209,11 @@ done
 echo "METRIC vibe_ahead_after_play=$(adb logcat -d -s peerlude:I | grep -oE 'vibe ahead [0-9]+: ' | tail -1 | grep -oE '[0-9]+')" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 skips=
+python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays"
+await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays"
 for skip in 1 2 3; do
   sounded_before="$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')"
-  python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays"
+  python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays"
   started=$(date +%s)
   sleep 1
   for _ in $(seq 240); do
@@ -1199,13 +1227,30 @@ for skip in 1 2 3; do
   echo "Skip $skip: sound in $ms ms"
   skips="$skips $ms"
 done
+# Back to the vibe tab for the aura's screenshot and frame cost.
+adb shell input keyevent 4
+sleep 1
 echo "METRIC vibe_skip_to_sound_ms_max=$(echo $skips | tr ' ' '\n' | sort -n | tail -1)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "METRIC vibe_skip_to_sound_ms_median=$(echo $skips | tr ' ' '\n' | sort -n | sed -n 2p)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb logcat -d -s peerlude:I | grep -i vibe | tail -10
-# The skip came seconds into the track: an early skip the vibe learns from (vibe_early_skip_rate).
+# Skips 2 and 3 came seconds into their tracks: early skips the vibe learns from (vibe_early_skip_rate).
 learned="$(adb logcat -d -s peerlude:I | grep -oE 'early skips [0-9]+ of [0-9]+' | tail -1)"
 [ -n "$learned" ] || fail "The vibe learned nothing from the skip"
 echo "$learned" | awk '{ printf "METRIC vibe_early_skip_rate=%.2f\n", $3 / $5 }' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The album of the vibe's track playing, as "artist — title", from the app's log.
+vibe_album() {
+  adb logcat -d -s peerlude:I | grep -E 'vibe «[^»]*» of «[^»]*»: .* in [0-9]+ ms' | grep -v ': null in' | tail -1 |
+    sed -E 's/.* of «//; s/»: .*//'
+}
+album="$(vibe_album)"
+[ -n "$album" ] || fail "The vibe logged no album it plays"
+check_metadata "${album%% — *}" "${album#* — }" "Vibe"
+adb exec-out screencap -p > screen-vibe.png
+frame_cost vibe_playing
+# The aura moving to the music, for the PR and the owner: 8 s of the screen, printed like the screenshots.
+adb shell screenrecord --time-limit 8 --bit-rate 1500000 /sdcard/vibe.mp4 || true
+adb pull /sdcard/vibe.mp4 vibe.mp4 > /dev/null 2>&1 && echo "VIDEO vibe.mp4 base64: $(base64 -w0 vibe.mp4)"
+echo "SCREEN vibe.jpg base64: $(convert screen-vibe.png -resize 540x -quality 75 jpg:- | base64 -w0)"
 echo "::endgroup::"
 
 # ilia, 2026-11-30: "моя волна могла работать без интернета, на локальных треках". With the network off, the
@@ -1214,8 +1259,11 @@ echo "::group::My vibe offline"
 adb shell svc wifi disable
 adb shell svc data disable
 sleep 5
-python3 "$here/tap.py" "=Дальше" || fail "No skip button while the vibe plays offline"
+python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays offline"
+await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays offline"
+python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays offline"
 started=$(date +%s)
+adb shell input keyevent 4
 sleep 1
 for _ in $(seq 60); do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
@@ -1283,7 +1331,7 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 10
 python3 "$here/tap.py" "Пропустить" || fail "No skip button on the taste poll after clearing the data"
-python3 "$here/tap.py" "Настройки" || fail "No settings tab"
+python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" || fail "No settings button on the library tab"
 type_into "Логин" "$user"
 type_into "Пароль" "${SOULSEEK_PASSWORD:-peerlude-ci-not-secret}"
 type_into "Адрес" "127.0.0.1"
@@ -1379,9 +1427,9 @@ echo "::group::Play a Soulseek folder from the debug screen's release search"
 adb shell am force-stop "$package"
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 for _ in $(seq 20); do
-  python3 "$here/tap.py" "Настройки" > /dev/null && break
+  python3 "$here/tap.py" "Библиотека" > /dev/null; python3 "$here/tap.py" "Настройки" > /dev/null && break
   sleep 1
-done || fail "No settings tab"
+done || fail "No settings button on the library tab"
 tap_scrolling "Отладка" || fail "No debug button in the settings"
 sleep 1
 python3 "$here/tap.py" "Раздачи" || fail "No release search on the debug screen"

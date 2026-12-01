@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.AppGraph
 import io.github.ilevs.peerlude.R
@@ -41,16 +40,19 @@ private val RAIL_WIDTH = 80.dp
 
 private enum class Tab(
     @param:StringRes val title: Int,
-    val icon: ImageVector,
+    val icon: @Composable () -> ImageVector,
 ) {
-    Library(R.string.tab_library, Icons.Filled.Favorite),
-    Search(R.string.tab_search, Icons.Filled.Search),
-    Vibe(R.string.tab_vibe, Icons.Filled.Star),
-    Settings(R.string.tab_settings, Icons.Filled.Settings),
+    // The home tab, first and opened at launch, with the logo's graph of peers (ilia, 2026-11-30).
+    Vibe(R.string.tab_vibe, { ImageVector.vectorResource(R.drawable.ic_vibe) }),
+    Search(R.string.tab_search, { Icons.Filled.Search }),
+    Library(R.string.tab_library, { Icons.Filled.Favorite }),
 }
 
-/** A screen over the tabs: the opened album's tracks, the full player, an artist's page, the debug and taste poll. */
-private enum class Screen { Album, Player, ArtistPage, Debug, Artists }
+/**
+ * A screen over the tabs: the opened album's tracks, the full player, an artist's page, the settings (from the
+ * library's corner), the debug and taste poll.
+ */
+private enum class Screen { Album, Player, ArtistPage, Settings, Debug, Artists }
 
 /**
  * The tabs and the screens over them; each new count of [links] (shared links opened) shows the opened album, and of
@@ -88,7 +90,7 @@ private fun Tabs(
     players: Int,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Vibe) }
     // What was opened over the tab, the last on top; back closes it, a tab tap closes them all.
     var screens by rememberSaveable { mutableStateOf(listOf<Screen>()) }
     // The artist whose page is open.
@@ -123,7 +125,7 @@ private fun Tabs(
                     NavigationRailItem(
                         selected = item == tab,
                         onClick = { select(item) },
-                        icon = { Icon(item.icon, contentDescription = null) },
+                        icon = { Icon(item.icon(), contentDescription = null) },
                         label = { Text(stringResource(item.title)) },
                     )
                 }
@@ -160,7 +162,7 @@ private fun TabBar(
             NavigationBarItem(
                 selected = item == tab,
                 onClick = { onSelect(item) },
-                icon = { Icon(item.icon, contentDescription = null) },
+                icon = { Icon(item.icon(), contentDescription = null) },
                 label = { Text(stringResource(item.title)) },
             )
         }
@@ -198,10 +200,23 @@ private fun ScreenContent(
             modifier,
         )
     }
+    val settings = @Composable {
+        SettingsScreen(
+            store = graph.settings,
+            catalog = graph.catalog,
+            onSave = { graph.engine.setSeeding(it.seeding) },
+            cacheBytes = graph::cacheBytes,
+            clearCache = graph::clearCache,
+            onDebug = { onScreen(Screen.Debug) },
+            onArtists = { onScreen(Screen.Artists) },
+            modifier = modifier,
+        )
+    }
     when (top) {
         Screen.Album -> StreamScreen(graph.stream, graph.catalog, onBack, onArtist, modifier)
         Screen.Player -> player()
         Screen.ArtistPage -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
+        Screen.Settings -> settings()
         Screen.Debug -> DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
@@ -219,7 +234,15 @@ private fun TabContent(
 ) {
     when (tab) {
         Tab.Library -> {
-            LibraryScreen(graph.catalog, graph.stream, graph.settings, openAlbum, onArtist, modifier = modifier)
+            LibraryScreen(
+                graph.catalog,
+                graph.stream,
+                graph.settings,
+                openAlbum,
+                onArtist,
+                onSettings = { onScreen(Screen.Settings) },
+                modifier = modifier,
+            )
         }
 
         Tab.Search -> {
@@ -242,20 +265,7 @@ private fun TabContent(
         }
 
         Tab.Vibe -> {
-            VibeScreen(graph.vibe, modifier = modifier)
-        }
-
-        Tab.Settings -> {
-            SettingsScreen(
-                store = graph.settings,
-                catalog = graph.catalog,
-                onSave = { graph.engine.setSeeding(it.seeding) },
-                cacheBytes = graph::cacheBytes,
-                clearCache = graph::clearCache,
-                onDebug = { onScreen(Screen.Debug) },
-                onArtists = { onScreen(Screen.Artists) },
-                modifier = modifier,
-            )
+            VibeScreen(graph.vibe, graph.stream, modifier = modifier)
         }
     }
 }

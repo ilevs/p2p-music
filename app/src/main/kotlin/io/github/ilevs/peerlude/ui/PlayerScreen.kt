@@ -318,7 +318,8 @@ private fun Transport(
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }
         PlayPauseButton(player, playback.isPlaying, Modifier.size(72.dp))
-        IconButton(onClick = player::seekToNextMediaItem, modifier = Modifier.size(56.dp)) {
+        val next = { controller.skip?.invoke() ?: player.seekToNextMediaItem() }
+        IconButton(onClick = next, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
         }
         // The heart's place stays when the track has no catalog album, so the buttons do not shift.

@@ -70,8 +70,10 @@ def slider(label=None):
 
 
 def set_crossfade(seconds):
+    # The settings open from the library tab's corner.
+    tap("Библиотека")
     if not tap("Настройки"):
-        sys.exit("No settings tab")
+        sys.exit("No settings button on the library tab")
     node = slider("Кроссфейд между треками")
     if node is None:
         sys.exit("No crossfade slider in the settings")
