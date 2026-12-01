@@ -202,7 +202,6 @@ fun VibeScreen(
         Text(stringResource(R.string.tab_vibe), style = MaterialTheme.typography.headlineSmall)
         PlayButton(state.isOn, stream, onPlay = vibe::play)
         Text(status(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-        if (state.isOn) TextButton(onClick = { vibe.stop() }) { Text(stringResource(R.string.vibe_stop)) }
         Options(R.string.vibe_activity, ActivityLabels, settings.activity, { set(settings.copy(activity = it)) }) {
             Emoji(ActivityIcons.getValue(it))
         }
