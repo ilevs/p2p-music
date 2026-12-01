@@ -81,13 +81,19 @@ tap_chip() {
   python3 "$here/tap.py" "=$1" > /dev/null && return 0
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   y="$(adb shell cat /sdcard/ui.xml | grep -o 'text="Альбомы"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+\]"$' | tr -d ']"')"
-  [ -n "$y" ] || return 1
+  w="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
+  echo "Chip row: bottom $y px, screen $w px wide"
+  [ -n "$y" ] || { adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40; return 1; }
   y=$((y - 20))
-  adb shell input swipe 600 "$y" 100 "$y" 500
+  adb shell input swipe $((w * 4 / 5)) "$y" $((w / 5)) "$y" 500
   sleep 1
-  python3 "$here/tap.py" "=$1" > /dev/null || return 1
+  python3 "$here/tap.py" "=$1" > /dev/null || {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"[^>]*bounds="[^"]*"' | grep -oE '^[a-z-]+="[^"]*"|bounds="[^"]*"' | head -40
+    return 1
+  }
   sleep 1
-  adb shell input swipe 100 "$y" 600 "$y" 500
+  adb shell input swipe $((w / 5)) "$y" $((w * 4 / 5)) "$y" 500
 }
 # Play a track the way a user does: paste a magnet on the debug screen, which then shows its tracks, tap the
 # track. A seeder on this host is the only peer: the app fetches the metadata from it, then streams the track.
