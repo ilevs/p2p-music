@@ -58,6 +58,7 @@ import io.github.ilevs.peerlude.catalog.VibeState
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.ui.theme.LogoTeal
 import io.github.ilevs.peerlude.ui.theme.LogoViolet
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -67,8 +68,10 @@ private val ICON_SIZE = 72.dp
 private val GLOW_SIZE = 280.dp
 
 private const val MS_PER_SECOND = 1_000f
-private const val PLAYING_FRAME_STEP = 2
-private const val IDLE_FRAME_STEP = 3
+
+// The aura sleeps this long, then waits for the next vsync: about 30 fps with music, 12 at rest (CI frames_10s).
+private const val PLAYING_FRAME_MS = 20L
+private const val IDLE_FRAME_MS = 70L
 private const val TAU = 2 * PI.toFloat()
 private const val RING_POINTS = 96
 
@@ -241,17 +244,14 @@ private fun PlayButton(
     LaunchedEffect(stream) {
         val beat = Beat()
         val start = withFrameMillis { it }
-        var frame = 0
         while (true) {
+            val isPlaying = stream.player.isPlaying
             withFrameMillis { ms ->
-                val isPlaying = stream.player.isPlaying
-                val level = beat.next(if (isPlaying) stream.meter.level(AUDIO_LEAD_MS) else 0f)
-                // Redrawn every 2nd frame with music, every 3rd at rest: the aura is soft, the battery is not.
-                if (frame++ % (if (isPlaying) PLAYING_FRAME_STEP else IDLE_FRAME_STEP) == 0) {
-                    seconds = (ms - start) / MS_PER_SECOND
-                    pulse = level
-                }
+                seconds = (ms - start) / MS_PER_SECOND
+                pulse = beat.next(if (isPlaying) stream.meter.level(AUDIO_LEAD_MS) else 0f)
             }
+            // The aura is soft, the battery is not.
+            delay(if (isPlaying) PLAYING_FRAME_MS else IDLE_FRAME_MS)
         }
     }
     val path = remember { Path() }
