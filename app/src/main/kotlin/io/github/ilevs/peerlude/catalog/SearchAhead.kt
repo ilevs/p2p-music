@@ -75,7 +75,10 @@ internal fun warmTrack(
         runCatching {
             val magnet = magnetOf(album)?.takeIf { it.isNotEmpty() }
             val hash = magnet?.let { parseMagnet(it).infoHashes.best.toHex() }
-            if (magnet == null || hash == null || hash == stream.hash) return@runCatching null
+            if (magnet == null || hash == null) return@runCatching null
+            // The torrent playing has its peers and metadata: its other tracks start at once, and the vibe's window
+            // must not drop them as misses. Its pieces are the player's to prioritize, so nothing is fetched.
+            if (hash == stream.hash) return@runCatching true
             engine.prefetch(magnet)
             val handle = engine.awaitMetadata(hash, WARM_MS)
             val files = withTracks(album, tracklist(album), torrentAlbum(handle, album.title)).files

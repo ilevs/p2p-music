@@ -216,6 +216,8 @@ class VibeController(
                     val found = FoundTrack(track.title, track.album)
                     if (withContext(io) { catalog.warm(found) { !isActive } } != null) {
                         warmed += track.id
+                        // Only misses in a row stop the fill: a few dead releases over a long session left it empty.
+                        misses = 0
                         val ms = (System.nanoTime() - started) / NANOS_IN_MS
                         // The CI waits for these lines: vibe_prepare_ms, and the window before it taps "Next".
                         log.info { "vibe ahead ${window.indexOf(track) + 1}: «${track.artist} — ${track.title}»" }
