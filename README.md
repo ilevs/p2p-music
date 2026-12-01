@@ -7,19 +7,19 @@
 <p><b>A Spotify-style music player for Android that streams albums straight from BitTorrent and Soulseek.</b><br>
 Search an artist, open an album, tap a track: it plays while it downloads.</p>
 
-[![Latest release](https://img.shields.io/github/v/release/ilevs/p2p-music?label=release&sort=semver)](https://github.com/ilevs/p2p-music/releases/latest)
-[![Release build](https://img.shields.io/github/actions/workflow/status/ilevs/p2p-music/release.yml?branch=main&label=build)](https://github.com/ilevs/p2p-music/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/ilevs/peerlude?label=release&sort=semver)](https://github.com/ilevs/peerlude/releases/latest)
+[![Release build](https://img.shields.io/github/actions/workflow/status/ilevs/peerlude/release.yml?branch=main&label=build)](https://github.com/ilevs/peerlude/actions/workflows/release.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](#license)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
 
-<img src="docs/screenshots/discover.png" width="200" alt="Search home: artists for you and popular albums">
-<img src="docs/screenshots/library.png" width="200" alt="Library: liked albums and listening history">
+<img src="docs/screenshots/vibe.png" width="200" alt="My vibe: one button plays an endless stream of tracks for your mood">
+<img src="docs/screenshots/search.png" width="200" alt="Search home: new releases and albums for you">
 <img src="docs/screenshots/album.png" width="200" alt="An album's track list with the playing track highlighted">
 <br>
-<img src="docs/screenshots/player.png" width="200" alt="Full-screen player with lyrics and the track's waveform as the seek bar">
+<img src="docs/screenshots/player.png" width="200" alt="Full-screen player with the track's waveform as the seek bar">
 <img src="docs/screenshots/artist.png" width="200" alt="An artist's page with their albums">
-<img src="docs/screenshots/soulseek.png" width="200" alt="An album streamed from Soulseek">
+<img src="docs/screenshots/library.png" width="200" alt="Library: liked artists, albums and tracks, and listening history">
 
 </div>
 
@@ -36,6 +36,7 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 - **Plays while it downloads.** libtorrent fetches the pieces of the tapped track first and queues the rest of the album, so the next track is ready in time. Seeking works on parts that are not downloaded yet.
 - **Soulseek fallback.** When no torrent has the album, Peerlude searches Soulseek and races several users for the same folder.
 - **Player and discovery.** A player bar with like and pause, a full-screen player with synced lyrics from lrclib.net and the track's waveform as the seek bar, crossfade, artist pages, and artists recommended from your likes.
+- **My vibe.** One button plays an endless stream of tracks picked by activity, mood and language; it learns from skips and dislikes and works offline on tracks already on the device.
 - **Library.** "My albums" holds the albums you like; everything you open goes to the listening history and plays again offline from the cache. The library can be saved to and loaded from a file.
 - **Android TV.** Shows up in the TV launcher and the whole path, from search to playback, works with the remote.
 - **Background and car.** Media3 playback service with media buttons, notification controls and Android Auto browsing. The APK also installs directly on head units without Google Play Services (x86 and ARM).
@@ -45,7 +46,7 @@ public catalogs, public torrent indexes and the swarm directly, on a phone or on
 
 ## Download
 
-Every merge to `main` publishes a signed APK on the [Releases](https://github.com/ilevs/p2p-music/releases/latest) page.
+Every merge to `main` publishes a signed APK on the [Releases](https://github.com/ilevs/peerlude/releases/latest) page.
 
 | File | For |
 |---|---|
@@ -115,8 +116,8 @@ Requirements: JDK 17, Android SDK (compileSdk 36), Android NDK, Rust with
 [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) for the Soulseek client in `native/soulseek`.
 
 ```bash
-git clone https://github.com/ilevs/p2p-music.git
-cd p2p-music
+git clone https://github.com/ilevs/peerlude.git
+cd peerlude
 ./gradlew assembleDebug
 ```
 

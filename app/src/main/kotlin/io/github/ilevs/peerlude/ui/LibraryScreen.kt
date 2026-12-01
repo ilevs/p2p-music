@@ -51,7 +51,7 @@ private enum class Shelf(
 }
 
 /**
- * The liked artists, "Мои альбомы", the liked albums, and under them the other albums opened before; or all these
+ * The liked artists, "My albums", the liked albums, and under them the other albums opened before; or all these
  * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of);
  * or the liked tracks, where a tap plays one ([onTrack]); or the tracks on the device. The search above filters each
  * of them. Every list is newest first: by when it was liked, played or downloaded.

@@ -44,14 +44,14 @@ private const val TASTE = "taste"
 private const val MOOD = "mood"
 private const val LANGUAGE = "language"
 
-// The track the next tap on "Слушать" plays, kept over app restarts with the settings it was picked for.
+// The track the next tap on "Listen" plays, kept over app restarts with the settings it was picked for.
 private const val READY = "ready"
 private const val READY_FOR = "ready_for"
 
 // Tracks fetched ahead while the stream plays: ilia asked for a window of five (2026-11-30).
 private const val AHEAD = 5
 
-// The user's "Не нравится" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
+// The user's "Dislike" taps, as dislikeKey; ilia asked to remember them (2026-11-30).
 private const val DISLIKED = "disliked"
 
 // Tracks of a known tempo out of the asked one skipped before a pick gives up.
@@ -71,7 +71,7 @@ data class VibeState(
 )
 
 /**
- * "Мой вайб": an endless stream of tracks for the [VibeSettings], played one by one. Tracks come from Deezer's
+ * "My vibe": an endless stream of tracks for the [VibeSettings], played one by one. Tracks come from Deezer's
  * search for artists of the asked [Taste] in the asked tempo; each plays from its album's release, found as a
  * catalog album tap finds it. While one plays, the next one's release is looked up, so it starts sooner.
  */
@@ -120,7 +120,7 @@ class VibeController(
     private val warmed = mutableSetOf<Long>()
     private var preparing: Job? = null
 
-    // When "Слушать" was tapped, for the log's tap-to-sound time; 0 once it sounded.
+    // When "Listen" was tapped, for the log's tap-to-sound time; 0 once it sounded.
     private var tappedAt = 0L
 
     init {
@@ -191,7 +191,7 @@ class VibeController(
 
     /**
      * Picks the stream's next [size] tracks and fetches each one's release and opening ahead, one at a time, so a tap
-     * on "Слушать" or "Дальше" sounds at once: the first one at app start and after the settings change, five while
+     * on "Listen" or "Next" sounds at once: the first one at app start and after the settings change, five while
      * the stream plays (ilia, 2026-11-30). A track no tracker release has is skipped, as the stream would. The first
      * pick is kept over restarts, and the openings stay on the device with the cache.
      */
@@ -213,7 +213,7 @@ class VibeController(
                     if (withContext(io) { catalog.warm(found) { !isActive } } != null) {
                         warmed += track.id
                         val ms = (System.nanoTime() - started) / NANOS_IN_MS
-                        // The CI waits for these lines: vibe_prepare_ms, and the window before it taps "Дальше".
+                        // The CI waits for these lines: vibe_prepare_ms, and the window before it taps "Next".
                         log.info { "vibe ahead ${window.indexOf(track) + 1}: «${track.artist} — ${track.title}»" }
                         if (window.firstOrNull() == track) log.info { "vibe ready «${track.title}» in $ms ms" }
                     } else {
@@ -226,7 +226,7 @@ class VibeController(
     }
 
     /**
-     * The user's "Не нравится" on the track playing, the vibe's or any other: that track never comes in the stream
+     * The user's "Dislike" on the track playing, the vibe's or any other: that track never comes in the stream
      * again, and an artist with more disliked tracks comes after the others. The player then skips the track.
      */
     fun dislike(

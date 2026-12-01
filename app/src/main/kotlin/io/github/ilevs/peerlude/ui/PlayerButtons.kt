@@ -165,7 +165,7 @@ private fun LyricsToggle(
 }
 
 /**
- * The heart that puts the track playing in the library's «Треки» or takes it out. Its album has a heart of its own on
+ * The heart that puts the track playing in the library's "Tracks" or takes it out. Its album has a heart of its own on
  * the album screen: in the player the heart is the track's, as in other music apps.
  */
 @Composable

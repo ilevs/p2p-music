@@ -154,7 +154,7 @@ class CatalogController(
     private val picks = AtomicInteger()
 
     /**
-     * Puts [album] in "Мои альбомы", or with [artist] its artist in "Любимые исполнители"; takes it out when it is
+     * Puts [album] in "My albums", or with [artist] its artist in "Favorite artists"; takes it out when it is
      * there.
      */
     fun toggleLike(
@@ -171,7 +171,7 @@ class CatalogController(
         mutableState.update { it.copy(liked = settings.liked(), likedArtists = settings.likedArtists) }
     }
 
-    /** Puts [track] in the library's «Треки», or takes it out when it is there. */
+    /** Puts [track] in the library's "Tracks", or takes it out when it is there. */
     fun toggleLike(track: LikedTrack) {
         settings.setLiked(track, state.value.likedTracks.none { it.key == track.key })
         mutableState.update { it.copy(likedTracks = settings.likedTracks) }
