@@ -45,10 +45,11 @@ class ShareLinkTest {
         val link = slskLink(file)
         assertEquals(
             "slsk://anna%20k%2B/Music/%D0%9A%D0%B8%D0%BD%D0%BE/1988%20%231%20%26%202%3F/" +
-                "01%20%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0%20%D0%BA%D1%80%D0%BE%D0%B2%D0%B8.flac",
+                "01%20%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0%20%D0%BA%D1%80%D0%BE%D0%B2%D0%B8.flac?size=42",
             link,
         )
-        assertEquals(file.user to file.path, parseSlskLink(link))
+        assertEquals(file, parseSlskLink(link))
+        assertEquals(SoulseekFile(file.user, file.path, 0), parseSlskLink(link.substringBefore('?')))
         assertNull(parseSlskLink("slsk://anna"))
         assertNull(parseSlskLink("slsk://anna//x.mp3"))
         assertNull(parseSlskLink(MAGNET))
@@ -68,7 +69,7 @@ class ShareLinkTest {
                 ).joinToString("\n"),
             )
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
-        val album = soulseekFolder(engine, USER, "anna", "$folder\\02 Zakroj za mnoj dver.mp3")
+        val album = soulseekFolder(engine, USER, SoulseekFile("anna", "$folder\\02 Zakroj za mnoj dver.mp3", 0))
         assertEquals("anna" to "Gruppa krovi 1988", api.user to api.query)
         assertEquals("1988 - Gruppa krovi", album.name)
         assertEquals(listOf(10L, 30L), album.files.map { it.size })
@@ -80,7 +81,7 @@ class ShareLinkTest {
         val folder = "Music\\Kino\\1988 - Gruppa krovi"
         val api = FakeApi("anna\t1\t1\t0\t10\t$folder\\01 Gruppa krovi.mp3", isUserAnswering = false)
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
-        val album = soulseekFolder(engine, USER, "anna", "$folder\\01 Gruppa krovi.mp3")
+        val album = soulseekFolder(engine, USER, SoulseekFile("anna", "$folder\\01 Gruppa krovi.mp3", 0))
         assertEquals("" to "Kino Gruppa krovi 1988", api.user to api.query)
         assertEquals(listOf(10L), album.files.map { it.size })
     }
@@ -88,7 +89,16 @@ class ShareLinkTest {
     @Test(expected = IOException::class)
     fun anSlskLinkOfAnOfflineUserIsAnError() {
         val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { FakeApi("") }
-        soulseekFolder(engine, USER, "anna", "Music\\a\\01.mp3")
+        soulseekFolder(engine, USER, SoulseekFile("anna", "Music\\a\\01.mp3", 0))
+    }
+
+    @Test
+    fun anSlskLinkWithItsSizePlaysItsTrackWhenNoSearchFindsTheFolder() {
+        val api = FakeApi("")
+        val engine = SoulseekEngine(Files.createTempDirectory("soulseek").toFile()) { api }
+        val album = soulseekFolder(engine, USER, SoulseekFile("anna", "Music\\a\\01.mp3", 7))
+        assertEquals(listOf(7L), album.files.map { it.size })
+        assertEquals(listOf("Music\\a\\01.mp3"), api.downloads)
     }
 
     /** Answers every search with [lines]; downloads queue forever. */
