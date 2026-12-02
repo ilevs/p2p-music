@@ -395,7 +395,7 @@ tap_chip "На устройстве" || fail "No chip for the tracks on the devi
 for _ in $(seq 10); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' && break
+  adb shell cat /sdcard/ui.xml | grep -q 'text="01 Гром"' && break
 done || fail "The tracks on the device do not list a track downloaded whole"
 # A slow emulator drops keys typed before the field has focus (API 37.0): tap and type again until it shows.
 for _ in 1 2 3; do
@@ -406,12 +406,12 @@ for _ in 1 2 3; do
   adb shell cat /sdcard/ui.xml | grep -q 'text="02"' && break
 done
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-# Not track 1: the player bar names the track last played. Polled: the 16 KB-page emulator filters slower than 2 s.
+# «01 Гром», the newest row (a short screen shows four), not «02 Град», which the player bar names as played last. Polled: the 16 KB-page emulator filters slower than 2 s.
 filtered=
 for _ in $(seq 10); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="03 Дождь"' || { filtered=1; break; }
+  adb shell cat /sdcard/ui.xml | grep -q 'text="01 Гром"' || { filtered=1; break; }
 done
 [ -n "$filtered" ] || fail "Typing in the search did not filter the tracks"
 adb exec-out screencap -p > screen-cached.png
