@@ -1,6 +1,6 @@
 """Seeds a .torrent to the emulator, slowly, so the app streams pieces as they arrive.
 
-Usage: seed.py <file.torrent> <data dir>. The emulator reaches it at 127.0.0.1:6882 through adb reverse.
+Usage: seed.py <file.torrent> <data dir> [<file.torrent> <data dir>...]. The emulator reaches it at 127.0.0.1:6882 through adb reverse.
 """
 import sys
 import time
@@ -16,7 +16,8 @@ session = lt.session({
     # 64 KB/s: the track (16 KB/s of audio) arrives while it plays, piece by piece.
     "upload_rate_limit": 65536,
 })
-session.add_torrent({"ti": lt.torrent_info(sys.argv[1]), "save_path": sys.argv[2]})
+for torrent, data in zip(sys.argv[1::2], sys.argv[2::2]):
+    session.add_torrent({"ti": lt.torrent_info(torrent), "save_path": data})
 while True:
     for handle in session.get_torrents():
         status = handle.status()

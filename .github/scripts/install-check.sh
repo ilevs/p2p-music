@@ -281,7 +281,10 @@ echo "::endgroup::"
 echo "::group::Play a track from a local seeder"
 work="$(mktemp -d)"
 hash="$(python3 "$here/make-test-torrent.py" "$work")"
-python3 "$here/seed.py" "$work/$hash.torrent" "$work/data" > seeder.log 2>&1 &
+# A second album, for the library tab's queue across albums below; short tracks, so it downloads whole in seconds.
+hash2="$(python3 "$here/make-test-torrent.py" "$work/second" "Второй альбом" "01 Гром.wav=20" "02 Град.wav=25")"
+python3 "$here/seed.py" "$work/$hash.torrent" "$work/data" "$work/second/$hash2.torrent" "$work/second/data" \
+  > seeder.log 2>&1 &
 seeder=$!
 # adb carries the peer connection; the emulator's NAT left dead connections open on the host side.
 adb reverse tcp:6882 tcp:6882
@@ -370,6 +373,14 @@ await_length "2:00" "A magnet pasted into the search does not play its track"
 echo "METRIC pasted_magnet_to_sound_s=$(($(date +%s) - pasted))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "::endgroup::"
 
+echo "::group::Download a second album whole"
+# Both tracks played, so both are whole on the device for «На устройстве».
+play_track "magnet:?xt=urn:btih:$hash2&x.pe=127.0.0.1:6882" "Гром" 10
+sleep 10
+switch_track "Град" "0:25"
+sleep 10
+echo "::endgroup::"
+
 echo "::group::Play a track from the tracks on the device"
 # The seeder stops, so no byte can come from a peer: the tracks downloaded whole above must show in the library
 # after a restart, filter as the user types, and play from the disk.
@@ -408,6 +419,34 @@ cached_tapped=$(date +%s)
 python3 "$here/tap.py" "02 Ветер" || fail "Typing in the search hid the track it names"
 await_length "1:30" "A track on the device does not play offline"
 echo "METRIC cached_track_tap_to_sound_s=$(($(date +%s) - cached_tapped))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# ilia, 2026-12-02: a track started from a library tab plays in the queue of the whole tab, not of its album. "02"
+# keeps «02 Ветер» and «02 Град» of the other album: previous or next (whichever is not past the end) plays that one.
+python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over the tracks on the device"
+await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
+adb shell cat /sdcard/ui.xml | grep -q 'text="Библиотека · На устройстве"' ||
+  fail "The player does not name the library tab it plays from"
+tab_switched=$(date +%s)
+other=
+for button in "Следующий трек" "Предыдущий трек"; do
+  python3 "$here/tap.py" "=$button" || fail "No button «$button» in the player"
+  for _ in $(seq 10); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    adb shell cat /sdcard/ui.xml | grep -q 'content-desc="[0-9:]* / 0:25"' && other=$button && break 2
+  done
+done
+[ -n "$other" ] || fail "Next and previous do not leave the album in the queue of «На устройстве»"
+await_length "0:25" "The other album's track in the tab's queue does not play"
+metric tab_queue_next_to_sound_s "$tab_switched"
+# Shuffle over the tab: the track playing comes first, so next plays the other album's track again.
+python3 "$here/tap.py" "Перемешивание выключено" || fail "No shuffle button in the player"
+await_desc "Перемешивание включено" 5 || fail "The shuffle button did not turn shuffle on"
+shuffled=$(date +%s)
+python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player"
+await_length "1:30" "Next with shuffle on does not play another album's track of «На устройстве»"
+metric tab_shuffle_next_to_sound_s "$shuffled"
+python3 "$here/tap.py" "Перемешивание включено" || fail "No shuffle button in the player"
+python3 "$here/tap.py" "Свернуть плеер" || fail "No collapse button in the player"
 # A 320 dp wide screen, the narrowest phones and head units: the chips stay on one line each.
 width="$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x)"
 adb shell wm density $((width / 2))
@@ -1094,7 +1133,7 @@ for _ in $(seq 60); do
   sleep 1
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml > ui.xml
-  # On the bar and in the album's list: the liked track plays, not the one before.
+  # On the bar and in the list: the liked track plays, not the one before.
   grep -q 'content-desc="Пауза"' ui.xml && [ "$(grep -oF "text=\"$liked_title\"" ui.xml | wc -l)" -ge 2 ] && break
 done || fail "A tap on the liked track «$liked_title» does not play it"
 metric liked_track_tap_to_sound_s "$tapped"

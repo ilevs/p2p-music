@@ -1,6 +1,7 @@
 """Writes a three-track album (WAV, 1:00, 1:30 and 2:00: silence, and rain for the player's waveform to show) and its .torrent; prints the info hash.
 
-Usage: make-test-torrent.py <out dir>. Creates <out>/data/<album>/<tracks> and <out>/<hash>.torrent.
+Usage: make-test-torrent.py <out dir> [<album> <track>=<seconds>...]. Creates <out>/data/<album>/<tracks> and
+<out>/<hash>.torrent.
 """
 import hashlib
 import math
@@ -44,6 +45,9 @@ def wav(seconds=60, rate=8000):
 
 
 out = sys.argv[1]
+if len(sys.argv) > 2:
+    ALBUM = sys.argv[2]
+    TRACKS = {track: int(seconds) for track, seconds in (arg.rsplit("=", 1) for arg in sys.argv[3:])}
 os.makedirs(os.path.join(out, "data", ALBUM), exist_ok=True)
 bodies = {track: wav(seconds) for track, seconds in TRACKS.items()}
 for track, body in bodies.items():

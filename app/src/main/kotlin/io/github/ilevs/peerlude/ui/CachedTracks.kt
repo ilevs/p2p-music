@@ -18,10 +18,10 @@ import io.github.ilevs.peerlude.engine.toUri
 import io.github.ilevs.peerlude.library.CachedTrack
 import io.github.ilevs.peerlude.library.cachedTracks
 import io.github.ilevs.peerlude.library.matches
-import io.github.ilevs.peerlude.library.playCached
+import io.github.ilevs.peerlude.library.toQueueItem
 import io.github.ilevs.peerlude.playback.StreamController
 
-/** The tracks whole on the device, filtered as the user types; a tap plays one from the disk, offline too. */
+/** The tracks whole on the device, filtered as typed; a tap plays them from the disk (offline too) from that one. */
 @Composable
 internal fun CachedTracks(
     stream: StreamController,
@@ -33,6 +33,7 @@ internal fun CachedTracks(
     val cached by produceState<List<CachedTrack>?>(null) { value = settings.cachedTracks(stream.engine) }
     val tracks = cached.orEmpty().filter { it.matches(query) }
     val playingId = playingMediaId(stream.player)
+    val queue = stringResource(R.string.player_queue, stringResource(R.string.cached_tracks))
     LazyColumn(modifier = modifier) {
         items(tracks, key = { it.file.ref.toUri() }) { track ->
             TwoLineRow(
@@ -42,7 +43,8 @@ internal fun CachedTracks(
                         track.album?.artist,
                         track.album?.title ?: track.file.torrent,
                     ).joinToString(" · "),
-                onClick = { stream.playCached(track) },
+                // The tab's tracks, as filtered, are the queue: next and shuffle go over them all (ilia, 2026-12-02).
+                onClick = { stream.playQueue(tracks.map { it.toQueueItem() }, tracks.indexOf(track), queue) },
                 coverUrl = track.album?.coverUrl.orEmpty(),
                 playing = track.file.ref.toUri() == playingId,
             )

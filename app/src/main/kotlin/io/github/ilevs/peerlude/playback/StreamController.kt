@@ -9,6 +9,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaSession
 import io.github.ilevs.peerlude.LastPlayed
 import io.github.ilevs.peerlude.R
@@ -49,6 +51,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.logging.Logger
 import kotlin.concurrent.read
+import kotlin.random.Random
 
 private const val STATS_INTERVAL_MS = 1_000L
 private const val MAX_RESTARTS = 3
@@ -162,6 +165,8 @@ class StreamController(
                 }
 
                 override fun onPlayerError(error: PlaybackException) = onError(error)
+
+                override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = player.shuffleFromCurrent()
             },
         )
         // The car can lose power at any moment, so the spot to resume from is saved while playing.
@@ -286,25 +291,9 @@ class StreamController(
         return current.files.mapNotNull {
             val uri =
                 it.uri ?: torrentHash?.let { hash -> TorrentRef(hash, it.index).toUri() } ?: return@mapNotNull null
-            MediaItem
-                .Builder()
-                .setMediaId(uri)
-                .setUri(uri)
-                .setMediaMetadata(
-                    MediaMetadata
-                        .Builder()
-                        .setTitle(it.title)
-                        .setArtist(current.artist)
-                        // A release opened as is has no catalog album: its name stands in.
-                        .setAlbumTitle(current.albumTitle ?: current.torrentName)
-                        // The notification and the car show it too.
-                        .setArtworkUri(current.coverUrl?.let(Uri::parse))
-                        .setIsBrowsable(false)
-                        .setIsPlayable(true)
-                        // The player's heart likes the album of the track playing, which can be another one.
-                        .setExtras(bundleOf(FILE_NAME_EXTRA to it.name, ALBUM_ID to current.albumId))
-                        .build(),
-                ).build()
+            // A release opened as is has no catalog album: its name stands in.
+            val album = current.albumTitle ?: current.torrentName
+            queueItem(uri, it.title, it.name, current.artist, album, current.coverUrl, current.albumId)
         }
     }
 
@@ -326,12 +315,28 @@ class StreamController(
         val items = queueItems()
         val at = state.value.files.indexOf(file)
         if (at !in items.indices) return
+        if (alone) playQueue(listOf(items[at]), 0) else playQueue(items, at)
+    }
+
+    /**
+     * Plays [items] from [at] as one queue. With a [title] (a library tab's tracks, across albums and releases),
+     * the player names the queue instead of the album; next, previous and shuffle go over all of [items].
+     */
+    fun playQueue(
+        items: List<MediaItem>,
+        at: Int,
+        title: String? = null,
+    ) {
+        if (at !in items.indices) return
         startClock = SystemClock.elapsedRealtime()
         seekClock = 0L
         mutableState.update { it.copy(startupMs = null, error = null) }
-        if (alone) player.setMediaItem(items[at]) else player.setMediaItems(items, at, 0L)
+        player.playlistMetadata = title?.let { MediaMetadata.Builder().setTitle(it).build() } ?: MediaMetadata.EMPTY
+        player.setMediaItems(items, at, 0L)
+        player.shuffleFromCurrent()
         player.prepare()
         player.play()
+        title?.let { log.info { "queue «$it»: ${items.size} tracks from ${at + 1}" } }
     }
 
     fun seekTo(positionMs: Long) {
@@ -440,6 +445,51 @@ class StreamController(
             }
     }
 }
+
+/** A queued track: [uri] with what the player, the notification and the car show of it. */
+fun queueItem(
+    uri: String,
+    title: String,
+    fileName: String,
+    artist: String? = null,
+    album: String? = null,
+    coverUrl: String? = null,
+    albumId: String? = null,
+): MediaItem =
+    MediaItem
+        .Builder()
+        .setMediaId(uri)
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata
+                .Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                // The notification and the car show it too.
+                .setArtworkUri(coverUrl?.let(Uri::parse))
+                .setIsBrowsable(false)
+                .setIsPlayable(true)
+                // The player's heart likes the album of the track playing, which can be another one.
+                .setExtras(bundleOf(FILE_NAME_EXTRA to fileName, ALBUM_ID to albumId))
+                .build(),
+        ).build()
+
+// The track playing comes first in the shuffle, so "next" plays another one instead of ending the queue at once.
+@OptIn(UnstableApi::class) // setShuffleOrder, the only way to order a shuffle
+internal fun Player.shuffleFromCurrent() {
+    val exo = this as? ExoPlayer ?: return
+    if (!exo.shuffleModeEnabled || exo.mediaItemCount < 2) return
+    val order = shuffledFrom(exo.currentMediaItemIndex, exo.mediaItemCount, Random.Default)
+    exo.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, Random.nextLong()))
+}
+
+/** The queue's [count] places in a random order that starts at [current]. */
+internal fun shuffledFrom(
+    current: Int,
+    count: Int,
+    random: Random,
+): IntArray = (listOf(current) + (0 until count).filter { it != current }.shuffled(random)).toIntArray()
 
 // Blocks until track [index] (or the first) of a torrent [album] can start, at most PREFETCH_MS, or until [stop] holds;
 // false when it cannot start yet. Not in the class: detekt caps its functions. Not private: called from a lambda, and

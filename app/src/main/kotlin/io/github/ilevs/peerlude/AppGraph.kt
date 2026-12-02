@@ -283,7 +283,7 @@ class AppGraph(
                     LocalTrack(
                         track,
                         cached.file.ref.fileIndex,
-                    ) { stream.playCached(cached, track.album.id, play = false) }
+                    ) { stream.playCached(cached, track.album.id) }
                 }
             },
             online = {
