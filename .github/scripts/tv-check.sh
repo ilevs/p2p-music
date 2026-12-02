@@ -191,7 +191,7 @@ key CENTER
 # remote or pop the keyboard up.
 # The settings open with the focus on the rail beside them: over into them first.
 key RIGHT
-dpad "Login" UP 20 || dpad "Login" DOWN 20 || fail "The settings fields cannot be climbed by remote"
+dpad "Login" DOWN 20 || dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
 dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
