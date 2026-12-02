@@ -1,6 +1,7 @@
 name: Tracker probe
 
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-edm1t1]
 
