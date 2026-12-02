@@ -19,7 +19,8 @@ internal fun expandTemplate(
     return StringBuilder().apply { TemplateRun(vars, encode, this).run(nodes, null) }.toString()
 }
 
-private val TemplateTokens = Regex("""\{\{-?\s*(.*?)\s*-?}}|[^{]+|\{""", RegexOption.DOT_MATCHES_ALL)
+// Braces escaped: Android's ICU refuses a bare closing brace that the JVM takes, and the class did not load there.
+private val TemplateTokens = Regex("""\{\{-?\s*(.*?)\s*-?\}\}|[^\{]+|\{""", RegexOption.DOT_MATCHES_ALL)
 
 private sealed interface Node {
     data class Text(
@@ -240,7 +241,9 @@ private val Patterns = ConcurrentHashMap<String, Pattern>()
  */
 internal fun dotNetPattern(pattern: String): Pattern =
     Patterns.getOrPut(pattern) {
-        Pattern.compile(pattern.replace("\\p{Is", "\\p{In"), Pattern.UNICODE_CHARACTER_CLASS)
+        val java = pattern.replace("\\p{Is", "\\p{In")
+        // Android refuses the flag: its ICU patterns treat \w as Unicode already.
+        runCatching { Pattern.compile(java, Pattern.UNICODE_CHARACTER_CLASS) }.getOrElse { Pattern.compile(java) }
     }
 
 internal fun reReplace(
