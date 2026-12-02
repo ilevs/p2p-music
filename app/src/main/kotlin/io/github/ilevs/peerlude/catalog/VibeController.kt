@@ -394,11 +394,13 @@ class VibeController(
         sounded
     }
 
-    // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then. A property,
-    // not a function: detekt caps the class's functions.
+    // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then. With none
+    // there either, the taste's own tracks play in their language: their albums are the likeliest on the trackers.
+    // A property, not a function: detekt caps the class's functions.
     private val search: suspend (VibeSettings) -> List<VibeTrack> = { settings ->
-        findTracks(settings).takeIf { found -> found.any { fitsLanguage(it, settings.language) } }
-            ?: findTracks(settings.copy(taste = null), ARTISTS_WIDE)
+        val fits = { found: List<VibeTrack> -> found.any { fitsLanguage(it, settings.language) } }
+        val own = findTracks(settings)
+        own.takeIf(fits) ?: findTracks(settings.copy(taste = null), ARTISTS_WIDE).takeIf(fits) ?: own
     }
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
