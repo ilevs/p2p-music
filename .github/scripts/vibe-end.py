@@ -42,7 +42,12 @@ def slider():
     return max(sliders, key=lambda n: bounds(n)[2] - bounds(n)[0]) if sliders else None
 
 
+def changes():
+    return adb("logcat", "-d", "-s", "peerlude:I").count("vibe next: ")
+
+
 def seek_near_end():
+    before = changes()
     # The player slides in: a tap mid-animation misses the slider, so the seek is checked and tried again.
     for attempt in range(6):
         time.sleep(2)
@@ -67,6 +72,9 @@ def seek_near_end():
     print("\n".join(line for line in adb("logcat", "-d", "-s", "peerlude:I").splitlines() if "seek to" in line))
     # The slider did not seek: the media session's fast forward (15 s a press) gets there without the screen.
     for _ in range(3):
+        # Fast forward past the end: the next track came already, the change to be measured.
+        if changes() > before:
+            return True
         node = slider()
         spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
         if len(spot) != 2:
@@ -75,7 +83,7 @@ def seek_near_end():
         print("Fast forward from:", spot)
         if duration and position >= duration * (SEEK_TO - 0.1):
             return True
-        for _ in range(max(1, int((duration * SEEK_TO - position) // 15))):
+        for _ in range(int((duration * SEEK_TO - position) // 15)):
             adb("shell", "input", "keyevent", "KEYCODE_MEDIA_FAST_FORWARD")
         time.sleep(2)
     for n in nodes():
