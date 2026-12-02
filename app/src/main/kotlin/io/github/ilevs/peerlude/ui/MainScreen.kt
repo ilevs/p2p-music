@@ -76,19 +76,16 @@ fun MainScreen(
     val liked = catalogState.likedArtists + catalogState.liked
     // On launch and on each like: the recommendations follow the likes.
     LaunchedEffect(liked) { graph.recs.refresh(liked) }
+    val screen = modifier.background(MaterialTheme.colorScheme.background).then(if (isTv()) TvMargins else Modifier)
     // The first launch asks for the user's taste before anything else.
     if (recs.needsPoll) {
         ArtistPollScreen(
             graph.recs,
             onFinish = { graph.recs.finishPoll(liked) },
-            modifier =
-                modifier
-                    .background(MaterialTheme.colorScheme.background)
-                    .then(if (isTv()) TvMargins else Modifier)
-                    .safeDrawingPadding(),
+            modifier = screen.safeDrawingPadding(),
         )
     } else {
-        Tabs(graph, links, players, modifier)
+        Tabs(graph, links, players, screen)
     }
 }
 
@@ -118,11 +115,7 @@ private fun Tabs(
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val showTabs = top != Screen.Player
     Scaffold(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .then(if (isTv()) TvMargins else Modifier),
+        modifier = modifier.fillMaxSize(),
         bottomBar = {
             // Without the tab bar the mini-player is the lowest thing on screen and keeps off the system bar.
             Column(modifier = if (isWide) Modifier.navigationBarsPadding() else Modifier) {
