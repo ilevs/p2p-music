@@ -3,6 +3,7 @@ name: Tracker probe
 on:
   workflow_dispatch:
   push:
+    paths: [tools/tracker_probe2.py, .github/workflows/tracker-probe.yml]
     branches: [claude/project-thread-edm1t1]
 
 permissions:

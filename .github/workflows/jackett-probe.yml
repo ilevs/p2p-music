@@ -3,7 +3,7 @@ name: Jackett probe
 on:
   push:
     branches: [claude/project-thread-edm1t1]
-    paths: [tools/jackett_probe.py, .github/workflows/jackett-probe.yml]
+    paths: [tools/jackett_probe2.py, .github/workflows/jackett-probe.yml]
 
 permissions:
   contents: read
@@ -15,5 +15,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git clone -q --depth 1 https://github.com/Jackett/Jackett jackett && head -5 jackett/LICENSE
-      - run: python3 tools/jackett_probe.py 2>&1 | tee j.txt
-      - run: grep -hE '^(JACKETT|JROW)' j.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: pip install -q beautifulsoup4 pyyaml && python3 tools/jackett_probe2.py 2>&1 | tee j.txt
+      - run: grep -hE '^(JCOV|Traceback)' j.txt >> "$GITHUB_STEP_SUMMARY"
