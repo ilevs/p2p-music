@@ -4,6 +4,7 @@ import androidx.media3.common.MediaItem
 import io.github.ilevs.peerlude.LikedTrack
 import io.github.ilevs.peerlude.SavedAlbum
 import io.github.ilevs.peerlude.catalog.albumFiles
+import io.github.ilevs.peerlude.catalog.coverUrl
 import io.github.ilevs.peerlude.catalog.matchTrack
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.engine.TorrentRef
