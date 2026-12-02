@@ -183,10 +183,14 @@ tab "Library" || fail "The library tab cannot be reached by remote"
 key CENTER
 sleep 1
 adb exec-out screencap -p > screen-tv-library.png
-dpad "Settings" RIGHT 6 || dpad "Settings" UP 20 || fail "The library's settings button cannot be reached by remote"
+# From the rail into the library, then up to the gear in its corner.
+key RIGHT
+dpad "Settings" UP 20 || fail "The library's settings button cannot be reached by remote"
 key CENTER
 # Up climbs to the first field, then down passes every field, scrolling, to the buttons. No field may catch the
 # remote or pop the keyboard up.
+# The settings open with the focus on the rail beside them: over into them first.
+key RIGHT
 dpad "Login" UP 20 || dpad "Login" DOWN 20 || fail "The settings fields cannot be climbed by remote"
 dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
