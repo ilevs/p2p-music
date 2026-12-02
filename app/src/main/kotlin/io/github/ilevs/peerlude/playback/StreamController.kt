@@ -336,6 +336,8 @@ class StreamController(
 
     fun seekTo(positionMs: Long) {
         seekClock = SystemClock.elapsedRealtime()
+        // The CI's vibe end check seeks near a track's end; this says whether the seek reached the player.
+        log.info { "seek to $positionMs ms of ${player.duration}, seekable ${player.isCurrentMediaItemSeekable}" }
         player.seekTo(positionMs)
     }
 

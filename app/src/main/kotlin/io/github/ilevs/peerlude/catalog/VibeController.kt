@@ -123,6 +123,9 @@ class VibeController(
     // When "Listen" was tapped, for the log's tap-to-sound time; 0 once it sounded.
     private var tappedAt = 0L
 
+    // What started the wait for sound: a tap ("tap") or the track before ending ("end"), for the log.
+    private var waitedFor = "tap"
+
     init {
         stream.player.addListener(
             object : Player.Listener {
@@ -136,7 +139,7 @@ class VibeController(
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (!isPlaying || tappedAt == 0L || !state.value.isOn) return
                     // The CI's vibe_tap_to_sound_ms and vibe_skip_to_sound_ms: ilia wants both to sound at once.
-                    log.info { "vibe tap to sound: ${(System.nanoTime() - tappedAt) / NANOS_IN_MS} ms" }
+                    log.info { "vibe $waitedFor to sound: ${(System.nanoTime() - tappedAt) / NANOS_IN_MS} ms" }
                     tappedAt = 0L
                 }
             },
@@ -154,6 +157,7 @@ class VibeController(
     /** Starts the stream anew. */
     fun play() {
         tappedAt = System.nanoTime()
+        waitedFor = "tap"
         preparing?.cancel()
         // The prepared tracks came from these, and prepare skipped the played ones; a start without them begins anew.
         if (window.isEmpty()) {
@@ -186,7 +190,7 @@ class VibeController(
         window = emptyList()
         preparing?.cancel()
         mutableState.update { it.copy(settings = settings) }
-        prepare()
+        prepare(if (state.value.isOn) AHEAD else 1)
     }
 
     /**
@@ -212,6 +216,8 @@ class VibeController(
                     val found = FoundTrack(track.title, track.album)
                     if (withContext(io) { catalog.warm(found) { !isActive } } != null) {
                         warmed += track.id
+                        // Only misses in a row stop the fill: a few dead releases over a long session left it empty.
+                        misses = 0
                         val ms = (System.nanoTime() - started) / NANOS_IN_MS
                         // The CI waits for these lines: vibe_prepare_ms, and the window before it taps "Next".
                         log.info { "vibe ahead ${window.indexOf(track) + 1}: «${track.artist} — ${track.title}»" }
@@ -253,13 +259,18 @@ class VibeController(
         job?.cancel()
         // The window's next track gets the bandwidth; the window fills again once it sounds.
         preparing?.cancel()
-        if (skipped) tappedAt = System.nanoTime()
+        // The CI's vibe_skip_to_sound_ms (a tap) and vibe_end_to_sound_ms (the track ended by itself).
+        tappedAt = System.nanoTime()
+        waitedFor = if (skipped) "tap" else "end"
         job =
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
                 repeat(TRIES) {
+                    val ahead = window.firstOrNull()?.takeIf { online() }
+                    // Whether the window had the track: the CI shows it next to vibe_end_to_sound_ms.
+                    log.info { "vibe next: ${if (ahead == null) "picked" else "from the window of ${window.size}"}" }
                     val track =
-                        window.firstOrNull()?.takeIf { online() }
+                        ahead
                             ?: pick()
                             ?: return@launch stop(
                                 text(if (offline) R.string.vibe_offline_empty else R.string.vibe_no_tracks),
