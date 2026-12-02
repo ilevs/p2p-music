@@ -1144,7 +1144,7 @@ python3 "$here/tap.py" "Убрать из любимых треков: $liked_tr
 await_text "Здесь появятся треки" 5 || fail "«Треки» still lists the track after its like was taken back"
 # «Треки» held one track, so its queue ends with it: the track change below needs an album's queue again.
 python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
-python3 "$here/tap.py" "=The Dark Side of the Moon" || fail "No The Dark Side of the Moon in the library"
+tap_scrolling "=The Dark Side of the Moon" || fail "No The Dark Side of the Moon in the library"
 await_desc "Трек 1. " 60 || fail "The album from the library shows no tracks"
 python3 "$here/tap.py" "Трек 1. " || fail "No first track in the album"
 await_desc "Пауза" 60 || fail "The album's first track does not play"
