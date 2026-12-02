@@ -129,8 +129,9 @@ def coverage(name, fn, set_name, albums):
         loss += any(sp.LOSSLESS.search(r[0]) for r in good)
         for r in good:
             trackers[r[3]] = trackers.get(r[3], 0) + 1
-        if good and good[0][2] and len([s for s in SAMPLES if s[0] == name]) < 6:
-            SAMPLES.append((name, norm(good[0][0])[:60], good[0][2]))
+        good_m = sorted([r for r in good if r[2]], key=lambda r: -(r[1] or 0))
+        if good_m and len([s for s in SAMPLES if s[0] == name]) < 8:
+            SAMPLES.append((name, norm(good_m[0][0])[:60], good_m[0][2]))
         if name in ("megapeer", "bitsearch") and good and name not in DUMPED:
             DUMPED.add(name)
             text, _, _ = fetch("https://megapeer.vip/browse.php?search=" + urllib.parse.quote(f"{artist} {album}",
@@ -138,7 +139,7 @@ def coverage(name, fn, set_name, albums):
                                if name == "megapeer" else "https://bitsearch.to/search?q="
                                + urllib.parse.quote_plus(f"{artist} {album}"), enc="cp1251" if name == "megapeer"
                                else "utf-8")
-            i = (text or "").find(album.split()[0])
+            i = (text or "").find("magnet:") if name == "bitsearch" else (text or "").find(album.split()[0])
             say(f"DUMP {name}", repr((text or "")[max(0, i - 1500):i + 1500]))
         time.sleep(1.2)
     med = round(statistics.median(times)) if times else -1
@@ -176,6 +177,37 @@ def atom_feeds():
     say("PVC 1726", st, round(ms), "topics", len(json.loads(pvc)["result"]) if pvc else 0)
 
 
+def rutracker_extra():
+    body = {"search_type": "100%", "search_field": "title", "query": "Кино Группа крови", "size": 50}
+    text, st, _ = fetch("https://api.knaben.org/v1", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    hits = json.loads(text).get("hits", []) if text and st.startswith("2") else []
+    say("KNABEN any-category trackers", {h.get("tracker") for h in hits}, len(hits))
+    pvc = json.loads(fetch("https://api.rutracker.cc/v1/static/pvc/f/1726")[0])["result"]
+    top = sorted(pvc.items(), key=lambda kv: -(kv[1][1] or 0))[:20]
+    found = 0
+    for topic, row in top:
+        h = row[7]
+        t, st, _ = fetch(f"https://torrents-csv.com/service/search?q={h}&size=5")
+        names = [x["name"] for x in json.loads(t).get("torrents", [])] if t and st.startswith("2") else []
+        found += bool(names)
+        say(f"RTHASH {topic} seeds {row[1]} size {row[3]} -> torrents-csv {names[:1]}")
+        time.sleep(0.5)
+    say(f"RTHASH in torrents-csv {found}/{len(top)}")
+    tree = json.loads(fetch("https://api.rutracker.cc/v1/static/cat_forum_tree")[0])["result"]
+    names = tree["f"]
+    say("RTFORUMS total", len(names), [(f, n) for f, n in names.items() if re.search(r"архив|xml|баз", n, re.I)][:20])
+    t0 = time.monotonic()
+    for f in names:
+        if time.monotonic() - t0 > 600:
+            say("RTDUMP not found in 10 min")
+            break
+        text, st, _ = fetch(f"https://api.rutracker.cc/v1/static/pvc/f/{f}")
+        if text and '"5591249"' in text:
+            say("RTDUMP forum", f, names[f], json.loads(text)["result"]["5591249"])
+            break
+        time.sleep(0.1)
+
+
 def nnm_magnet(topic):
     t, _, _ = fetch(f"https://nnmclub.to/forum/viewtopic.php?t={topic}", enc="cp1251")
     m = re.search(r'href="(magnet:[^"]+)"', t or "")
@@ -205,17 +237,21 @@ def liveness():
     results = {v: {} for v in variants}
 
     def run(variant, extra):
-        ses = lt.session({"listen_interfaces": "0.0.0.0:0", "enable_dht": True, "announce_to_all_trackers": True,
-                          "announce_to_all_tiers": True, "alert_mask": 0})
+        ses = lt.session({"listen_interfaces": "0.0.0.0:6881", "enable_dht": True, "announce_to_all_trackers": True,
+                          "announce_to_all_tiers": True, "alert_mask": 0, "active_downloads": -1, "active_limit": -1,
+                          "active_dht_limit": -1, "active_tracker_limit": -1})
+        for node in ["router.bittorrent.com:6881", "dht.transmissionbt.com:6881", "router.utorrent.com:6881"]:
+            ses.add_dht_router(node.split(":")[0], 6881)
         start = time.monotonic()
         handles = []
         for i, (_, _, mag) in enumerate(samples):
             m = mag + "".join("&tr=" + urllib.parse.quote(t, safe="") for t in extra)
             p = lt.parse_magnet_uri(m)
             p.save_path = f"/tmp/lt/{variant}/{i}"
+            p.flags &= ~(lt.torrent_flags.auto_managed | lt.torrent_flags.paused)
             p.flags |= lt.torrent_flags.upload_mode
             handles.append(ses.add_torrent(p))
-        while time.monotonic() - start < 90:
+        while time.monotonic() - start < 60:
             for i, h in enumerate(handles):
                 s = h.status()
                 if i not in results[variant] and s.has_metadata:
@@ -224,9 +260,10 @@ def liveness():
         for i, h in enumerate(handles):
             s = h.status()
             results[variant].setdefault(i, (None, s.num_peers, s.list_seeds))
+        del ses
 
     # Variants one after another so they do not share the uplink; DHT warms up in the first, so it runs twice.
-    for v in ["app", "best", "all", "app"]:
+    for v in ["app", "best", "all", "app", "best", "all"]:
         results[v] = {}
         run(v, variants[v])
         ok = [r[0] for r in results[v].values() if r[0] is not None]
@@ -238,7 +275,7 @@ def liveness():
 if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "atom":
-        atom_feeds()
+        rutracker_extra()
     else:
         threads = [threading.Thread(target=coverage, args=(n, f, s, SETS[s])) for n, f in SOURCES.items()
                    for s in SETS]

@@ -17,4 +17,4 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-libtorrent
       - run: /usr/bin/python3 tools/tracker_probe2.py atom 2>&1 | tee atom.txt
       - run: /usr/bin/python3 tools/tracker_probe2.py cover 2>&1 | tee cover.txt
-      - run: grep -hE '^(ROW5|METRIC|LIVE|ATOM|NNM|TRACKERS)' atom.txt cover.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: grep -hE '^(ROW5|METRIC|LIVE|ATOM|NNM|TRACKERS|RT|KNABEN)' atom.txt cover.txt >> "$GITHUB_STEP_SUMMARY"
