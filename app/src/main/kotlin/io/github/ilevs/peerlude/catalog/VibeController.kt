@@ -299,7 +299,7 @@ class VibeController(
                     }
                     window = window - track
                     played += track.id
-                    if (playTrack(track) && sounds()) {
+                    if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
                         // The CI's vibe_misses_before_sound.
                         log.info { "vibe sounds after $misses misses" }
@@ -315,7 +315,8 @@ class VibeController(
             }
     }
 
-    // Opens the track's album as a tap does and plays the track alone; false when the album or the track is missing.
+    // Opens the track's album as a tap does and plays the track alone; false when the album or the track is missing,
+    // or the track stays silent.
     private suspend fun playTrack(track: VibeTrack): Boolean {
         val started = System.nanoTime()
         // Set before the open, so the album change does not read as the user's own.
@@ -339,7 +340,7 @@ class VibeController(
         val album = "${track.album.artist} — ${track.album.title}"
         log.info { "vibe «${track.artist} — ${track.title}» of «$album»: ${match?.file?.name} in $ms ms" }
         match?.let { stream.play(it.file, alone = true) }
-        return match != null
+        return match != null && sounds()
     }
 
     private suspend fun pick(): VibeTrack? {
