@@ -17,6 +17,7 @@ private const val ROKU_PORT = 8060
 
 // "Play on Roku", the media player app every Roku has; it takes a URL over the open ECP protocol.
 private const val ROKU_MEDIA_PLAYER = "15985"
+internal const val WAIT_POLL_MS = 100L
 
 /** What a TV is asked to play. */
 data class CastMedia(
@@ -241,4 +242,13 @@ internal fun parseHms(text: String): Long? {
     val parts = text.substringBefore('.').split(':').mapNotNull { it.toLongOrNull() }
     val (hours, minutes, seconds) = parts.takeIf { it.size == HMS_PARTS } ?: return null
     return (hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds) * MS_PER_SECOND
+}
+
+/** Waits up to [ms] until [done], checking every tenth of a second. */
+internal inline fun waitUntil(
+    ms: Long,
+    done: () -> Boolean,
+) {
+    val end = nowMs + ms
+    while (!done() && nowMs < end) Thread.sleep(WAIT_POLL_MS)
 }

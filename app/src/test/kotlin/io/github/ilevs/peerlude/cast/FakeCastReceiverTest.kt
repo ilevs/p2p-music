@@ -36,7 +36,8 @@ class FakeCastReceiverTest {
         failsAsIdle: Boolean = false,
         silentStatusRequests: Int = 0,
         ignoresLaunch: Boolean = false,
-    ) = FakeCastDevice(failsAsIdle, silentStatusRequests, ignoresLaunch).also { devices += it }
+        dropsLaunchAfterStop: Boolean = false,
+    ) = FakeCastDevice(failsAsIdle, silentStatusRequests, ignoresLaunch, dropsLaunchAfterStop).also { devices += it }
 
     @After
     fun stop() = devices.forEach(FakeCastDevice::close)
@@ -77,6 +78,22 @@ class FakeCastReceiverTest {
         val session = listOf("CONNECT", "LAUNCH", "CONNECT", "LOAD")
         assertEquals(session + "STOP" + session + "STOP" + session, device.received)
         assertEquals("s-1", device.stopped)
+        renderer.close()
+    }
+
+    // The Haier TV, still stopping the track's receiver, dropped the karaoke's LAUNCH and reported no app.
+    @Test
+    fun launchesAgainWhenTheTvIsStillStoppingTheReceiver() {
+        val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val device = device(dropsLaunchAfterStop = true)
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        val audio = CastMedia(url, "audio/flac", "flac", "Time", "Album", null)
+        renderer.load(audio, 0)
+        val started = System.nanoTime()
+        renderer.close()
+        renderer.load(audio, 0)
+        println("METRIC cast_relaunch_after_dropped_launch_ms=${(System.nanoTime() - started) / 1_000_000}")
+        assertEquals(3, device.received.count { it == "LAUNCH" })
         renderer.close()
     }
 
@@ -124,7 +141,13 @@ private class FakeCastDevice(
     private val failsAsIdle: Boolean,
     private var silentStatusRequests: Int,
     private val ignoresLaunch: Boolean,
+    private val dropsLaunchAfterStop: Boolean,
 ) {
+    @Volatile
+    private var hasApp = true
+
+    @Volatile
+    private var dropsNextLaunch = false
     private val server: SSLServerSocket
     val received = mutableListOf<String>()
     var connect = JSONObject()
@@ -183,12 +206,14 @@ private class FakeCastDevice(
 
             "STOP" -> {
                 stopped = json.getString("sessionId")
+                hasApp = false
+                dropsNextLaunch = dropsLaunchAfterStop
                 null
             }
 
             "LAUNCH" -> {
                 check(received.first() == "CONNECT") { "LAUNCH before CONNECT" }
-                if (ignoresLaunch) null else receiverStatus(json)
+                launch(json)
             }
 
             "LOAD" -> {
@@ -241,10 +266,20 @@ private class FakeCastDevice(
             }
         }.getOrDefault(false)
 
+    // Still stopping the previous app, the TV drops one LAUNCH and reports no app.
+    private fun launch(json: JSONObject): String? {
+        if (dropsNextLaunch) {
+            dropsNextLaunch = false
+            return receiverStatus(json)
+        }
+        hasApp = true
+        return if (ignoresLaunch) null else receiverStatus(json)
+    }
+
     private fun receiverStatus(json: JSONObject): String {
         val app = "{\"appId\":\"CC1AD845\",\"transportId\":\"web-1\",\"sessionId\":\"s-1\"}"
-        return "{\"type\":\"RECEIVER_STATUS\",\"requestId\":${json.getInt("requestId")}," +
-            "\"status\":{\"applications\":[$app]}}"
+        val status = if (hasApp) "{\"applications\":[$app]}" else "{}"
+        return "{\"type\":\"RECEIVER_STATUS\",\"requestId\":${json.getInt("requestId")},\"status\":$status}"
     }
 
     private fun status(json: JSONObject) =
