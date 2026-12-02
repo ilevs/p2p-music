@@ -406,7 +406,8 @@ for _ in 1 2 3; do
   adb shell cat /sdcard/ui.xml | grep -q 'text="02"' && break
 done
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-# «01 Гром», the newest row (a short screen shows four), not «02 Град», which the player bar names as played last. Polled: the 16 KB-page emulator filters slower than 2 s.
+# «01 Гром»: among the four rows a short screen shows, and not on the player bar, which names «02 Град», played
+# last. Polled: the 16 KB-page emulator filters slower than 2 s.
 filtered=
 for _ in $(seq 10); do
   sleep 1
