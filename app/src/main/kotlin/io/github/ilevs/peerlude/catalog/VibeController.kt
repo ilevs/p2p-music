@@ -357,11 +357,7 @@ class VibeController(
         while (picked == null && checks++ < TEMPO_CHECKS) {
             if (upNextInAnyLanguage == null) {
                 // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
-                candidates = withContext(io) { findTracks(settings) }
-                // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then.
-                if (upNext == null) {
-                    candidates = withContext(io) { findTracks(settings.copy(taste = null), ARTISTS_WIDE) }
-                }
+                candidates = withContext(io) { search(settings) }
                 log.info { "vibe: ${candidates.size} tracks for $settings" }
             }
             val track = upNextInAnyLanguage ?: break
@@ -380,6 +376,13 @@ class VibeController(
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     private val upNextInAnyLanguage get() = upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)
+
+    // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then. A property,
+    // not a function: detekt caps the class's functions.
+    private val search: suspend (VibeSettings) -> List<VibeTrack> = { settings ->
+        findTracks(settings).takeIf { found -> found.any { fitsLanguage(it, settings.language) } }
+            ?: findTracks(settings.copy(taste = null), ARTISTS_WIDE)
+    }
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(
