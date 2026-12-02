@@ -1,0 +1,18 @@
+name: Tracker probe
+
+on:
+  push:
+    branches: [claude/project-thread-edm1t1]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/tracker_probe.py nnm 2>&1 | tee nnm.txt
+      - run: python3 tools/tracker_probe.py rt 2>&1 | tee rt.txt
+      - run: python3 tools/tracker_probe.py cand 2>&1 | tee cand.txt
