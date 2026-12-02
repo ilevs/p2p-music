@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -37,6 +39,9 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 
 private val RAIL_WIDTH = 80.dp
+
+// Android TV's safe margins: a TV may crop the picture's edges.
+private val TvMargins = Modifier.padding(horizontal = 48.dp, vertical = 27.dp)
 
 private enum class Tab(
     @param:StringRes val title: Int,
@@ -71,15 +76,16 @@ fun MainScreen(
     val liked = catalogState.likedArtists + catalogState.liked
     // On launch and on each like: the recommendations follow the likes.
     LaunchedEffect(liked) { graph.recs.refresh(liked) }
+    val screen = modifier.background(MaterialTheme.colorScheme.background).then(if (isTv()) TvMargins else Modifier)
     // The first launch asks for the user's taste before anything else.
     if (recs.needsPoll) {
         ArtistPollScreen(
             graph.recs,
             onFinish = { graph.recs.finishPoll(liked) },
-            modifier = modifier.safeDrawingPadding(),
+            modifier = screen.safeDrawingPadding(),
         )
     } else {
-        Tabs(graph, links, players, modifier)
+        Tabs(graph, links, players, screen)
     }
 }
 

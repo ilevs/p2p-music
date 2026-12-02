@@ -186,13 +186,17 @@ class GoogleCastRenderer(
             }
             if (socket === connected) transportId = null
         }
+        runningApps = "no answer"
         send(PLATFORM, NS_CONNECTION, JSONObject(CONNECT))
         send(PLATFORM, NS_RECEIVER, request("LAUNCH").put("appId", DEFAULT_RECEIVER))
         // Some TVs leave a LAUNCH of the app already showing unanswered; their status names its transport.
+        // A TV still stopping the previous receiver drops the LAUNCH and answers without it: launched again.
         val deadline = nowMs + LAUNCH_TIMEOUT_MS
         while (transportId == null && nowMs < deadline) {
-            val asked = nowMs
-            while (transportId == null && nowMs - asked < STATUS_RETRY_MS) Thread.sleep(POLL_MS)
+            waitUntil(STATUS_RETRY_MS) { transportId != null }
+            if (transportId == null && runningApps != "no answer") {
+                send(PLATFORM, NS_RECEIVER, request("LAUNCH").put("appId", DEFAULT_RECEIVER))
+            }
             if (transportId == null) send(PLATFORM, NS_RECEIVER, request("GET_STATUS"))
         }
         val transport = transportId ?: throw IOException("Cast: $name did not start the media receiver ($runningApps)")

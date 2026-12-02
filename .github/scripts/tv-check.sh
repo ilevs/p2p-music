@@ -37,6 +37,25 @@ position() {
     awk '{ print $1 * 60 + $2 }'
 }
 playing() { screen | grep -q 'content-desc="Pause"'; }
+# Onto the tabs: a rail on the left on a TV, a bar below on a portrait screen. From the player bar, up into the
+# content first.
+tabs() {
+  local t="My vibe|Search|Library"
+  dpad "$t" LEFT 6 || { key UP; dpad "$t" LEFT 6; } || dpad "$t" DOWN 20
+}
+# Along the tabs to $1: down or up the rail, or along the bar.
+tab() { dpad "$1" DOWN 3 || dpad "$1" UP 3 || dpad "$1" RIGHT 4 || dpad "$1" LEFT 4; }
+# To the album showing $1 in a grid of covers: down to the first album (its "artist · year" line), then row by row,
+# along each row and back.
+album() {
+  dpad "$1| · 19| · 20" DOWN 15 || return 1
+  for _ in $(seq 6); do
+    dpad "$1" RIGHT 5 && return 0
+    dpad "$1" LEFT 5 && return 0
+    key DOWN
+  done
+  return 1
+}
 
 adb install -r "$apk" || fail "The APK does not install on Android TV"
 # The TV launcher lists only apps with a LEANBACK_LAUNCHER activity; monkey starts it the same way.
@@ -69,13 +88,11 @@ fi
 adb exec-out screencap -p > screen-tv-start.png
 
 echo "::group::Search with the remote"
-# The app opens on "My vibe": over to the tabs (a bar below, or a rail on a wide screen), along them to the search
-# tab, then into its field.
-# Into the bar by any tab, then along it: pressing on past the bar wastes the track's time.
-dpad "My vibe|Search|Library" DOWN 12 || fail "The tabs cannot be reached by remote"
-dpad "Search" RIGHT 4 || dpad "Search" LEFT 4 || fail "The search tab cannot be reached by remote"
+# The app opens on "My vibe": over to the tabs, along them to the search tab, then into its field.
+tabs || fail "The tabs cannot be reached by remote"
+tab "Search" || fail "The search tab cannot be reached by remote"
 key CENTER
-dpad "Search field" UP 10 || dpad "Search field" RIGHT 4 || dpad "Search field" DOWN 6 ||
+dpad "Search field" RIGHT 4 || dpad "Search field" UP 10 || dpad "Search field" DOWN 6 ||
   fail "The search field cannot be reached by remote"
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
@@ -96,7 +113,7 @@ done || fail "The catalog shows no Pink Floyd album of 1973"
 metric tv_search_to_albums_s "$searched"
 # A repeated search may have brought the keyboard back up, and it takes the remote's keys.
 adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
-dpad "Pink Floyd · 1973" DOWN 15 || fail "The album row cannot be reached by remote"
+album "Pink Floyd · 1973" || fail "The album cannot be reached by remote"
 adb exec-out screencap -p > screen-tv-album-focused.png
 key CENTER
 tapped=$(date +%s)
@@ -141,7 +158,8 @@ dpad "Open the player" LEFT 3 || fail "The player bar cannot be reached by remot
 key CENTER
 sleep 2
 screen | grep -q 'content-desc="Collapse the player"' || fail "OK on the player bar does not open the player"
-dpad "class:android.widget.SeekBar" DOWN 6 || fail "The seek bar cannot be reached by remote"
+# On a TV the player opens with the focus on pause, under the seek bar.
+dpad "class:android.widget.SeekBar" UP 4 || dpad "class:android.widget.SeekBar" DOWN 6 || fail "The seek bar cannot be reached by remote"
 before="$(position)"
 # shellcheck disable=SC2046  # one key per word
 key $(printf 'RIGHT %.0s' $(seq 10))
@@ -159,15 +177,21 @@ echo "::group::Settings with the remote"
 # Back collapses the full player to the album, under which are the tabs.
 key BACK
 screen | grep -q 'content-desc="Collapse the player"' && fail "Back does not collapse the player"
-# The settings open from the library tab's corner: down to the tabs, along to the library, up to its gear.
-dpad "My vibe|Search|Library" DOWN 20 || fail "The tabs cannot be reached by remote"
-dpad "Library" RIGHT 4 || dpad "Library" LEFT 4 || fail "The library tab cannot be reached by remote"
+# The settings open from the library tab's corner: to the tabs, along to the library, over to its gear.
+tabs || fail "The tabs cannot be reached by remote"
+tab "Library" || fail "The library tab cannot be reached by remote"
 key CENTER
+sleep 1
+adb exec-out screencap -p > screen-tv-library.png
+# From the rail into the library, then up to the gear in its corner.
+key RIGHT
 dpad "Settings" UP 20 || fail "The library's settings button cannot be reached by remote"
 key CENTER
 # Up climbs to the first field, then down passes every field, scrolling, to the buttons. No field may catch the
 # remote or pop the keyboard up.
-dpad "Login" UP 20 || dpad "Login" DOWN 20 || fail "The settings fields cannot be climbed by remote"
+# The settings open with the focus on the rail beside them: over into them first.
+key RIGHT
+dpad "Login" DOWN 20 || dpad "Login" UP 20 || fail "The settings fields cannot be climbed by remote"
 dpad "Save" DOWN 20 || fail "The save button cannot be reached by remote"
 adb shell dumpsys input_method | grep -q "mInputShown=true" && fail "Passing the fields by remote opened the keyboard"
 adb exec-out screencap -p > screen-tv-settings.png
@@ -176,10 +200,12 @@ echo "::endgroup::"
 
 echo "::group::My vibe with the remote"
 # The vibe button glows round its focus; the remote must reach it from the tabs.
-dpad "My vibe|Search|Library" DOWN 20 || fail "The tabs cannot be reached by remote"
-dpad "My vibe" LEFT 4 || fail "The vibe tab cannot be reached by remote"
+# Back from the settings to the library, whose rail leads on: the settings' own texts name the tabs too.
+key BACK
+tabs || fail "The tabs cannot be reached by remote"
+tab "My vibe" || fail "The vibe tab cannot be reached by remote"
 key CENTER
-dpad "Listen" UP 20 || dpad "Listen" RIGHT 4 || fail "The vibe button cannot be reached by remote"
+dpad "Listen" RIGHT 4 || dpad "Listen" UP 20 || fail "The vibe button cannot be reached by remote"
 sleep 2
 adb exec-out screencap -p > screen-tv-vibe.png
 echo "::endgroup::"
