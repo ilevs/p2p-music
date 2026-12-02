@@ -386,7 +386,9 @@ class VibeController(
     private val sounds: suspend () -> Boolean = {
         val player = stream.player
         val sounded =
-            withTimeoutOrNull(SOUND_WAIT_MS) { while (player.playWhenReady && !player.isPlaying) delay(POLL_MS) } != null
+            withTimeoutOrNull(SOUND_WAIT_MS) {
+                while (player.playWhenReady && !player.isPlaying) delay(POLL_MS)
+            } != null
         if (!sounded) log.info { "vibe: «${state.value.track?.title}» silent for $SOUND_WAIT_MS ms, trying another" }
         sounded
     }
