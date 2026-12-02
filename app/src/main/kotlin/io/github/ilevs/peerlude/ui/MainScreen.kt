@@ -40,7 +40,6 @@ import io.github.ilevs.peerlude.catalog.Album
 
 private val RAIL_WIDTH = 80.dp
 
-// Android TV's safe margins: a TV may crop the picture's edges.
 private val TV_SIDES = 48.dp
 private val TV_TOP_BOTTOM = 27.dp
 
@@ -82,7 +81,7 @@ fun MainScreen(
         ArtistPollScreen(
             graph.recs,
             onFinish = { graph.recs.finishPoll(liked) },
-            modifier = modifier.safeDrawingPadding(),
+            modifier = modifier.background(MaterialTheme.colorScheme.background).then(tvMargins()).safeDrawingPadding(),
         )
     } else {
         Tabs(graph, links, players, modifier)
@@ -114,9 +113,8 @@ private fun Tabs(
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val showTabs = top != Screen.Player
-    val margins = if (isTv()) Modifier.padding(horizontal = TV_SIDES, vertical = TV_TOP_BOTTOM) else Modifier
     Scaffold(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(margins),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(tvMargins()),
         bottomBar = {
             // Without the tab bar the mini-player is the lowest thing on screen and keeps off the system bar.
             Column(modifier = if (isWide) Modifier.navigationBarsPadding() else Modifier) {
@@ -158,6 +156,11 @@ private fun Tabs(
         }
     }
 }
+
+/** Android TV's safe margins on a TV, which may crop the picture's edges; none elsewhere. */
+@Composable
+private fun tvMargins(): Modifier =
+    if (isTv()) Modifier.padding(horizontal = TV_SIDES, vertical = TV_TOP_BOTTOM) else Modifier
 
 @Composable
 private fun TabBar(
