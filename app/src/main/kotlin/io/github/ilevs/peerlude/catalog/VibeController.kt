@@ -261,10 +261,9 @@ class VibeController(
      * played less than 30 s, less so in a run of skips.
      */
     fun next(skipped: Boolean = false) {
-        val playing = state.value.track
-        if (skipped && playing != null && !state.value.isLoading) {
-            learning.skipped(playing.artist, stream.player.currentPosition)
-        }
+        state.value.track
+            ?.takeIf { skipped && !state.value.isLoading }
+            ?.let { learning.skipped(it.artist, stream.player.currentPosition) }
         job?.cancel()
         // The window's next track gets the bandwidth; the window fills again once it sounds.
         preparing?.cancel()
@@ -308,8 +307,7 @@ class VibeController(
                     // Meanwhile the window looks for tracks whose albums a source holds, so the next try finds one.
                     prepare(AHEAD)
                 }
-                // Five minutes of misses: the trackers and Soulseek hold none of the tracks found.
-                stop(text(R.string.vibe_no_albums))
+                stop(text(if (misses > 0) R.string.vibe_no_albums else R.string.vibe_no_tracks))
             }
     }
 
