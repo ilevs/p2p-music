@@ -163,7 +163,7 @@ private val TemplateFunctions: Map<String, (List<Any?>) -> Any?> =
     )
 
 // Words of an action: quoted strings and parenthesised calls stay whole.
-private fun words(expression: String): List<String> {
+internal fun words(expression: String): List<String> {
     val words = mutableListOf<String>()
     var i = 0
     while (i < expression.length) {
@@ -211,7 +211,7 @@ private fun closingParenthesis(
 }
 
 // A Go string literal: the escapes definitions use are \\ and \".
-private fun unquote(word: String): String =
+internal fun unquote(word: String): String =
     word
         .removeSurrounding("\"")
         .replace(Regex("""\\(.)""")) { if (it.groupValues[1] == "n") "\n" else it.groupValues[1] }

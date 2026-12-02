@@ -6,6 +6,7 @@ import io.github.ilevs.peerlude.text
 import org.libtorrent4j.TorrentHandle
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -87,13 +88,18 @@ class AllSources(
                     SearchThreads,
                 )
             }
-        val all = CompletableFuture.allOf(*searches.toTypedArray())
-        val found = CompletableFuture<Unit>()
+        if (searches.isEmpty()) return emptyList()
+        val left = CountDownLatch(searches.size)
+        // Opens when a search has found something or the last one has ended.
+        val wake = CountDownLatch(1)
         searches.forEach { search ->
-            search.thenAccept { if (it.getOrNull().orEmpty().isNotEmpty()) found.complete(Unit) }
+            search.thenAccept {
+                left.countDown()
+                if (it.getOrNull().orEmpty().isNotEmpty() || left.count == 0L) wake.countDown()
+            }
         }
-        CompletableFuture.anyOf(all, found).join()
-        runCatching { all.get(graceMs, TimeUnit.MILLISECONDS) }
+        wake.await()
+        left.await(graceMs, TimeUnit.MILLISECONDS)
         return searches.map { it.getNow(Result.failure(IOException("too slow"))) }
     }
 

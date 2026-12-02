@@ -428,7 +428,7 @@ private object NoRetryOnStall : DefaultLoadErrorHandlingPolicy() {
 }
 
 // One source per Jackett definition in assets/cardigann: a new public tracker is one more file there.
-private fun cardigann(
+internal fun cardigann(
     assets: AssetManager,
     client: () -> OkHttpClient,
 ) = assets.list(CARDIGANN).orEmpty().filter { it.endsWith(".yml") }.map { file ->

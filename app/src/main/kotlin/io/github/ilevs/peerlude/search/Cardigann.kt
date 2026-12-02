@@ -37,8 +37,8 @@ class Cardigann(
 ) : TorrentSource {
     private val definition by lazy { parseDefinition(yaml()) }
     private val site by lazy { baseUrl ?: asText((definition["links"] as List<*>).first()).toHttpUrl() }
-    private val search by lazy { definition.map("search") }
-    private val categories by lazy { siteCategories(definition.map("caps")) }
+    private val search by lazy { definition.section("search") }
+    private val categories by lazy { siteCategories(definition.section("caps")) }
     private val charset by lazy { runCatching { charset(asText(definition["encoding"])) }.getOrDefault(Charsets.UTF_8) }
 
     // The links found on a release's own page, by its id: the magnet and the .torrent are often both there.
@@ -90,9 +90,11 @@ class Cardigann(
         path: Map<*, *>,
         vars: (String) -> Any?,
     ): String {
-        val inherited = if (path["inheritinputs"] == false) emptyMap() else search.map("inputs")
+        val inherited = if (path["inheritinputs"] == false) emptyMap() else search.section("inputs")
         val inputs =
-            (inherited + path.map("inputs")).map { (key, value) -> asText(key) to expandTemplate(asText(value), vars) }
+            (inherited + path.section("inputs")).map { (key, value) ->
+                asText(key) to expandTemplate(asText(value), vars)
+            }
         val form = inputs.filter { it.first != RAW }
         val encode = { value: String -> URLEncoder.encode(value, Charsets.UTF_8.name()) }
         val target =
@@ -105,7 +107,7 @@ class Cardigann(
             val raw = inputs.firstOrNull { it.first == RAW }?.second.orEmpty()
             builder.url(if (raw.isEmpty()) url.toString() else "$url${if (url.query == null) "?" else "&"}$raw")
         }
-        search.map("headers").forEach { (key, value) ->
+        search.section("headers").forEach { (key, value) ->
             builder.header(asText(key), asText((value as? List<*>)?.first() ?: value))
         }
         return String(get(builder.build()), charset)
@@ -115,10 +117,10 @@ class Cardigann(
         body: String,
         path: Map<*, *>,
     ): List<Row> {
-        val rows = search.map("rows")
+        val rows = search.section("rows")
         require("after" !in rows) { "$name: rows.after is not supported" }
         val selector = asText(rows["selector"])
-        if (asText(path.map("response")["type"]) != "json") {
+        if (asText(path.section("response")["type"]) != "json") {
             return Jsoup.parse(body, site.toString()).select(selector).map(::HtmlRow)
         }
         require(":has(" !in selector) { "$name: :has in JSON is not supported" }
@@ -131,7 +133,7 @@ class Cardigann(
         row: Row,
         vars: (String) -> Any?,
     ): SearchResult? {
-        search.map("fields").forEach { (key, block) ->
+        search.section("fields").forEach { (key, block) ->
             runCatching { field(row, block as Map<*, *>, vars) }.getOrNull()?.let { row.fields[asText(key)] = it }
         }
         val fields = row.fields
@@ -153,7 +155,8 @@ class Cardigann(
 
     // Links on the release's page by the definition's download selectors, or the release's own link.
     private fun links(result: SearchResult): List<String> {
-        val selectors = (definition.map("download")["selectors"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+        val download = definition.section("download")
+        val selectors = (download["selectors"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
         if (selectors.isEmpty() || result.id.startsWith("magnet:")) return listOf(result.id)
         return pageLinks.getOrPut(result.id) {
             val page = HtmlRow(Jsoup.parse(String(get(Request.Builder().url(result.id).build()), charset), result.id))
@@ -181,10 +184,10 @@ internal fun parseDefinition(yaml: String): Map<*, *> {
     return definition
 }
 
-private fun Map<*, *>.map(key: String) = this[key] as? Map<*, *> ?: emptyMap<Any, Any>()
+internal fun Map<*, *>.section(key: String) = this[key] as? Map<*, *> ?: emptyMap<Any, Any>()
 
 // A setting's default, the value Jackett uses until the user changes it.
-private fun setting(
+internal fun setting(
     definition: Map<*, *>,
     name: String,
 ): Any? =
@@ -195,11 +198,11 @@ private fun setting(
         ?.get("default")
 
 // Newznab's audio categories without audiobooks and music videos.
-private fun isMusic(category: String) =
+internal fun isMusic(category: String) =
     category.startsWith("Audio") && category != "Audio/Audiobook" && category != "Audio/Video"
 
 // The site's category ids with the Newznab categories they map to: "Audio", "Audio/Lossless" and so on.
-private fun siteCategories(caps: Map<*, *>): Map<String, String> {
+internal fun siteCategories(caps: Map<*, *>): Map<String, String> {
     val mapped = (caps["categorymappings"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
     val plain = (caps["categories"] as? Map<*, *>).orEmpty()
     return plain.entries.associate { asText(it.key) to asText(it.value) } +
@@ -207,7 +210,7 @@ private fun siteCategories(caps: Map<*, *>): Map<String, String> {
 }
 
 // A field's value: a template, one of several cases, or what its selector finds, then its filters.
-private fun field(
+internal fun field(
     row: Row,
     block: Map<*, *>,
     vars: (String) -> Any?,
@@ -227,7 +230,7 @@ private fun field(
     }
 }
 
-private abstract class Row {
+internal abstract class Row {
     // The fields read so far, for the templates of the next ones.
     val fields = mutableMapOf<String, String>()
 
@@ -240,7 +243,7 @@ private abstract class Row {
     fun has(selector: String) = select(selector, null, null) != null
 }
 
-private class HtmlRow(
+internal class HtmlRow(
     private val element: Element,
 ) : Row() {
     override fun select(
@@ -254,7 +257,7 @@ private class HtmlRow(
     }
 }
 
-private class JsonRow(
+internal class JsonRow(
     private val json: JSONObject,
 ) : Row() {
     override fun select(
@@ -265,7 +268,7 @@ private class JsonRow(
 }
 
 // "response.docs", "$" or "items.0.name" in a JSON answer.
-private fun jsonAt(
+internal fun jsonAt(
     root: Any,
     path: String,
 ): Any? =
