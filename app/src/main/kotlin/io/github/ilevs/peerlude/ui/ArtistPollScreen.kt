@@ -26,10 +26,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -65,6 +69,8 @@ fun ArtistPollScreen(
         recs.searchPoll(query.trim())
     }
     val picked = state.favorites.map { it.id }.toSet()
+    // Down from the field goes to the buttons at its right end, not to the nearer artists under it (a TV remote).
+    val buttons = remember { FocusRequester() }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -77,7 +83,7 @@ fun ArtistPollScreen(
             label = { Text(stringResource(R.string.poll_search)) },
             singleLine = true,
             modifier =
-                Modifier.fillMaxWidth().remoteKeys(
+                Modifier.fillMaxWidth().focusProperties { down = buttons }.remoteKeys(
                     LocalFocusManager.current,
                     LocalSoftwareKeyboardController.current,
                     LocalInputModeManager.current,
@@ -88,8 +94,13 @@ fun ArtistPollScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            if (state.needsPoll) TextButton(onClick = onFinish) { Text(stringResource(R.string.poll_skip)) }
-            Button(onClick = onFinish) { Text(stringResource(R.string.poll_done, picked.size)) }
+            val first = Modifier.focusRequester(buttons)
+            if (state.needsPoll) {
+                TextButton(onClick = onFinish, modifier = first) { Text(stringResource(R.string.poll_skip)) }
+            }
+            Button(onClick = onFinish, modifier = if (state.needsPoll) Modifier else first) {
+                Text(stringResource(R.string.poll_done, picked.size))
+            }
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
