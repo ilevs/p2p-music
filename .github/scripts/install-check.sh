@@ -426,9 +426,9 @@ python3 "$here/tap.py" "Открыть плеер" || fail "No player bar over t
 await_desc "Свернуть плеер" 10 || fail "A tap on the player bar did not open the player"
 adb shell cat /sdcard/ui.xml | grep -q 'text="Библиотека · На устройстве"' ||
   fail "The player does not name the library tab it plays from"
-tab_switched=$(date +%s)
 other=
 for button in "Следующий трек" "Предыдущий трек"; do
+  tab_switched=$(date +%s)
   python3 "$here/tap.py" "=$button" || fail "No button «$button» in the player"
   for _ in $(seq 10); do
     sleep 1
@@ -1142,6 +1142,14 @@ python3 "$here/tap.py" "Библиотека" || fail "No library tab"
 python3 "$here/tap.py" "=Треки" || fail "No tracks chip in the library"
 python3 "$here/tap.py" "Убрать из любимых треков: $liked_track" || fail "No unlike button on the liked track"
 await_text "Здесь появятся треки" 5 || fail "«Треки» still lists the track after its like was taken back"
+# «Треки» held one track, so its queue ends with it: the track change below needs an album's queue again.
+python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
+python3 "$here/tap.py" "=The Dark Side of the Moon" || fail "No The Dark Side of the Moon in the library"
+await_desc "Трек 1. " 60 || fail "The album from the library shows no tracks"
+python3 "$here/tap.py" "Трек 1. " || fail "No first track in the album"
+await_desc "Пауза" 60 || fail "The album's first track does not play"
+adb shell input keyevent 4
+sleep 1
 # The library's own search, as typed: back to all albums, then "Wish" keeps only that album.
 python3 "$here/tap.py" "=Альбомы" || fail "No albums chip in the library"
 python3 "$here/tap.py" "Поиск в библиотеке" || fail "No search field in the library"
