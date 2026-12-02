@@ -355,7 +355,7 @@ class VibeController(
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
-            if (upNext == null) {
+            if (upNextInAnyLanguage == null) {
                 // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
                 candidates = withContext(io) { findTracks(settings) }
                 // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then.
@@ -365,6 +365,8 @@ class VibeController(
                 log.info { "vibe: ${candidates.size} tracks for $settings" }
             }
             val track = upNextInAnyLanguage ?: break
+            // None left in the asked language: a track in another one beats a stream that stops (ilia, 2026-12-02).
+            if (track != upNext) log.info { "vibe: none in ${settings.language}, «${track.title}» instead" }
             val bpm = settings.bpm()?.let { withContext(io) { deezerOr(0, "bpm") { deezer.bpm(track.id) } } } ?: 0
             if (fitsTempo(bpm, settings.bpm())) picked = track else played += track.id
         }
@@ -377,11 +379,7 @@ class VibeController(
 
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
-    // None left in the asked language: a track in another one beats a stream that stops (ilia, 2026-12-02).
-    private val upNextInAnyLanguage get() =
-        upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)?.also {
-            log.info { "vibe: none in ${state.value.settings.language}, «${it.title}» instead" }
-        }
+    private val upNextInAnyLanguage get() = upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)
 
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
     private suspend fun findTracks(

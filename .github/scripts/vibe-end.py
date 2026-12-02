@@ -84,7 +84,8 @@ def seek_near_end():
 
 
 def measure(name, screen_off):
-    ended = adb("logcat", "-d", "-s", "peerlude:I").count("vibe end to sound: ")
+    before = adb("logcat", "-d", "-s", "peerlude:I")
+    ended, nexts = before.count("vibe end to sound: "), before.count("vibe next: ")
     if not tap("Открыть плеер"):
         sys.exit("No player bar while the vibe plays")
     if not seek_near_end():
@@ -105,6 +106,10 @@ def measure(name, screen_off):
         adb("shell", "wm", "dismiss-keyguard")
     print("\n".join([line for line in log.splitlines() if "vibe" in line][-12:]))
     times = re.findall(r"vibe end to sound: (\d+) ms", log)
+    if len(times) <= ended and log.count("vibe next: ") <= nexts:
+        # The jump landed on a part a slow swarm had not sent: the track never ended, so no change to judge.
+        print(f"The track did not reach its end in {WAIT_S} s, the player waits for its data; {name} not measured")
+        return
     if len(times) <= ended:
         sys.exit(f"The vibe's next track did not sound {WAIT_S} s after the one before ended ({name})")
     print(f"METRIC {name}={times[-1]}")
