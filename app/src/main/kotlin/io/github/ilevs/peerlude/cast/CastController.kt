@@ -127,6 +127,9 @@ class CastController(
             combine(karaoke.isOn, lyricsOnTv) { sings, reads -> sings || reads }.distinctUntilChanged().collect { on ->
                 // The address the emulator check fetches the karaoke video from.
                 if (on) log.info("karaoke video: ${server.url(video.tsPath, "127.0.0.1")}")
+                // A TV switched between the track and the live video in one receiver session stays silent;
+                // starting the receiver again, as a reconnect does, plays it.
+                if (on != isLive) command { close() }
                 isLive = false
                 load()
             }

@@ -334,7 +334,10 @@ class AppGraph(
             catalog.state.value
                 .album(item.mediaMetadata.extras?.getString(ALBUM_ID))
                 ?.artist
-                .orEmpty()
+                // My vibe and the history play albums the catalog has not loaded this time.
+                ?: item.mediaMetadata.artist
+                    ?.toString()
+                    .orEmpty()
         val title =
             trackTitle(
                 item.mediaMetadata.title
