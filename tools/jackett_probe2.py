@@ -45,7 +45,7 @@ def run(d, set_name, albums):
     found, times, sts, sample = 0, [], {}, ""
     for artist, album in albums:
         kw = f"{artist} {album}"
-        url = base + render(path.get("path", ""), kw, cfg).lstrip("/")
+        url = base + render(path.get("path", ""), urllib.parse.quote(kw), cfg).lstrip("/")
         inputs = {k: render(v, kw, cfg) for k, v in (search.get("inputs") or {}).items() if k != "$raw"}
         raw = render((search.get("inputs") or {}).get("$raw", ""), kw, cfg)
         q = urllib.parse.urlencode({k: v for k, v in inputs.items() if v != ""}, encoding=enc if "cp" in enc else
