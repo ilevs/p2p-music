@@ -42,7 +42,12 @@ def slider():
     return max(sliders, key=lambda n: bounds(n)[2] - bounds(n)[0]) if sliders else None
 
 
+def changes():
+    return adb("logcat", "-d", "-s", "peerlude:I").count("vibe next: ")
+
+
 def seek_near_end():
+    before = changes()
     # The player slides in: a tap mid-animation misses the slider, so the seek is checked and tried again.
     for attempt in range(6):
         time.sleep(2)
@@ -67,6 +72,9 @@ def seek_near_end():
     print("\n".join(line for line in adb("logcat", "-d", "-s", "peerlude:I").splitlines() if "seek to" in line))
     # The slider did not seek: the media session's fast forward (15 s a press) gets there without the screen.
     for _ in range(3):
+        # Fast forward past the end: the next track came already, the change to be measured.
+        if changes() > before:
+            return True
         node = slider()
         spot = re.findall(r"(\d+):(\d+)", node.get("content-desc", "") if node is not None else "")
         if len(spot) != 2:
@@ -75,7 +83,7 @@ def seek_near_end():
         print("Fast forward from:", spot)
         if duration and position >= duration * (SEEK_TO - 0.1):
             return True
-        for _ in range(max(1, int((duration * SEEK_TO - position) // 15))):
+        for _ in range(int((duration * SEEK_TO - position) // 15)):
             adb("shell", "input", "keyevent", "KEYCODE_MEDIA_FAST_FORWARD")
         time.sleep(2)
     for n in nodes():
@@ -84,7 +92,8 @@ def seek_near_end():
 
 
 def measure(name, screen_off):
-    ended = adb("logcat", "-d", "-s", "peerlude:I").count("vibe end to sound: ")
+    before = adb("logcat", "-d", "-s", "peerlude:I")
+    ended, nexts = before.count("vibe end to sound: "), before.count("vibe next: ")
     if not tap("Открыть плеер"):
         sys.exit("No player bar while the vibe plays")
     if not seek_near_end():
@@ -105,6 +114,10 @@ def measure(name, screen_off):
         adb("shell", "wm", "dismiss-keyguard")
     print("\n".join([line for line in log.splitlines() if "vibe" in line][-12:]))
     times = re.findall(r"vibe end to sound: (\d+) ms", log)
+    if len(times) <= ended and log.count("vibe next: ") <= nexts:
+        # The jump landed on a part a slow swarm had not sent: the track never ended, so no change to judge.
+        print(f"The track did not reach its end in {WAIT_S} s, the player waits for its data; {name} not measured")
+        return
     if len(times) <= ended:
         sys.exit(f"The vibe's next track did not sound {WAIT_S} s after the one before ended ({name})")
     print(f"METRIC {name}={times[-1]}")

@@ -1231,12 +1231,24 @@ for _ in 1 2 3 4; do
   sleep 1
 done
 [ -n "$chip" ] || fail "No taste chips on the vibe tab"
+# ilia, 2026-12-02: with "In my language" the vibe stopped on "no tracks" and "no albums on the trackers". Pink
+# Floyd sings in English and the emulator speaks Russian: the vibe must widen its search and play by itself.
+chip=
+for _ in 1 2 3 4; do
+  python3 "$here/tap.py" "=На моём языке" > /dev/null && chip=1 && break
+  adb shell input swipe $((width / 2)) $((height / 2)) $((width / 2)) $((height / 5)) 800
+  sleep 1
+done
+[ -n "$chip" ] || fail "No language chips on the vibe tab"
 for _ in 1 2 3 4; do adb shell input swipe $((width / 2)) $((height / 5)) $((width / 2)) $((height / 2)) 300; done
 sleep 1
 python3 "$here/tap.py" "=Слушать" || fail "No play button on the vibe tab"
 started=$(date +%s)
 await_desc "Пауза" 240 || { adb logcat -d -s peerlude:I | grep -i vibe | tail -20; fail "The vibe played nothing"; }
 metric vibe_play_to_sound_s "$started"
+misses="$(adb logcat -d -s peerlude:I | grep -oE 'vibe sounds after [0-9]+ misses' | tail -1 | grep -oE '[0-9]+')"
+echo "METRIC vibe_misses_before_sound=${misses:-0}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb logcat -d -s peerlude:I | grep -E 'vibe: (none in|nothing to play)' | tail -5
 # The settings just changed, so nothing was prepared: this is the tap without a head start.
 vibe_ms() { adb logcat -d -s peerlude:I | grep -oE "$1" | tail -1 | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+'; }
 cold="$(vibe_ms 'vibe tap to sound: [0-9]+ ms')"

@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +36,20 @@ private const val ARTISTS_ASKED = 8
 // Favorites whose similar artists ListenBrainz is asked for: each ask is two requests, MusicBrainz's a second apart.
 private const val SEEDS_ASKED = 3
 
-// Tracks tried in a row before the vibe gives up: the trackers do not hold every album.
+// Tracks the window tries to fetch in a row before it pauses: the trackers do not hold every album.
 private const val TRIES = 5
+
+// How long the stream keeps looking for something to play, and its pauses between new searches.
+private const val GIVE_UP_MS = 300_000L
+private const val RETRY_MS = 5_000L
+private const val MAX_RETRY_MS = 60_000L
+
+// How long a matched track may stay silent before the stream tries another, checked every POLL_MS.
+private const val SOUND_WAIT_MS = 20_000L
+private const val POLL_MS = 200L
+
+// Artists asked when the taste's own give nothing in the asked language.
+private const val ARTISTS_WIDE = 24
 private const val OPEN_TIMEOUT_MS = 60_000L
 private const val NANOS_IN_MS = 1_000_000
 private const val ACTIVITY = "activity"
@@ -252,10 +265,9 @@ class VibeController(
      * played less than 30 s, less so in a run of skips.
      */
     fun next(skipped: Boolean = false) {
-        val playing = state.value.track
-        if (skipped && playing != null && !state.value.isLoading) {
-            learning.skipped(playing.artist, stream.player.currentPosition)
-        }
+        state.value.track
+            ?.takeIf { skipped && !state.value.isLoading }
+            ?.let { learning.skipped(it.artist, stream.player.currentPosition) }
         job?.cancel()
         // The window's next track gets the bandwidth; the window fills again once it sounds.
         preparing?.cancel()
@@ -265,30 +277,46 @@ class VibeController(
         job =
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
-                repeat(TRIES) {
-                    val ahead = window.firstOrNull()?.takeIf { online() }
+                val started = System.nanoTime()
+                var misses = 0
+                var wait = RETRY_MS
+                // ilia, 2026-12-02: "it must retry by itself". Another track, another source, a new search, until
+                // something sounds; the stream gives up only after GIVE_UP_MS of nothing, or offline with nothing.
+                while (System.nanoTime() - started < GIVE_UP_MS * NANOS_IN_MS) {
+                    // A track whose release the window already found goes first.
+                    val ahead = (window.firstOrNull { it.id in warmed } ?: window.firstOrNull())?.takeIf { online() }
                     // Whether the window had the track: the CI shows it next to vibe_end_to_sound_ms.
                     log.info { "vibe next: ${if (ahead == null) "picked" else "from the window of ${window.size}"}" }
-                    val track =
-                        ahead
-                            ?: pick()
-                            ?: return@launch stop(
-                                text(if (offline) R.string.vibe_offline_empty else R.string.vibe_no_tracks),
-                            )
+                    val track = ahead ?: pick()
+                    if (track == null) {
+                        if (offline) return@launch stop(text(R.string.vibe_offline_empty))
+                        // Deezer failing (a VPN, a blip) or every candidate tried: a new search after a pause.
+                        log.info { "vibe: nothing to play after $misses misses, searching again in $wait ms" }
+                        candidates = emptyList()
+                        delay(wait)
+                        wait = minOf(wait * 2, MAX_RETRY_MS)
+                        continue
+                    }
                     window = window - track
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
+                        // The CI's vibe_misses_before_sound.
+                        log.info { "vibe sounds after $misses misses" }
                         prepare(AHEAD)
                         return@launch
                     }
                     if (!state.value.isOn) return@launch
+                    misses++
+                    // Meanwhile the window looks for tracks whose albums a source holds, so the next try finds one.
+                    prepare(AHEAD)
                 }
-                stop(text(R.string.vibe_no_albums))
+                stop(text(if (misses > 0) R.string.vibe_no_albums else R.string.vibe_no_tracks))
             }
     }
 
-    // Opens the track's album as a tap does and plays the track alone; false when the album or the track is missing.
+    // Opens the track's album as a tap does and plays the track alone; false when the album or the track is missing,
+    // or the track stays silent.
     private suspend fun playTrack(track: VibeTrack): Boolean {
         val started = System.nanoTime()
         // Set before the open, so the album change does not read as the user's own.
@@ -312,7 +340,7 @@ class VibeController(
         val album = "${track.album.artist} — ${track.album.title}"
         log.info { "vibe «${track.artist} — ${track.title}» of «$album»: ${match?.file?.name} in $ms ms" }
         match?.let { stream.play(it.file, alone = true) }
-        return match != null
+        return match != null && sounds()
     }
 
     private suspend fun pick(): VibeTrack? {
@@ -328,16 +356,18 @@ class VibeController(
             // The CI checks this line when the network is off.
             log.info { "vibe: offline, ${candidates.size} tracks on the device" }
         }
-        if (offline) return upNext
+        if (offline) return upNextInAnyLanguage
         var picked: VibeTrack? = null
         var checks = 0
         while (picked == null && checks++ < TEMPO_CHECKS) {
-            if (upNext == null) {
+            if (upNextInAnyLanguage == null) {
                 // Not in runCatching: a cancelled pick (a newer tap) must end here, not read as "no tracks".
-                candidates = withContext(io) { findTracks(settings) }
+                candidates = withContext(io) { search(settings) }
                 log.info { "vibe: ${candidates.size} tracks for $settings" }
             }
-            val track = upNext ?: break
+            val track = upNextInAnyLanguage ?: break
+            // None left in the asked language: a track in another one beats a stream that stops (ilia, 2026-12-02).
+            if (track != upNext) log.info { "vibe: none in ${settings.language}, «${track.title}» instead" }
             val bpm = settings.bpm()?.let { withContext(io) { deezerOr(0, "bpm") { deezer.bpm(track.id) } } } ?: 0
             if (fitsTempo(bpm, settings.bpm())) picked = track else played += track.id
         }
@@ -350,13 +380,39 @@ class VibeController(
 
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
+    private val upNextInAnyLanguage get() = upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)
+
+    // A release with one slow seed plays nothing for minutes (CI, 2026-12-02): such a track counts as a miss.
+    // A pause by the user is not silence.
+    private val sounds: suspend () -> Boolean = {
+        val player = stream.player
+        val sounded =
+            withTimeoutOrNull(SOUND_WAIT_MS) {
+                while (player.playWhenReady && !player.isPlaying) delay(POLL_MS)
+            } != null
+        if (!sounded) log.info { "vibe: «${state.value.track?.title}» silent for $SOUND_WAIT_MS ms, trying another" }
+        sounded
+    }
+
+    // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then. With none
+    // there either, the taste's own tracks play in their language: their albums are the likeliest on the trackers.
+    // A property, not a function: detekt caps the class's functions.
+    private val search: suspend (VibeSettings) -> List<VibeTrack> = { settings ->
+        val fits = { found: List<VibeTrack> -> found.any { fitsLanguage(it, settings.language) } }
+        val own = findTracks(settings)
+        own.takeIf(fits) ?: findTracks(settings.copy(taste = null), ARTISTS_WIDE).takeIf(fits) ?: own
+    }
+
     // A search per artist, the artists' tracks taking turns: first tracks of all, then second ones...
-    private suspend fun findTracks(settings: VibeSettings): List<VibeTrack> =
+    private suspend fun findTracks(
+        settings: VibeSettings,
+        asked: Int = ARTISTS_ASKED,
+    ): List<VibeTrack> =
         coroutineScope {
             val disliked = prefs.disliked()
             learning
                 .order(artists(settings.taste).shuffled(), likedArtists)
-                .take(ARTISTS_ASKED)
+                .take(asked)
                 .map { artist ->
                     async {
                         // Plain words find other artists' tracks too.
