@@ -57,6 +57,29 @@ class FakeCastReceiverTest {
         renderer.close()
     }
 
+    // A TV kept silent when the karaoke video came into the session that played the track, and back.
+    @Test
+    fun startsTheReceiverAgainWhenTheTrackAndTheKaraokeVideoSwitch() {
+        val track = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
+        val live = media.publish("karaoke", "application/x-mpegURL", "m3u8", "127.0.0.1")
+        val video = CastMedia(live, "application/x-mpegURL", "m3u8", "Karaoke", null, null, isLive = true)
+        val device = device()
+        val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port)
+        val audio = CastMedia(track, "audio/flac", "flac", "Time", "Album", null)
+        renderer.load(audio, 0)
+        for ((name, next) in listOf("video" to video, "audio" to audio)) {
+            val started = System.nanoTime()
+            renderer.close()
+            renderer.load(next, 0)
+            println("METRIC cast_switch_to_${name}_ms=${(System.nanoTime() - started) / 1_000_000}")
+            assertEquals(next.mime, device.fetchedType)
+        }
+        val session = listOf("CONNECT", "LAUNCH", "CONNECT", "LOAD")
+        assertEquals(session + "STOP" + session + "STOP" + session, device.received)
+        assertEquals("s-1", device.stopped)
+        renderer.close()
+    }
+
     @Test
     fun waitsForAReceiverAppThatStartsSlowly() {
         val url = media.publish("torrent://hash/1", "audio/flac", "flac", "127.0.0.1")
@@ -106,6 +129,7 @@ private class FakeCastDevice(
     val received = mutableListOf<String>()
     var connect = JSONObject()
     var fetchedType: String? = null
+    var stopped: String? = null
     val port get() = server.localPort
 
     init {
@@ -116,7 +140,11 @@ private class FakeCastDevice(
         managers.init(keys, password)
         val tls = SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
         server = tls.serverSocketFactory.createServerSocket(0) as SSLServerSocket
-        thread(isDaemon = true) { runCatching { server.accept().use(::talk) } }
+        thread(isDaemon = true) {
+            runCatching {
+                while (true) server.accept().let { thread(isDaemon = true) { runCatching { it.use(::talk) } } }
+            }
+        }
     }
 
     fun close() = server.close()
@@ -151,6 +179,11 @@ private class FakeCastDevice(
 
             "PING" -> {
                 "{\"type\":\"PONG\"}"
+            }
+
+            "STOP" -> {
+                stopped = json.getString("sessionId")
+                null
             }
 
             "LAUNCH" -> {
