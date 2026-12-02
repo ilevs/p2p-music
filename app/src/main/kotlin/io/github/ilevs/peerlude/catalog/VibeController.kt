@@ -44,6 +44,10 @@ private const val GIVE_UP_MS = 300_000L
 private const val RETRY_MS = 5_000L
 private const val MAX_RETRY_MS = 60_000L
 
+// How long a matched track may stay silent before the stream tries another, checked every POLL_MS.
+private const val SOUND_WAIT_MS = 20_000L
+private const val POLL_MS = 200L
+
 // Artists asked when the taste's own give nothing in the asked language.
 private const val ARTISTS_WIDE = 24
 private const val OPEN_TIMEOUT_MS = 60_000L
@@ -295,7 +299,7 @@ class VibeController(
                     }
                     window = window - track
                     played += track.id
-                    if (playTrack(track)) {
+                    if (playTrack(track) && sounds()) {
                         mutableState.update { it.copy(isLoading = false) }
                         // The CI's vibe_misses_before_sound.
                         log.info { "vibe sounds after $misses misses" }
@@ -376,6 +380,16 @@ class VibeController(
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     private val upNextInAnyLanguage get() = upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)
+
+    // A release with one slow seed plays nothing for minutes (CI, 2026-12-02): such a track counts as a miss.
+    // A pause by the user is not silence.
+    private val sounds: suspend () -> Boolean = {
+        val player = stream.player
+        val sounded =
+            withTimeoutOrNull(SOUND_WAIT_MS) { while (player.playWhenReady && !player.isPlaying) delay(POLL_MS) } != null
+        if (!sounded) log.info { "vibe: «${state.value.track?.title}» silent for $SOUND_WAIT_MS ms, trying another" }
+        sounded
+    }
 
     // Few of the taste's artists sing in the asked language: every artist the vibe knows is asked then. A property,
     // not a function: detekt caps the class's functions.
