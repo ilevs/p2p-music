@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -37,6 +39,10 @@ import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.catalog.Album
 
 private val RAIL_WIDTH = 80.dp
+
+// Android TV's safe margins: a TV may crop the picture's edges.
+private val TV_SIDES = 48.dp
+private val TV_TOP_BOTTOM = 27.dp
 
 private enum class Tab(
     @param:StringRes val title: Int,
@@ -108,8 +114,9 @@ private fun Tabs(
     // Landscape head units are short: tabs go to a side rail instead of eating the height.
     val isWide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val showTabs = top != Screen.Player
+    val margins = if (isTv()) Modifier.padding(horizontal = TV_SIDES, vertical = TV_TOP_BOTTOM) else Modifier
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(margins),
         bottomBar = {
             // Without the tab bar the mini-player is the lowest thing on screen and keeps off the system bar.
             Column(modifier = if (isWide) Modifier.navigationBarsPadding() else Modifier) {

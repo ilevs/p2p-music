@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,22 +65,59 @@ internal fun LazyListScope.artistItems(
     }
 }
 
+/** Albums as rows with their hearts, or as a grid of covers [columns] wide (a TV: the heart is on the album's page). */
 internal fun LazyListScope.albumItems(
     albums: List<Album>,
     liked: Set<String>,
     onAlbum: (Album) -> Unit,
     onLike: (Album) -> Unit,
+    columns: Int = 1,
 ) {
+    if (columns > 1) {
+        items(albums.chunked(columns), key = { "row/${it.first().id}" }) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                row.forEach { album -> AlbumTile(album, onClick = { onAlbum(album) }, modifier = Modifier.weight(1f)) }
+                // The last row's covers keep the size of the others.
+                repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+        return
+    }
     items(albums, key = { it.id }) { album ->
         TwoLineRow(
             title = album.title,
-            details = listOf(album.artist, album.year).filter(String::isNotEmpty).joinToString(" · "),
+            details = album.details,
             onClick = { onAlbum(album) },
             coverUrl = album.coverUrl,
         ) {
             LikeButton(album, album.id in liked, onLike)
         }
         HorizontalDivider()
+    }
+}
+
+private val Album.details get() = listOf(artist, year).filter(String::isNotEmpty).joinToString(" · ")
+
+/** A square cover with the album's title, and its artist and year, under it. */
+@Composable
+internal fun AlbumTile(
+    album: Album,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ZoomTile(onClick, modifier) {
+        Cover(
+            url = album.coverUrl,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small),
+        )
+        Text(album.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            album.details,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

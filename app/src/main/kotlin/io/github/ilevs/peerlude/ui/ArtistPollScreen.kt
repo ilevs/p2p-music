@@ -1,7 +1,6 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,10 +112,7 @@ internal fun ArtistTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.clickable(onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    ZoomTile(onClick, modifier, Alignment.CenterHorizontally) {
         Box {
             val ring = if (isPicked) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier
             Cover(

@@ -166,6 +166,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86
           target: android-tv
+          # A 1920x1080 TV in landscape, as a real one; the default profile is a portrait phone screen.
+          profile: tv_1080p
           disable-animations: true
           script: bash .github/scripts/tv-check.sh app-universal-release.apk
 

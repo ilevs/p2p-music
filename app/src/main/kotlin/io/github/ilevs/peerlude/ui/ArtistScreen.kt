@@ -65,8 +65,9 @@ fun ArtistScreen(
         }
         if (state.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         state.message?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
+        val columns = albumColumns()
         LazyColumn(modifier = Modifier.weight(1f)) {
-            albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike)
+            albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike, columns)
         }
     }
 }

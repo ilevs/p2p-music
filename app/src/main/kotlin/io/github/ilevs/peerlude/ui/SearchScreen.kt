@@ -1,12 +1,10 @@
 package io.github.ilevs.peerlude.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,6 +211,7 @@ private fun Suggestions(
     val fresh = newReleases(state.newReleases, "", heard).take(SHOWN)
     val discover = unheard(state.discover, heard).filterNot { album -> fresh.any { it.id == album.id } }.take(SHOWN)
     val liked = catalogState.liked.map { it.id }.toSet()
+    val columns = albumColumns()
     LazyColumn(modifier = modifier) {
         if (fresh.isNotEmpty()) {
             item { Header(R.string.new_releases) }
@@ -241,30 +239,7 @@ private fun Suggestions(
             }
         }
         if (discover.isNotEmpty()) item { Header(R.string.not_heard_yet) }
-        albumItems(discover, liked, onAlbum, catalog::toggleLike)
-    }
-}
-
-/** A square cover with the album's title and artist under it. */
-@Composable
-private fun AlbumTile(
-    album: Album,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.clickable(onClick = onClick).padding(4.dp)) {
-        Cover(
-            url = album.coverUrl,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small),
-        )
-        Text(album.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            album.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        albumItems(discover, liked, onAlbum, catalog::toggleLike, columns)
     }
 }
 
@@ -299,9 +274,10 @@ private fun SearchResults(
     modifier: Modifier = Modifier,
 ) {
     val state by catalog.state.collectAsState()
+    val columns = albumColumns()
     LazyColumn(modifier = modifier) {
         artistItems(artists, state.likedArtists.map { it.artist }.toSet(), onArtist) { catalog.toggleLike(it, true) }
-        albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike)
+        albumItems(albums, state.liked.map { it.id }.toSet(), onAlbum, catalog::toggleLike, columns)
         items(tracks, key = { "track/${it.album.id}/${it.title}" }) { track ->
             TwoLineRow(
                 title = track.title,
