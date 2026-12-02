@@ -297,16 +297,6 @@ class StreamController(
         }
     }
 
-    /**
-     * The place in the album's queue of the track playing now, or with [waiting] of the one tapped and still waiting
-     * for its sound; null when there is none in this album.
-     */
-    fun playingIndex(waiting: Boolean = false): Int? {
-        val sounds = if (waiting) player.playWhenReady && !player.isPlaying else player.isPlaying
-        val playing = player.currentMediaItem?.mediaId?.takeIf { sounds } ?: return null
-        return queueItems().indexOfFirst { it.mediaId == playing }.takeIf { it >= 0 }
-    }
-
     /** Plays [file] and the album's tracks after it, or the [alone] file (a track of "Мой вайб"). */
     fun play(
         file: AudioFile,
@@ -444,6 +434,16 @@ class StreamController(
                 }
             }
     }
+}
+
+/**
+ * The place in the album's queue of the track playing now, or with [waiting] of the one tapped and still waiting
+ * for its sound; null when there is none in this album.
+ */
+fun StreamController.playingIndex(waiting: Boolean = false): Int? {
+    val sounds = if (waiting) player.playWhenReady && !player.isPlaying else player.isPlaying
+    val playing = player.currentMediaItem?.mediaId?.takeIf { sounds } ?: return null
+    return queueItems().indexOfFirst { it.mediaId == playing }.takeIf { it >= 0 }
 }
 
 /** A queued track: [uri] with what the player, the notification and the car show of it. */

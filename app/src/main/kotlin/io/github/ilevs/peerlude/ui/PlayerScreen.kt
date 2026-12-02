@@ -109,10 +109,7 @@ fun PlayerScreen(
         )
     }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        // A library tab's queue is named on top, and a tap goes back to that tab.
-        val albumTitle = album?.title ?: playback.albumTitle.orEmpty()
-        val title = playback.queueTitle ?: stringResource(R.string.player_album, albumTitle)
-        PlayerHeader(title, cast, onClose, if (playback.queueTitle != null) onClose else onAlbum)
+        PlayerHeader(playback.queueTitle, album?.title ?: playback.albumTitle.orEmpty(), cast, onClose, onAlbum)
         // Landscape head units are short: the cover goes beside the controls instead of above them.
         if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             Row(
@@ -146,20 +143,25 @@ fun PlayerScreen(
     }
 }
 
-/** Collapse, the album's title that opens its track list ([onTitle]), and where it plays: this device or a TV. */
+/**
+ * Collapse, the album's title that opens its track list, and where it plays: this device or a TV. A library tab's
+ * [queue] is named instead, and a tap on it goes back to that tab.
+ */
 @Composable
 private fun PlayerHeader(
-    title: String,
+    queue: String?,
+    albumTitle: String,
     cast: CastController,
     onClose: () -> Unit,
-    onTitle: () -> Unit,
+    onAlbum: () -> Unit,
 ) {
+    val onTitle = if (queue != null) onClose else onAlbum
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onClose) {
             Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.close_player))
         }
         Text(
-            text = title,
+            text = queue ?: stringResource(R.string.player_album, albumTitle),
             style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
             maxLines = 1,
