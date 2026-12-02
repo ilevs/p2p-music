@@ -200,6 +200,8 @@ echo "::endgroup::"
 
 echo "::group::My vibe with the remote"
 # The vibe button glows round its focus; the remote must reach it from the tabs.
+# Back from the settings to the library, whose rail leads on: the settings' own texts name the tabs too.
+key BACK
 tabs || fail "The tabs cannot be reached by remote"
 tab "My vibe" || fail "The vibe tab cannot be reached by remote"
 key CENTER
