@@ -7,6 +7,7 @@ import io.github.ilevs.peerlude.search.Rutor
 import io.github.ilevs.peerlude.search.SearchResult
 import io.github.ilevs.peerlude.search.TorrentSource
 import io.github.ilevs.peerlude.search.TorrentsCsv
+import io.github.ilevs.peerlude.search.bundledTrackers
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -25,10 +26,14 @@ class SearchCoverageLiveTest {
         val knaben = Knaben(client = { client })
         val csv = TorrentsCsv(client = { client })
         val nnm = NnmClub(client = { client })
-        // "all" is the app's own setup: NNM-Club only when the others find nothing; "before" is the one before it.
-        val all = AllSources(listOf(rutor, csv), fallback = listOf(knaben, nnm))
-        val before = AllSources(listOf(rutor), fallback = listOf(knaben, nnm))
-        for (source in listOf(rutor, knaben, csv, nnm, all, before)) {
+        val cardigann = bundledTrackers(client)
+        // "all" is the app's own setup: the fallbacks only when the main sources find nothing; "before" is the one
+        // before the Jackett definitions (Cardigann) joined the fallbacks.
+        val all = AllSources(listOf(rutor, csv), fallback = listOf(knaben, nnm) + cardigann)
+        val before = AllSources(listOf(rutor, csv), fallback = listOf(knaben, nnm))
+        val labels = mapOf<TorrentSource, String>(all to "all", before to "all_before")
+        for (source in listOf(rutor, knaben, csv, nnm) + cardigann + listOf(all, before)) {
+            val label = labels[source] ?: source.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
             val times = mutableListOf<Long>()
             val found =
                 Albums.filter { album ->
@@ -36,11 +41,11 @@ class SearchCoverageLiveTest {
                     val exact = searched(source, "${album.artist} ${album.title}")
                     times += TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                     val hit = holds(album, exact) || holds(album, searched(source, album.artist))
-                    if (!hit) println("MISS ${label(source)}: ${album.artist} / ${album.title}")
+                    if (!hit) println("MISS $label: ${album.artist} / ${album.title}")
                     hit
                 }
-            println("METRIC search_albums_found_${label(source)}=${found.size}/${Albums.size}")
-            println("METRIC search_album_median_ms_${label(source)}=${times.sorted()[times.size / 2]}")
+            println("METRIC search_albums_found_$label=${found.size}/${Albums.size}")
+            println("METRIC search_album_median_ms_$label=${times.sorted()[times.size / 2]}")
         }
     }
 
@@ -53,13 +58,6 @@ class SearchCoverageLiveTest {
         album: Album,
         results: List<SearchResult>,
     ) = rankTorrents(album, results).any { namesAlbum(album, it) }
-
-    private fun label(source: TorrentSource) =
-        when {
-            source !is AllSources -> source.name.lowercase().replace('-', '_')
-            source.name.startsWith("Rutor, torrents") -> "all"
-            else -> "all_before"
-        }
 
     private companion object {
         // Russian, Western and from other countries, popular and niche; the sets of the source research.
@@ -84,6 +82,13 @@ class SearchCoverageLiveTest {
                 "BTS" to "Map of the Soul",
                 "Utada Hikaru" to "First Love",
                 "Burna Boy" to "African Giant",
+                // Underground, added 2026-12-02 with the Jackett trackers: the owner wants it covered too.
+                "Have a Nice Life" to "Deathconsciousness",
+                "Grouper" to "Dragging a Dead Deer Up a Hill",
+                "Duster" to "Stratosphere",
+                "Machine Girl" to "WLFGRL",
+                "Sewerslvt" to "Draining Love Story",
+                "Буерак" to "Танцы по расчёту",
             ).map { (artist, title) -> Album("", title, artist, "") }
     }
 }

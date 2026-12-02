@@ -3,15 +3,19 @@ package io.github.ilevs.peerlude.search
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.text
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import org.libtorrent4j.TorrentHandle
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val MAGNET_FIRST_MS = 20_000L
+
+/** How long the other fallback sources may still answer after the first of them found something. */
+const val FALLBACK_GRACE_MS = 1_500L
+
+// Each search waits on a site, so a thread each: a small pool would queue sites behind a slow one.
+private val SearchThreads = Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
 
 data class SearchResult(
     val id: String,
@@ -42,14 +46,16 @@ interface TorrentSource {
 /**
  * Searches every source at once, so one blocked or broken site does not stop the search. The [fallback] sources
  * only when those found nothing: what they find may open slower (2026-11-28 CI: with Knaben searched always,
- * album tap to sound went from 6-10 s to 24-39 s). Fails only when nothing was found and some source failed,
- * saying what each source answered.
+ * album tap to sound went from 6-10 s to 24-39 s). The fallbacks are many small sites, so once one of them has found
+ * something the rest get [FALLBACK_GRACE_MS] more, and a slow or silent site holds up no answer. Fails only when
+ * nothing was found and some source failed, saying what each source answered.
  */
 class AllSources(
     private val sources: List<TorrentSource>,
     private val fallback: List<TorrentSource> = emptyList(),
 ) : TorrentSource {
-    override val name = (sources + fallback).joinToString { it.name }
+    // Lazy: a Cardigann source reads its definition for its name, which is not needed at the app's start.
+    override val name by lazy { (sources + fallback).joinToString { it.name } }
 
     override fun search(query: String): List<SearchResult> {
         val outcomes = searchAll(sources, query)
@@ -57,7 +63,7 @@ class AllSources(
             if (outcomes.any { it.getOrDefault(emptyList()).isNotEmpty() }) {
                 outcomes
             } else {
-                outcomes + searchAll(fallback, query)
+                outcomes + searchAll(fallback, query, FALLBACK_GRACE_MS)
             }
         // Once each: the results list is keyed by source and id, and a repeated key closed the app (ilia, v0.1.60).
         val results = all.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.source to it.id }
@@ -68,16 +74,28 @@ class AllSources(
         return results
     }
 
+    // Not coroutines: their scope would wait for the slow sites that the grace leaves behind.
     private fun searchAll(
         group: List<TorrentSource>,
         query: String,
-    ): List<Result<List<SearchResult>>> =
-        runBlocking(Dispatchers.IO) {
-            group
-                .map { source ->
-                    async { runCatching { source.search(query).map { it.copy(source = source.name) } } }
-                }.awaitAll()
+        graceMs: Long = Long.MAX_VALUE,
+    ): List<Result<List<SearchResult>>> {
+        val searches =
+            group.map { source ->
+                CompletableFuture.supplyAsync(
+                    { runCatching { source.search(query).map { it.copy(source = source.name) } } },
+                    SearchThreads,
+                )
+            }
+        val all = CompletableFuture.allOf(*searches.toTypedArray())
+        val found = CompletableFuture<Unit>()
+        searches.forEach { search ->
+            search.thenAccept { if (it.getOrNull().orEmpty().isNotEmpty()) found.complete(Unit) }
         }
+        CompletableFuture.anyOf(all, found).join()
+        runCatching { all.get(graceMs, TimeUnit.MILLISECONDS) }
+        return searches.map { it.getNow(Result.failure(IOException("too slow"))) }
+    }
 
     private fun answer(
         source: TorrentSource,

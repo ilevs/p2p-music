@@ -241,6 +241,8 @@ dependencies {
     implementation(libs.libtorrent4j)
     implementation(libs.okhttp)
     implementation(libs.jsoup)
+    // Reads the Jackett tracker definitions (assets/cardigann).
+    implementation(libs.snakeyaml.engine)
     // Runs the karaoke's vocal separation model on the CPU.
     implementation(libs.onnxruntime.android)
     // Native libtorrent for phones (arm64), older head units (arm) and Intel head units like Haval Jolion (x86).

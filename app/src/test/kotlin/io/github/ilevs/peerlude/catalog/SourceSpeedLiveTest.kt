@@ -12,6 +12,7 @@ import io.github.ilevs.peerlude.search.NnmClub
 import io.github.ilevs.peerlude.search.Rutor
 import io.github.ilevs.peerlude.search.SearchResult
 import io.github.ilevs.peerlude.search.TorrentsCsv
+import io.github.ilevs.peerlude.search.bundledTrackers
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -34,7 +35,7 @@ class SourceSpeedLiveTest {
     private val trackers =
         AllSources(
             listOf(Rutor(client = { client }), TorrentsCsv(client = { client })),
-            fallback = listOf(Knaben(client = { client }), NnmClub(client = { client })),
+            fallback = listOf(Knaben(client = { client }), NnmClub(client = { client })) + bundledTrackers(client),
         )
     private lateinit var engine: TorrentEngine
     private lateinit var soulseek: SoulseekEngine

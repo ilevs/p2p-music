@@ -1,6 +1,7 @@
 package io.github.ilevs.peerlude
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
 import android.net.nsd.NsdManager
@@ -67,6 +68,7 @@ import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.TorrentDataSource
 import io.github.ilevs.peerlude.playback.Waveforms
 import io.github.ilevs.peerlude.search.AllSources
+import io.github.ilevs.peerlude.search.Cardigann
 import io.github.ilevs.peerlude.search.Knaben
 import io.github.ilevs.peerlude.search.NnmClub
 import io.github.ilevs.peerlude.search.ProxySettings
@@ -95,6 +97,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 // the file is on disk anyway. Tune with the startup numbers from the stream screen.
 private const val MIN_BUFFER_MS = 15_000
 private const val CONNECT_S = 5L
+private const val CARDIGANN = "cardigann"
 
 // OkHttp 4 tries an address family to its end: a dead IPv6 route (a VPN, CI's MusicBrainz) held each call the whole
 // connect timeout before IPv4.
@@ -202,7 +205,10 @@ class AppGraph(
         AllSources(
             listOf(Rutor(client = ::trackerClient), TorrentsCsv(client = ::trackerClient)),
             // Knaben stays a fallback: as a main source it outranked Rutor with a one-file image+cue live release.
-            fallback = listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)),
+            // The trackers of the bundled Jackett definitions join it until they are measured against the main ones.
+            fallback =
+                listOf(Knaben(client = ::trackerClient), NnmClub(client = ::trackerClient)) +
+                    cardigann(context.assets, ::trackerClient),
         )
 
     init {
@@ -419,4 +425,12 @@ private object NoRetryOnStall : DefaultLoadErrorHandlingPolicy() {
             is SoulseekStalledException -> C.TIME_UNSET
             else -> super.getRetryDelayMsFor(loadErrorInfo)
         }
+}
+
+// One source per Jackett definition in assets/cardigann: a new public tracker is one more file there.
+private fun cardigann(
+    assets: AssetManager,
+    client: () -> OkHttpClient,
+) = assets.list(CARDIGANN).orEmpty().filter { it.endsWith(".yml") }.map { file ->
+    Cardigann({ assets.open("$CARDIGANN/$file").bufferedReader().use { it.readText() } }, client)
 }
