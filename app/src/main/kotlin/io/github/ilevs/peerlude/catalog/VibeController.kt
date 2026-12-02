@@ -298,7 +298,8 @@ class VibeController(
                     played += track.id
                     if (playTrack(track)) {
                         mutableState.update { it.copy(isLoading = false) }
-                        if (misses > 0) log.info { "vibe sounds after $misses misses" }
+                        // The CI's vibe_misses_before_sound.
+                        log.info { "vibe sounds after $misses misses" }
                         prepare(AHEAD)
                         return@launch
                     }
@@ -307,7 +308,8 @@ class VibeController(
                     // Meanwhile the window looks for tracks whose albums a source holds, so the next try finds one.
                     prepare(AHEAD)
                 }
-                stop(text(if (misses > 0) R.string.vibe_no_albums else R.string.vibe_no_tracks))
+                // Five minutes of misses: the trackers and Soulseek hold none of the tracks found.
+                stop(text(R.string.vibe_no_albums))
             }
     }
 
