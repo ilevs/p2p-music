@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -36,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -315,7 +318,11 @@ private fun Transport(
         IconButton(onClick = player::seekToPreviousMediaItem, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous))
         }
-        PlayPauseButton(player, playback.isPlaying, Modifier.size(72.dp))
+        val focus = remember { FocusRequester() }
+        val tv = isTv()
+        // On a TV the player opens with the remote on pause, so OK pauses at once, as in other TV players.
+        LaunchedEffect(tv) { if (tv) focus.requestFocus() }
+        PlayPauseButton(player, playback.isPlaying, Modifier.size(72.dp).focusRequester(focus))
         val next = { controller.skip?.invoke() ?: player.seekToNextMediaItem() }
         IconButton(onClick = next, modifier = Modifier.size(56.dp)) {
             Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))

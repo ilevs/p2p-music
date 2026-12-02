@@ -147,6 +147,7 @@ private fun LibraryList(
     val onArtistLike = { album: Album -> catalog.toggleLike(album, artist = true) }
     // Read again as the library changes: each like and each played album stamps its artist.
     val added = remember(state.likedArtists, state.likedTracks, state.liked, state.library) { settings.artistsAdded }
+    val columns = albumColumns()
     LazyColumn(modifier = modifier) {
         if (artists) {
             val all = state.likedArtists + state.likedTracks.map { it.album } + state.liked + state.library
@@ -158,10 +159,10 @@ private fun LibraryList(
             }
             val likedAlbums = ofArtist(state.liked)
             if (likedAlbums.isNotEmpty()) item { Header(R.string.library) }
-            albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike)
+            albumItems(likedAlbums, liked, onAlbum, catalog::toggleLike, columns)
             val history = ofArtist(state.library.filterNot { it.id in liked })
             if (history.isNotEmpty()) item { Header(R.string.history) }
-            albumItems(history, liked, onAlbum, catalog::toggleLike)
+            albumItems(history, liked, onAlbum, catalog::toggleLike, columns)
         }
         if (state.liked.isEmpty() && state.library.isEmpty() && state.likedArtists.isEmpty()) {
             item { Text(stringResource(R.string.library_empty), modifier = Modifier.padding(vertical = 16.dp)) }
