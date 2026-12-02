@@ -87,7 +87,7 @@ fun PlayerScreen(
     val album = catalogState.album(playback.albumId)
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     // Fetched as the player opens, so the lyrics button shows them at once.
-    val load by lyricsState(lrclib, album?.artist.orEmpty(), playback)
+    val load by lyricsState(lrclib, playback.artistOf(album), playback)
     // No lyrics (yet) keeps the cover and greys the button out instead of a "not found" card.
     val lyrics = (load as? LyricsLoad.Found)?.lyrics
     // While a TV plays, the lyrics button shows them there too.

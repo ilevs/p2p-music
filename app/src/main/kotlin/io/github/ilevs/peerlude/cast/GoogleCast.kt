@@ -90,6 +90,9 @@ class GoogleCastRenderer(
     private var transportId: String? = null
 
     @Volatile
+    private var sessionId: String? = null
+
+    @Volatile
     private var status: MediaStatus? = null
 
     @Volatile
@@ -150,8 +153,10 @@ class GoogleCastRenderer(
     }
 
     override fun close() {
-        transportId?.let { runCatching { send(PLATFORM, NS_RECEIVER, request("STOP").put("sessionId", it)) } }
+        sessionId?.let { runCatching { send(PLATFORM, NS_RECEIVER, request("STOP").put("sessionId", it)) } }
         runCatching { socket?.close() }
+        // The next load starts the receiver again instead of sending to the stopped one.
+        transportId = null
     }
 
     private fun mediaCommand(message: JSONObject) {
@@ -212,7 +217,9 @@ class GoogleCastRenderer(
 
             "RECEIVER_STATUS" -> {
                 runningApps = json.optJSONObject("status")?.optJSONArray("applications")?.toString() ?: "no app"
-                transportId = receiverTransport(json)
+                val app = defaultReceiver(json)
+                transportId = app?.optString("transportId")
+                sessionId = app?.optString("sessionId")
             }
 
             "MEDIA_STATUS" -> {
@@ -259,12 +266,12 @@ internal fun mediaStatus(json: JSONObject) =
     )
 
 /** The transport id of the Default Media Receiver if it runs; another app on the TV means it does not. */
-internal fun receiverTransport(json: JSONObject): String? {
+internal fun defaultReceiver(json: JSONObject): JSONObject? {
     val apps = json.optJSONObject("status")?.optJSONArray("applications") ?: return null
-    return (0 until apps.length())
-        .map { apps.getJSONObject(it) }
-        .firstOrNull { it.optString("appId") == DEFAULT_RECEIVER }
-        ?.optString("transportId")
+    return (0 until apps.length()).map { apps.getJSONObject(it) }.firstOrNull {
+        it.optString("appId") ==
+            DEFAULT_RECEIVER
+    }
 }
 
 // Cast devices present certificates of Google's private device CA, which no public trust store holds. The device
