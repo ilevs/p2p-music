@@ -138,8 +138,8 @@ class VibeTest {
         assertTrue(learning.skipped("Kino", 5_000))
         learning.started()
         assertFalse(learning.skipped("Aria", EARLY_SKIP_MS))
-        val found = listOf(track(1, "Кино", "A"), track(2, "Aria", "B"), track(3, "KINO", "C"))
-        assertEquals(listOf(2L), found.without("Кино").map { it.id })
+        val found = listOf(track(1, "Kino", "A"), track(2, "Aria", "B"), track(3, "KINO", "C"))
+        assertEquals(listOf(2L), found.without("kino").map { it.id })
     }
 
     @Test

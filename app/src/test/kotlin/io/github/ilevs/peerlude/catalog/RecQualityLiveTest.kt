@@ -234,7 +234,8 @@ private data class Judged(
     val discovery: Double,
 )
 
-private fun share(
+// Not private: called from lambdas, and lint forbids synthetic accessors.
+internal fun share(
     played: List<String>,
     artists: Set<String>,
 ) = played.count { normalize(it) in artists }.toDouble() / played.size
