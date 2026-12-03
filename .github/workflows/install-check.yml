@@ -59,6 +59,15 @@ jobs:
           name: release-apk
           path: app/build/outputs/apk/release/app-universal-release.apk
 
+      # The emulators have no speech recognizer: this one answers voice search with a fixed query.
+      - name: Build the speech recognizer stub
+        run: bash .github/voice-stub/build.sh voice-stub.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-stub
+          path: voice-stub.apk
+
   # Built once and shared: parallel Gradle builds get rate-limited by Maven Central.
   install:
     name: Install, launch, play (API ${{ matrix.api }} ${{ matrix.target }})
@@ -82,6 +91,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-apk
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice-stub
 
       - name: Download the latest published APK for comparison
         env:

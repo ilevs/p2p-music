@@ -30,11 +30,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +58,8 @@ private const val GLOW_DIM = 0.25f
 
 /**
  * A rounded text field with a magnifier, a reset once it has text, and an arrow when [onSearch] is given; the
- * keyboard's search key does the same. With [hints], they take turns in place of [hint] under a soft glow.
+ * keyboard's search key does the same. With [hints], they take turns in place of [hint] under a soft glow. With
+ * [onVoice], an empty field shows a microphone, which the remote reaches by right from the field.
  */
 @Composable
 internal fun PillField(
@@ -61,12 +70,15 @@ internal fun PillField(
     modifier: Modifier = Modifier,
     onSearch: (() -> Unit)? = null,
     @ArrayRes hints: Int? = null,
+    onVoice: (() -> Unit)? = null,
 ) {
     // Named apart from the hint, which goes once the field has text: the remote, a screen reader and the checks
     // find the field by it.
     val label = stringResource(name)
     val keyboard = LocalSoftwareKeyboardController.current
     val glow = hints?.let { glowBrush() }
+    val mic = remember { FocusRequester() }
+    val hasMic = onVoice != null && query.isBlank()
     TextField(
         value = query,
         onValueChange = onQuery,
@@ -85,6 +97,10 @@ internal fun PillField(
                         }
                     }
                 }
+            } else if (onVoice != null) {
+                IconButton(onClick = onVoice, modifier = Modifier.focusRequester(mic)) {
+                    Icon(painterResource(R.drawable.ic_voice_search), stringResource(R.string.voice_search))
+                }
             }
         },
         singleLine = true,
@@ -101,7 +117,12 @@ internal fun PillField(
             modifier
                 .then(glow?.let { Modifier.border(1.dp, it, CircleShape) } ?: Modifier)
                 .semantics { contentDescription = label }
-                .remoteKeys(
+                // Focus search does not look inside the field, where the microphone is.
+                .onPreviewKeyEvent {
+                    val toMic = hasMic && it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight
+                    if (toMic) mic.requestFocus()
+                    toMic
+                }.remoteKeys(
                     LocalFocusManager.current,
                     keyboard,
                     LocalInputModeManager.current,

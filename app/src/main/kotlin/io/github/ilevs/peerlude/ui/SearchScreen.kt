@@ -105,11 +105,18 @@ fun SearchScreen(
             if (searched != query.trim() || catalogState.message != null) find()
         }
     }
+    // Heard words search at once, timed from the recognizer's answer as typing is from the last keystroke.
+    val voice =
+        rememberVoiceSearch {
+            query = it
+            typedAt = System.nanoTime()
+            search()
+        }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchField(query, { query = it }, search)
+        SearchField(query, { query = it }, search, voice)
         KindChips(kind, onKind = { kind = it })
         Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations; a tap on an artist searches their albums.
@@ -134,16 +141,25 @@ fun SearchScreen(
     }
 }
 
-/** The search field, whose hints take turns: music first, a friend's link among them. */
+/** The search field, whose hints take turns: music first, a friend's link among them; a microphone when empty. */
 @Composable
 private fun SearchField(
     query: String,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
+    onVoice: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val field = modifier.fillMaxWidth()
-    PillField(query, onQuery, R.string.search_field, R.string.search_hint, field, onSearch, R.array.search_hints)
+    PillField(
+        query,
+        onQuery,
+        R.string.search_field,
+        R.string.search_hint,
+        modifier.fillMaxWidth(),
+        onSearch,
+        R.array.search_hints,
+        onVoice,
+    )
 }
 
 @Composable

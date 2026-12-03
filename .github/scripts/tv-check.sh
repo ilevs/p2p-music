@@ -94,6 +94,22 @@ tab "Search" || fail "The search tab cannot be reached by remote"
 key CENTER
 dpad "Search field" RIGHT 4 || dpad "Search field" UP 10 || dpad "Search field" DOWN 6 ||
   fail "The search field cannot be reached by remote"
+# Voice search: right from the empty field reaches the microphone, and OK starts the TV's recognizer, which listens
+# through the remote. The emulator cannot speak, so back closes it unheard. No recognizer, no microphone.
+if screen | grep -q 'content-desc="Voice search"'; then
+  adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
+  key RIGHT
+  screen | grep -qE 'content-desc="Voice search"[^>]* focused="true"' || fail "The voice search button cannot be reached by remote"
+  key CENTER
+  sleep 2
+  echo "Voice search opened: $(adb shell dumpsys window | grep -m1 mCurrentFocus)"
+  adb exec-out screencap -p > screen-tv-voice.png
+  adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q "$package" || key BACK
+  dpad "Search field" UP 4 || dpad "Search field" DOWN 4 || dpad "Search field" LEFT 2 ||
+    fail "The search field cannot be reached by remote after voice search"
+else
+  echo "No speech recognizer on this TV image: no voice search button"
+fi
 # Focus alone opens the on-screen keyboard; OK opens it when it was closed.
 adb shell dumpsys input_method | grep -q "mInputShown=true" || key CENTER
 adb shell input text "Pink%sFloyd%sThe%sDark%sSide%sof%sthe%sMoon"

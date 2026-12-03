@@ -43,6 +43,8 @@
   <string name="soulseek_queue">queue: %1$d</string>
   <string name="search_field">Search field</string>
   <string name="search_hint">What to listen to?</string>
+  <string name="voice_search">Voice search</string>
+  <string name="voice_prompt">Say an artist, album or track</string>
   <!-- The search field's hints, taking turns; the first one is the search for music. -->
   <string-array name="search_hints">
     <item>What to listen to?</item>

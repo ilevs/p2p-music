@@ -8,6 +8,13 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+  <!-- Android 11+ shows the app only the speech recognizers it names here: voice search (ui/VoiceSearch.kt). -->
+  <queries>
+    <intent>
+      <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+    </intent>
+  </queries>
+
   <!-- Android TV: driven by a remote, so neither a touchscreen nor the TV feature is required on phones. -->
   <uses-feature
     android:name="android.hardware.touchscreen"

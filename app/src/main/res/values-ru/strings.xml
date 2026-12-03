@@ -39,6 +39,8 @@
   <string name="soulseek_queue">очередь: %1$d</string>
   <string name="search_field">Строка поиска</string>
   <string name="search_hint">Что послушать?</string>
+  <string name="voice_search">Голосовой поиск</string>
+  <string name="voice_prompt">Назовите исполнителя, альбом или трек</string>
   <!-- The search field's hints, taking turns; the first one is the search for music. -->
   <string-array name="search_hints">
     <item>Что послушать?</item>
