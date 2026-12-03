@@ -1418,38 +1418,37 @@ album="$(vibe_album)"
 check_metadata "${album%% — *}" "${album#* — }" "Prepared vibe"
 echo "::endgroup::"
 
-# Voice search: the microphone in the empty search field hands the heard words to the search, which shows albums.
-# The emulators have no recognizer, so voice-stub.apk (.github/voice-stub) "hears" a fixed query at once.
+# Voice search: the microphone beside the search field hands the heard words to the search, which shows albums.
+# The emulators cannot speak, so voice-stub.apk (.github/voice-stub) "hears" a fixed query at once.
 echo "::group::Search by voice"
-recognizers="$(adb shell cmd package query-activities -a android.speech.action.RECOGNIZE_SPEECH | grep -oE 'packageName=[^ ]+' | sort -u)"
-if [ -n "$recognizers" ]; then
-  echo "::warning::A speech recognizer is installed already, voice search is not checked: $recognizers"
-else
-  adb install -r voice-stub.apk || fail "The speech recognizer stub does not install"
-  # The field comes back empty after the restart above; the microphone shows only on an empty field.
-  python3 "$here/tap.py" "=Поиск" || fail "No search tab"
-  adb logcat -c
-  python3 "$here/tap.py" "Голосовой поиск" || fail "No voice search button in the empty search field"
-  spoken=$(date +%s)
-  for i in $(seq 60); do
-    sleep 1
-    [ $((i % 15)) -eq 0 ] && python3 "$here/tap.py" "Найти" > /dev/null
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-    adb shell cat /sdcard/ui.xml > ui.xml
-    grep -q 'text="Radiohead · 1997"' ui.xml && break
-  done || { grep -oE 'text="[^"]+"' ui.xml | head -30; fail "Voice search shows no Radiohead album of 1997"; }
-  metric voice_to_albums_s "$spoken"
-  adb logcat -d -s peerlude:I | grep -E 'voice «|first rows «Radiohead' | tail -4
-  # In the app, from the recognizer's answer to the first rows, as typed_to_rows_ms is from the last keystroke.
-  first="$(adb logcat -d -s peerlude | grep -oE 'first rows «Radiohead OK Computer» by .*: [0-9]+ ms' | tail -1)"
-  echo "METRIC voice_to_rows_ms=$(echo "$first" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" |
-    tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-  # On along the path: the album found by voice opens its tracks.
-  python3 "$here/tap.py" "Radiohead · 1997" || fail "The album found by voice cannot be tapped"
-  await_desc "Трек 1" 60 || fail "The album found by voice shows no tracks"
-  adb exec-out screencap -p > screen-voice.png
-  adb uninstall io.github.ilevs.peerlude.voicestub > /dev/null
-fi
+# Google images have one (Speech Services), which cannot hear the emulator: set aside so no chooser comes up.
+recognizers="$(adb shell cmd package query-activities -a android.speech.action.RECOGNIZE_SPEECH |
+  grep -oE 'packageName=[^ ]+' | sed 's/packageName=//' | sort -u | tr -d '\r')"
+for p in $recognizers; do adb shell pm disable-user --user 0 "$p" > /dev/null || echo "::warning::Cannot disable $p"; done
+adb install -r voice-stub.apk || fail "The speech recognizer stub does not install"
+python3 "$here/tap.py" "=Поиск" || fail "No search tab"
+adb logcat -c
+python3 "$here/tap.py" "Голосовой поиск" || fail "No voice search button beside the search field"
+spoken=$(date +%s)
+for i in $(seq 60); do
+  sleep 1
+  [ $((i % 15)) -eq 0 ] && python3 "$here/tap.py" "Найти" > /dev/null
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  grep -q 'text="Radiohead · 1997"' ui.xml && break
+done || { grep -oE 'text="[^"]+"' ui.xml | head -30; fail "Voice search shows no Radiohead album of 1997"; }
+metric voice_to_albums_s "$spoken"
+adb logcat -d -s peerlude:I | grep -E 'voice «|first rows «Radiohead' | tail -4
+# In the app, from the recognizer's answer to the first rows, as typed_to_rows_ms is from the last keystroke.
+first="$(adb logcat -d -s peerlude | grep -oE 'first rows «Radiohead OK Computer» by .*: [0-9]+ ms' | tail -1)"
+echo "METRIC voice_to_rows_ms=$(echo "$first" | grep -oE '[0-9]+ ms$' | grep -oE '[0-9]+' || echo none)" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# On along the path: the album found by voice opens its tracks.
+python3 "$here/tap.py" "Radiohead · 1997" || fail "The album found by voice cannot be tapped"
+await_desc "Трек 1" 60 || fail "The album found by voice shows no tracks"
+adb exec-out screencap -p > screen-voice.png
+adb uninstall io.github.ilevs.peerlude.voicestub > /dev/null
+for p in $recognizers; do adb shell pm enable --user 0 "$p" > /dev/null; done
 echo "::endgroup::"
 
 # Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
