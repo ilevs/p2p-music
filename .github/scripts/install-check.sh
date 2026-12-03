@@ -70,7 +70,8 @@ echo "Installed and running."
 tap_scrolling() {
   for i in $(seq 24); do
     python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    if [ "$i" -le 12 ]; then adb shell input swipe 160 500 160 300 1000; else adb shell input swipe 160 300 160 500 1000; fi
+    # Swipes start above y=480: lower, on the 640 px phone, lies the player bar, which takes the drag, not the list.
+    if [ "$i" -le 12 ]; then adb shell input swipe 160 400 160 200 1000; else adb shell input swipe 160 200 160 400 1000; fi
     sleep 1
   done
   return 1
