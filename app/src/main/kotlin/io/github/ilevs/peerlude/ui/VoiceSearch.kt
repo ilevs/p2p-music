@@ -20,14 +20,14 @@ private val log = Logger.getLogger("peerlude")
 private const val NANOS_IN_MS = 1_000_000
 
 /**
- * Starts the system's speech recognizer, which listens in the system language and hands [onHeard] the likeliest
+ * Starts the system's speech recognizer, which listens in the system language and hands [onHear] the likeliest
  * text; on a TV it listens through the remote's microphone. Null where no app recognizes speech, as on head units
  * without Google's apps: then there is no button. The recognizer holds the microphone, so the app asks for none.
  */
 @Composable
-internal fun rememberVoiceSearch(onHeard: (String) -> Unit): (() -> Unit)? {
+internal fun rememberVoiceSearch(onHear: (String) -> Unit): (() -> Unit)? {
     val context = LocalContext.current
-    val heard by rememberUpdatedState(onHeard)
+    val heard by rememberUpdatedState(onHear)
     val prompt = stringResource(R.string.voice_prompt)
     var startedAt by remember { mutableLongStateOf(0L) }
     val launcher =
