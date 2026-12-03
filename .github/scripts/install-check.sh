@@ -1393,11 +1393,11 @@ sleep 5
 echo "::endgroup::"
 
 # ilia, 2026-12-03: "if no track is found for my vibe in 3 seconds, play a local one". HTTP and HTTPS are dropped,
-# so every search and catalog call hangs as on a dead connection while the network stays up; another taste empties
-# the window of fetched tracks. The next track must come from the device after the 3 s, not after the search.
+# so every search and catalog call hangs as on a dead connection while the network stays up; taking the taste chip
+# back (a chip toggles) empties the window of fetched tracks. The next track must come from the device after the 3 s, not after the search.
 echo "::group::My vibe on a slow search"
 # Taps a vibe chip below the aura, scrolling down to it from mid-screen, then scrolls back up.
-tap_chip() {
+tap_vibe_chip() {
   local found=
   for _ in 1 2 3 4; do
     python3 "$here/tap.py" "=$1" > /dev/null && found=1 && break
@@ -1411,7 +1411,7 @@ for ipt in iptables ip6tables; do
   adb shell "$ipt" -I OUTPUT -p tcp --dport 443 -j DROP
   adb shell "$ipt" -I OUTPUT -p tcp --dport 80 -j DROP
 done
-tap_chip "Популярное" || fail "No taste chips on the vibe tab"
+tap_vibe_chip "Любимое" || fail "No taste chips on the vibe tab"
 sleep 2
 python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays on a slow search"
 await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays on a slow search"
@@ -1437,8 +1437,8 @@ echo "METRIC vibe_slow_search_next_to_sound_ms=$(vibe_ms 'vibe tap to sound: [0-
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell input keyevent 4
 sleep 1
-# The taste the later steps expect.
-tap_chip "Любимое" || fail "No taste chips on the vibe tab"
+# The taste the later steps expect, picked again.
+tap_vibe_chip "Любимое" || fail "No taste chips on the vibe tab"
 echo "::endgroup::"
 
 # ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track
