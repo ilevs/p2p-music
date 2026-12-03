@@ -92,20 +92,21 @@ echo "::group::Search with the remote"
 tabs || fail "The tabs cannot be reached by remote"
 tab "Search" || fail "The search tab cannot be reached by remote"
 key CENTER
-dpad "Search field" RIGHT 4 || dpad "Search field" UP 10 || dpad "Search field" DOWN 6 ||
+# The microphone sits right of the field: up from the chips can land on it, and left from there is the field.
+dpad "Search field" RIGHT 4 || dpad "Search field" UP 1 || dpad "Search field" LEFT 1 || dpad "Search field" UP 10 ||
+  dpad "Search field" DOWN 6 ||
   fail "The search field cannot be reached by remote"
-# Voice search: right from the empty field reaches the microphone, and OK starts the TV's recognizer, which listens
-# through the remote. The emulator cannot speak, so back closes it unheard. No recognizer, no microphone.
+# Voice search: right from the empty field reaches the microphone beside it, and OK starts the TV's recognizer, which
+# listens through the remote. The emulator cannot speak, so back closes it unheard. No recognizer, no microphone.
 if screen | grep -q 'content-desc="Voice search"'; then
   adb shell dumpsys input_method | grep -q "mInputShown=true" && key BACK
-  key RIGHT
-  screen | grep -qE 'content-desc="Voice search"[^>]* focused="true"' || fail "The voice search button cannot be reached by remote"
+  dpad "Voice search" RIGHT 2 || fail "The voice search button cannot be reached by remote"
   key CENTER
   sleep 2
   echo "Voice search opened: $(adb shell dumpsys window | grep -m1 mCurrentFocus)"
   adb exec-out screencap -p > screen-tv-voice.png
   adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q "$package" || key BACK
-  dpad "Search field" UP 4 || dpad "Search field" DOWN 4 || dpad "Search field" LEFT 2 ||
+  dpad "Search field" LEFT 2 || dpad "Search field" UP 4 || dpad "Search field" DOWN 4 ||
     fail "The search field cannot be reached by remote after voice search"
 else
   echo "No speech recognizer on this TV image: no voice search button"
