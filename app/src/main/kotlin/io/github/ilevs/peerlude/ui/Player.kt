@@ -66,6 +66,8 @@ internal data class Playback(
     val isPlaying: Boolean = false,
     val hasTrack: Boolean = false,
     val isBuffering: Boolean = false,
+    /** The name of a queue across albums (a library tab's tracks), shown instead of the album's. */
+    val queueTitle: String? = null,
 ) {
     val fraction: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -98,6 +100,7 @@ internal fun playbackState(controller: StreamController): State<Playback> =
                     isPlaying = player.isPlaying,
                     hasTrack = player.currentMediaItem != null,
                     isBuffering = player.playbackState == Player.STATE_BUFFERING,
+                    queueTitle = player.playlistMetadata.title?.toString(),
                 )
             delay(TICK_MS)
         }

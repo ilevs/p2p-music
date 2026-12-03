@@ -62,21 +62,14 @@ fun CachedTrack.toVibeTrack(): VibeTrack {
     return VibeTrack(id, title, album.artist, album)
 }
 
-/** Plays [track] from the device, in the queue of its album; with [play] false only opens the album as [albumId]. */
+/** Opens the album of [track] as [albumId], for the vibe to play the track from the device. */
 fun StreamController.playCached(
     track: CachedTrack,
     albumId: String? = track.album?.id,
-    play: Boolean = true,
 ) {
     val album = track.album
     val index = track.file.ref.fileIndex
-    val file: (AudioFile) -> Boolean = { it.index == index }
-    openAlbum(
-        album?.coverUrl,
-        albumId,
-        album?.let { "${it.artist} — ${it.title}" },
-        playFile = file.takeIf { play },
-    ) {
+    openAlbum(album?.coverUrl, albumId, album?.let { "${it.artist} — ${it.title}" }) {
         val handle = engine.handle(track.file.ref.hash)
         // The whole release when the album's own files, as the album screen finds them, leave the track out.
         val own = runCatching { torrentAlbum(handle, album?.title) }.getOrNull()

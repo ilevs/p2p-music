@@ -2,6 +2,7 @@ package io.github.ilevs.peerlude.catalog
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.playback.StreamController
@@ -147,6 +148,11 @@ class VibeController(
                     // A disliked track is taken out of the queue, which ends it too: learning knows it was judged.
                     state.value.track?.let { learning.ended(it.artist) }
                     next()
+                }
+
+                // A library tab's queue, which the user started, ends the vibe as an album the user opens does.
+                override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
+                    if (mediaMetadata.title != null && state.value.isOn) stop()
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {

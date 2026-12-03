@@ -26,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +39,11 @@ import io.github.ilevs.peerlude.SettingsStore
 import io.github.ilevs.peerlude.catalog.Album
 import io.github.ilevs.peerlude.catalog.CatalogController
 import io.github.ilevs.peerlude.catalog.coverUrl
+import io.github.ilevs.peerlude.library.likedItems
 import io.github.ilevs.peerlude.playback.StreamController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the library shows: albums, their artists, the liked tracks, or the tracks on the device. */
 private enum class Shelf(
@@ -53,7 +58,7 @@ private enum class Shelf(
 /**
  * The liked artists, "My albums", the liked albums, and under them the other albums opened before; or all these
  * artists, where a tap shows only that artist's albums ([onArtist] opens the page of those the library has none of);
- * or the liked tracks, where a tap plays one ([onTrack]); or the tracks on the device. The search above filters each
+ * or the liked tracks, where a tap plays them from that one; or the tracks on the device. The search above filters each
  * of them. Every list is newest first: by when it was liked, played or downloaded.
  */
 @Composable
@@ -119,7 +124,7 @@ fun LibraryScreen(
             }
 
             Shelf.Tracks -> {
-                LikedTracks(catalog, query, onTrack)
+                LikedTracks(catalog, stream, settings, query, onTrack)
             }
 
             Shelf.Albums, Shelf.Artists -> {
@@ -170,10 +175,15 @@ private fun LibraryList(
     }
 }
 
-/** The liked tracks, newest first, filtered as the user types; a tap plays one, the heart takes the like back. */
+/**
+ * The liked tracks, newest first, filtered as the user types; the heart takes the like back. A tap plays them all
+ * from that one, those whose release is on the device; a track whose release is not opens its album ([onTrack]).
+ */
 @Composable
 private fun LikedTracks(
     catalog: CatalogController,
+    stream: StreamController,
+    settings: SettingsStore,
     query: String,
     onTrack: (LikedTrack) -> Unit,
     modifier: Modifier = Modifier,
@@ -183,12 +193,26 @@ private fun LikedTracks(
         state.likedTracks.filter {
             "${it.title} ${it.album.artist} ${it.album.title}".contains(query.trim(), ignoreCase = true)
         }
+    val scope = rememberCoroutineScope()
+    val queue = stringResource(R.string.player_queue, stringResource(R.string.tracks))
+    // The tab's tracks, as filtered, are the queue: next and shuffle go over them all (ilia, 2026-12-02).
+    val play = { track: LikedTrack ->
+        scope.launch {
+            val items = withContext(Dispatchers.IO) { stream.engine.likedItems(tracks, settings.library()) }
+            val at = tracks.indexOf(track)
+            if (items[at] == null) {
+                onTrack(track)
+            } else {
+                stream.playQueue(items.filterNotNull(), items.take(at).count { it != null }, queue)
+            }
+        }
+    }
     LazyColumn(modifier = modifier) {
         items(tracks, key = { it.key }) { track ->
             TwoLineRow(
                 title = track.title,
                 details = "${track.album.artist} · ${track.album.title}",
-                onClick = { onTrack(track) },
+                onClick = { play(track) },
                 coverUrl = track.album.coverUrl,
             ) {
                 TrackLikeButton(track, catalog)

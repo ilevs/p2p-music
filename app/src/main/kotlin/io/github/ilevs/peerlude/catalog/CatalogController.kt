@@ -14,6 +14,7 @@ import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.OpenedAlbum
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.listAudio
+import io.github.ilevs.peerlude.playback.playingIndex
 import io.github.ilevs.peerlude.playback.torrentAlbum
 import io.github.ilevs.peerlude.search.SOULSEEK
 import io.github.ilevs.peerlude.search.SearchResult
