@@ -12,6 +12,7 @@ Search an artist, open an album, tap a track: it plays while it downloads.</p>
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](#license)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#tech-stack)
+[![Help wanted: recommendations](https://img.shields.io/badge/help%20wanted-recommendations-FF8C00)](#recommendation-quality)
 
 <img src="docs/screenshots/vibe.png" width="200" alt="My vibe: one button plays an endless stream of tracks for your mood">
 <img src="docs/screenshots/search.png" width="200" alt="Search home: new releases and albums for you">
@@ -103,6 +104,46 @@ exception: it needs a login, which the app creates on first use.
 | Torrent indexes | Rutor, NNM-Club, Knaben, torrents-csv, and public trackers described by [Jackett](https://github.com/Jackett/Jackett) definitions ([app/src/main/assets/cardigann](app/src/main/assets/cardigann)) |
 | Lyrics | lrclib.net |
 | Peer networks | BitTorrent (DHT and trackers), Soulseek |
+
+## Recommendation quality
+
+My vibe and "For you" are judged by numbers, not by impressions, and **you are welcome to move them**.
+Every pull request runs `RecQualityLiveTest` (CI job "Recommendation quality") on real listeners' public
+histories from [ListenBrainz](https://listenbrainz.org) (CC0 data, no account). The listeners are the top
+fans of artists from many countries and from the underground: Кино, Björk, Fela Kuti, Caetano Veloso,
+宇多田ヒカル, Bad Bunny, Tinariwen, Have a Nice Life, Grouper and others.
+
+For each listener the top 5 artists play the favorites the taste poll would give, the rest of their top 100
+is hidden. Then:
+
+- **Offline ranking.** How many hidden artists the first 20 recommendations find: hit rate, recall and NDCG.
+- **Vibe replay.** My vibe plays 50 tracks with the app's own code. The simulated listener hears an artist of
+  their history to the end and skips any other one in the first seconds, so the replay shows whether the vibe
+  learns within a session.
+
+| Metric | What it says | Before | Now |
+|---|---|---:|---:|
+| `vibe_replay_liked_share_first20` | Share of the first 20 vibe tracks in the listener's taste | 0.21 | **0.76** |
+| `vibe_replay_liked_share_later` | The same for tracks 21–50, after learning | 0.21 | **0.97** |
+| `vibe_replay_discovery_share` | Tracks by artists the listener likes but did not pick as favorites | 0.14 | **0.27** |
+| `rec_foryou_recall_20` | Hidden artists found by "For you" (Deezer related artists) | 0.23 | 0.23 |
+| `rec_foryou_ndcg_20` | The same, weighted by rank | 0.26 | 0.26 |
+| `rec_foryou_coverage` | Distinct artists over all listeners' lists (1 = nobody gets the same) | 0.82 | 0.81 |
+| `rec_similar_recall_20` | Hidden artists found by the vibe's ListenBrainz similar artists (least known first, for the underground) | 0.16 | 0.13 |
+
+39 listeners, December 2026. The live services change, so differences of a few hundredths are noise: compare
+several runs. On the phone the debug screen (Settings → Debug) shows the same signals from real listening:
+tracks heard to the end, skipped early and later, dislikes and newly discovered artists. They never leave the
+device.
+
+**Ideas we would love help with:** better "For you" recall without losing underground artists, audio
+similarity on the device (bliss-rs or EfficientAT), using the time of day and
+the vibe's mood, a fairer listener model for the replay. Open a pull request: CI prints the numbers for your
+change next to the current ones. Run it locally with
+
+```bash
+REC_QUALITY=true ./gradlew testDebugUnitTest --tests '*RecQualityLiveTest'
+```
 
 ## Roadmap
 
