@@ -178,7 +178,9 @@ jobs:
       - name: Measure
         env:
           REC_QUALITY: 'true'
-        run: ./gradlew testDebugUnitTest --tests '*RecQualityLiveTest' -i | grep -E "REC|METRIC|FAILED|Exception" || true
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --tests '*RecQualityLiveTest' -i | grep -E "REC|METRIC|FAILED|Exception|at io.github|Assert"
 
       - name: Quality metrics
         if: ${{ !cancelled() }}

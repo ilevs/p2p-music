@@ -50,7 +50,7 @@ class RecQualityLiveTest {
 
     @Test
     fun scoresHitsRecallAndNdcg() {
-        val hidden = setOf("a", "b", "c")
+        val hidden = setOf("a", "b", "c").mapTo(HashSet(), ::normalize)
         assertEquals(Scores(hits = 0, recall = 0.0, ndcg = 0.0), score(listOf("x", "y"), hidden))
         // Both places hold hidden artists: everything found that two places could find.
         assertEquals(Scores(hits = 2, recall = 1.0, ndcg = 1.0), score(listOf("B", "a"), hidden))
@@ -153,7 +153,10 @@ class RecQualityLiveTest {
         while (true) {
             val (code, body) = client.newCall(request).execute().use { it.code to it.body?.string() }
             if (code != TOO_MANY || ++attempt == ATTEMPTS) {
-                return body?.takeIf { code == OK }?.let { JSONObject(it).optJSONObject("payload") }
+                // A page instead of JSON (an overload) is no answer either.
+                val json = body?.takeIf { code == OK }?.let { runCatching { JSONObject(it) }.getOrNull() }
+                if (json == null) println("REC ListenBrainz $path: HTTP $code ${body?.take(ERROR_TEXT)}")
+                return json?.optJSONObject("payload")
             }
             Thread.sleep(RETRY_MS * attempt)
         }
@@ -276,5 +279,6 @@ private const val ATTEMPTS = 3
 private const val RETRY_MS = 5_000L
 private const val OK = 200
 private const val TOO_MANY = 429
+private const val ERROR_TEXT = 200
 private const val DELTA = 1e-9
 private const val TIMEOUT_MS = 25 * 60 * 1000L
