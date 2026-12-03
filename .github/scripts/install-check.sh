@@ -1415,11 +1415,12 @@ tap_vibe_chip "Любимое" || fail "No taste chips on the vibe tab"
 sleep 2
 python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays on a slow search"
 await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays on a slow search"
-sounded_before="$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')"
+sounded_before="$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')"
 python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays on a slow search"
 started=$(date +%s)
+# The device track playing may end by itself meanwhile: then the app logs "end" for the same wait.
 for _ in $(seq 30); do
-  [ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] && break
+  [ "$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')" -gt "$sounded_before" ] && break
   sleep 1
 done
 slow_log="$(adb logcat -d -s peerlude:I | grep -i vibe | tail -10)"
@@ -1428,12 +1429,12 @@ for ipt in iptables ip6tables; do
   adb shell "$ipt" -D OUTPUT -p tcp --dport 80 -j DROP
 done
 echo "$slow_log"
-[ "$(adb logcat -d -s peerlude:I | grep -c 'vibe tap to sound: ')" -gt "$sounded_before" ] ||
+[ "$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')" -gt "$sounded_before" ] ||
   fail "The vibe played nothing in 30 s on a slow search"
 echo "$slow_log" | grep -q 'vibe: nothing online in [0-9]* ms, .* from the device' ||
   fail "The vibe did not play a device track on a slow search"
 metric vibe_slow_search_next_to_sound_s "$started"
-echo "METRIC vibe_slow_search_next_to_sound_ms=$(vibe_ms 'vibe tap to sound: [0-9]+ ms')" |
+echo "METRIC vibe_slow_search_next_to_sound_ms=$(vibe_ms 'vibe (tap|end) to sound: [0-9]+ ms')" |
   tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 adb shell input keyevent 4
 sleep 1
