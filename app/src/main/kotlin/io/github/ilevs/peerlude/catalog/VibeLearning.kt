@@ -19,14 +19,14 @@ private const val MS_IN_S = 1000
 private val log = Logger.getLogger("peerlude")
 
 /**
- * What the vibe learns from the user's listening, kept in [prefs] over restarts: for each artist, tracks heard to
+ * What the vibe learns from the user's listening, kept by [save] over restarts: for each artist, tracks heard to
  * the end, skipped in the first 30 s and disliked. The artists are then ordered by [byTaste].
  */
 internal class VibeLearning(
-    private val prefs: SharedPreferences,
+    private val scores: MutableMap<String, ArtistScore> = mutableMapOf(),
+    /** Keeps the scores, as JSON. */
+    private val save: (String) -> Unit = {},
 ) {
-    private val scores = prefs.scores().toMutableMap()
-
     // Whether the track playing was skipped or disliked, so its end does not count as heard; skips in a row.
     private var judged = false
     private var skipsInRow = 0
@@ -74,7 +74,8 @@ internal class VibeLearning(
     fun order(
         artists: List<String>,
         liked: Set<String>,
-    ) = byTaste(artists, scores, liked)
+        random: Random = Random.Default,
+    ) = byTaste(artists, scores, liked, random)
 
     /** The offline stream of [tracks]: see [localStream]. */
     fun local(
@@ -91,15 +92,18 @@ internal class VibeLearning(
         val key = normalize(artist)
         val score = scores[key] ?: ArtistScore()
         scores[key] = ArtistScore(score.plus + plus, score.minus + minus)
-        prefs.edit { putString(SCORES, scores.toJson()) }
+        save(scores.toJson())
         val judgedTracks = heard + earlySkips
         // The CI reads the last line: vibe_early_skip_rate.
         log.info { "vibe learned «$key» ${scores[key]}; early skips $earlySkips of $judgedTracks" }
     }
 }
 
-// Broken or older data is no data: the vibe learns anew. Not private: read in the class's initializer.
-internal fun SharedPreferences.scores(): Map<String, ArtistScore> =
+/** The vibe's learning kept in these prefs. */
+internal fun SharedPreferences.vibeLearning() = VibeLearning(scores().toMutableMap()) { edit { putString(SCORES, it) } }
+
+// Broken or older data is no data: the vibe learns anew.
+private fun SharedPreferences.scores(): Map<String, ArtistScore> =
     runCatching {
         val json = JSONObject(getString(SCORES, null) ?: "{}")
         json.keys().asSequence().associateWith {
@@ -208,7 +212,6 @@ internal fun localStream(
 ): List<VibeTrack> {
     val byArtist = tracks.filter { dislikeKey(it.artist, it.title) !in disliked }.groupBy { it.artist }
     return byTaste(byArtist.keys.toList(), scores, liked, random)
-        .flatMap { byArtist.getValue(it).shuffled(random).withIndex() }
-        .sortedBy { it.index }
-        .map { it.value }
+        .map { byArtist.getValue(it).shuffled(random) }
+        .interleaved()
 }

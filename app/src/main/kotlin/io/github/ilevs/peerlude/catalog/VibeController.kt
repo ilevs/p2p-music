@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 // Deezer allows 50 requests in 5 s: one search per artist.
-private const val ARTISTS_ASKED = 8
+internal const val ARTISTS_ASKED = 8
 
 // Favorites whose similar artists ListenBrainz is asked for: each ask is two requests, MusicBrainz's a second apart.
 private const val SEEDS_ASKED = 3
@@ -117,7 +117,7 @@ class VibeController(
 
     // ListenBrainz's artists like each favorite, by its normalized name, for the app's run; failed asks are retried.
     private val similar = ConcurrentHashMap<String, List<String>>()
-    private val learning = VibeLearning(prefs)
+    private val learning = prefs.vibeLearning()
 
     // The next tracks, picked and their openings fetched ahead; see prepare. The first is kept over restarts.
     private var window: List<VibeTrack> =
@@ -430,16 +430,14 @@ class VibeController(
                         }
                     }
                 }.awaitAll()
-                .flatMap { it.withIndex() }
-                .sortedBy { it.index }
-                .map { it.value }
+                .interleaved()
         }
 
     private fun artists(taste: Taste?): List<String> {
         val recommended = recs.state.value
         val liked = catalog.state.value.liked
         val favorite = (recommended.favorites.map { it.name } + liked.map { it.artist }).distinct()
-        val unfamiliar by lazy {
+        val alike by lazy {
             // ListenBrainz's listeners name underground artists Deezer's related lists lack.
             val listenedWith =
                 favorite.take(SEEDS_ASKED).flatMap { seed ->
@@ -457,17 +455,31 @@ class VibeController(
                     .takeIf { recommended.isPersonal }
                     .orEmpty()
                     .map { it.name }
-            val known = favorite.mapTo(HashSet(), ::normalize)
-            (listenedWith + related).filter { normalize(it) !in known }.distinctBy(::normalize)
+            listenedWith + related
         }
         val popular by lazy { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()).map { it.name } }
-        // Without the user's own artists, the country's chart.
-        return when (taste) {
-            Taste.Favorite -> favorite.ifEmpty { popular }
-            Taste.Unfamiliar -> unfamiliar.ifEmpty { popular }
-            Taste.Popular -> popular
-            null -> (favorite + unfamiliar + popular).distinct()
-        }
+        return vibeArtists(taste, favorite, { alike }, { popular })
+    }
+}
+
+/**
+ * The artists the vibe asks for [taste]: the user's [favorite] ones, [similar] ones the user does not know (the
+ * favorites left out), the country's [popular] ones; without the user's own artists, the popular ones. The lists come
+ * from the network, so each is asked only when needed.
+ */
+internal fun vibeArtists(
+    taste: Taste?,
+    favorite: List<String>,
+    similar: () -> List<String>,
+    popular: () -> List<String>,
+): List<String> {
+    val known = favorite.mapTo(HashSet(), ::normalize)
+    val unfamiliar by lazy { similar().filter { normalize(it) !in known }.distinctBy(::normalize) }
+    return when (taste) {
+        Taste.Favorite -> favorite.ifEmpty(popular)
+        Taste.Unfamiliar -> unfamiliar.ifEmpty(popular)
+        Taste.Popular -> popular()
+        null -> (favorite + unfamiliar + popular()).distinct()
     }
 }
 
