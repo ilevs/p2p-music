@@ -100,7 +100,7 @@ exception: it needs a login, which the app creates on first use.
 | Kind | Services |
 |---|---|
 | Album catalogs | MusicBrainz + Cover Art Archive, iTunes Search API, Deezer API, Discogs |
-| Torrent indexes | Rutor, NNM-Club, Knaben, torrents-csv |
+| Torrent indexes | Rutor, NNM-Club, Knaben, torrents-csv, and public trackers described by [Jackett](https://github.com/Jackett/Jackett) definitions ([app/src/main/assets/cardigann](app/src/main/assets/cardigann)) |
 | Lyrics | lrclib.net |
 | Peer networks | BitTorrent (DHT and trackers), Soulseek |
 

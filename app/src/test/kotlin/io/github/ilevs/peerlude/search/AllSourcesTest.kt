@@ -3,6 +3,7 @@ package io.github.ilevs.peerlude.search
 import io.github.ilevs.peerlude.useEnglishTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -56,6 +57,16 @@ class AllSourcesTest {
     }
 
     @Test
+    fun doesNotWaitForASlowFallbackOnceAnotherFoundSomething() {
+        val slow = FakeSource("Silent") { Thread.sleep(SLOW_MS).let { emptyList() } }
+        val fallback = FakeSource("Knaben") { listOf(found) }
+        val start = System.currentTimeMillis()
+        val results = AllSources(listOf(blocked), listOf(slow, fallback)).search("Кино")
+        assertEquals(listOf(found.copy(source = "Knaben")), results)
+        assertTrue(System.currentTimeMillis() - start < SLOW_MS)
+    }
+
+    @Test
     fun downloadsFromTheSourceThatFoundTheResult() {
         val sources = AllSources(listOf(blocked, working))
         assertEquals("Rutor", String(sources.torrentFile(found.copy(source = "Rutor"))))
@@ -75,5 +86,9 @@ class AllSourcesTest {
         val error =
             assertThrows(IOException::class.java) { AllSources(listOf(slow)).torrentFile(found.copy(source = "Rutor")) }
         assertEquals("Rutor: .torrent didn’t download: timeout", error.message)
+    }
+
+    private companion object {
+        const val SLOW_MS = FALLBACK_GRACE_MS * 3
     }
 }
