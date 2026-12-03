@@ -49,9 +49,6 @@ private const val MAX_RETRY_MS = 60_000L
 private const val SOUND_WAIT_MS = 20_000L
 private const val POLL_MS = 200L
 
-// How long the stream waits for an online track before one on the device plays (ilia, 2026-12-03).
-private const val LOCAL_AFTER_MS = 3_000L
-
 // Artists asked when the taste's own give nothing in the asked language.
 private const val ARTISTS_WIDE = 24
 private const val OPEN_TIMEOUT_MS = 60_000L
@@ -90,8 +87,7 @@ data class VibeState(
 /**
  * "My vibe": an endless stream of tracks for the [VibeSettings], played one by one. Tracks come from Deezer's
  * search for artists of the asked [Taste] in the asked tempo; each plays from its album's release, found as a
- * catalog album tap finds it. While one plays, the next one's release is looked up, so it starts sooner. When nothing
- * online sounds in 3 s, or there is no internet, a track whole on the device plays.
+ * catalog album tap finds it. While one plays, the next one's release is looked up, so it starts sooner.
  */
 class VibeController(
     private val recs: RecommendController,
@@ -118,10 +114,6 @@ class VibeController(
     // The stream's tracks come from the device: no internet when it was picked.
     private var offline = false
     private var local = emptyMap<Long, LocalTrack>()
-
-    // The last track came from the device because nothing online sounded in time; the online track being opened.
-    private var fellBack = false
-    private var trying: VibeTrack? = null
 
     // ListenBrainz's artists like each favorite, by its normalized name, for the app's run; failed asks are retried.
     private val similar = ConcurrentHashMap<String, List<String>>()
@@ -291,85 +283,42 @@ class VibeController(
         job =
             scope.launch {
                 mutableState.update { it.copy(isLoading = true) }
-                // After a fallback with the window still empty the internet is likely down: the device plays at once.
-                val waitMs = if (fellBack && window.none { it.id in warmed }) 0L else LOCAL_AFTER_MS
-                // Async, not cancelled by the timeout: a blocking search on a dead connection would hold the timeout.
-                val found = async { findAndPlay() }
-                if (online() && withTimeoutOrNull(waitMs) { found.await() } == null && playLocal(found)) {
-                    fellBack = true
-                    mutableState.update { it.copy(isLoading = false) }
+                val started = System.nanoTime()
+                var misses = 0
+                var wait = RETRY_MS
+                // ilia, 2026-12-02: "it must retry by itself". Another track, another source, a new search, until
+                // something sounds; the stream gives up only after GIVE_UP_MS of nothing, or offline with nothing.
+                while (System.nanoTime() - started < GIVE_UP_MS * NANOS_IN_MS) {
+                    // A track whose release the window already found goes first.
+                    val ahead = (window.firstOrNull { it.id in warmed } ?: window.firstOrNull())?.takeIf { online() }
+                    // Whether the window had the track: the CI shows it next to vibe_end_to_sound_ms.
+                    log.info { "vibe next: ${if (ahead == null) "picked" else "from the window of ${window.size}"}" }
+                    val track = ahead ?: pick()
+                    if (track == null) {
+                        if (offline) return@launch stop(text(R.string.vibe_offline_empty))
+                        // Deezer failing (a VPN, a blip) or every candidate tried: a new search after a pause.
+                        log.info { "vibe: nothing to play after $misses misses, searching again in $wait ms" }
+                        candidates = emptyList()
+                        delay(wait)
+                        wait = minOf(wait * 2, MAX_RETRY_MS)
+                        continue
+                    }
+                    window = window - track
+                    played += track.id
+                    if (playTrack(track)) {
+                        mutableState.update { it.copy(isLoading = false) }
+                        // The CI's vibe_misses_before_sound.
+                        log.info { "vibe sounds after $misses misses" }
+                        prepare(AHEAD)
+                        return@launch
+                    }
+                    if (!state.value.isOn) return@launch
+                    misses++
+                    // Meanwhile the window looks for tracks whose albums a source holds, so the next try finds one.
                     prepare(AHEAD)
                 }
+                stop(text(if (misses > 0) R.string.vibe_no_albums else R.string.vibe_no_tracks))
             }
-    }
-
-    // The stream's search for a track that sounds, from the window, a pick or the device offline.
-    // A property, not a function: detekt caps the class's functions.
-    private val findAndPlay: suspend () -> Unit = {
-        val started = System.nanoTime()
-        var misses = 0
-        var wait = RETRY_MS
-        var sounded = false
-        var stopWith: Int? = null
-        // ilia, 2026-12-02: "it must retry by itself". Another track, another source, a new search, until
-        // something sounds; the stream gives up only after GIVE_UP_MS of nothing, or offline with nothing.
-        while (!sounded && stopWith == null && state.value.isOn) {
-            // A track whose release the window already found goes first.
-            val ahead = (window.firstOrNull { it.id in warmed } ?: window.firstOrNull())?.takeIf { online() }
-            // Whether the window had the track: the CI shows it next to vibe_end_to_sound_ms.
-            log.info { "vibe next: ${if (ahead == null) "picked" else "from the window of ${window.size}"}" }
-            val track = ahead ?: pick()
-            if (track == null && offline) {
-                stopWith = R.string.vibe_offline_empty
-            } else if (track == null) {
-                // Deezer failing (a VPN, a blip) or every candidate tried: a new search after a pause.
-                log.info { "vibe: nothing to play after $misses misses, searching again in $wait ms" }
-                candidates = emptyList()
-                delay(wait)
-                wait = minOf(wait * 2, MAX_RETRY_MS)
-            } else {
-                window = window - track
-                played += track.id
-                trying = track.takeUnless { offline }
-                sounded = playTrack(track)
-                trying = null
-                if (!sounded) misses++
-                // Meanwhile the window looks for tracks whose albums a source holds, so the next try finds one.
-                if (state.value.isOn) prepare(AHEAD)
-            }
-            if (!sounded && System.nanoTime() - started > GIVE_UP_MS * NANOS_IN_MS) {
-                stopWith = stopWith ?: if (misses > 0) R.string.vibe_no_albums else R.string.vibe_no_tracks
-            }
-        }
-        if (sounded) {
-            fellBack = false
-            mutableState.update { it.copy(isLoading = false) }
-            // The CI's vibe_misses_before_sound.
-            log.info { "vibe sounds after $misses misses" }
-        }
-        stopWith?.let { stop(text(it)) }
-    }
-
-    // ilia, 2026-12-03: "if no track is found for my vibe in 3 seconds, play a local one". A track whole on the
-    // device, in the order the vibe learned, ends the online [search]; false when there is none and the search goes
-    // on. A property: detekt caps the class's functions.
-    private val playLocal: suspend (search: Job) -> Boolean = { search ->
-        local = localTracks().associateBy { it.track.id }
-        val ordered = learning.local(local.values.map { it.track }, prefs.disliked(), likedArtists)
-        // The search may have sounded while the device's tracks were listed.
-        val track = nextTrack(ordered, played, state.value.track?.artist, null)?.takeUnless { search.isCompleted }
-        if (track != null) {
-            search.cancel()
-            // The track being opened goes back to the window, which fetches it for a later turn.
-            trying?.let { opening ->
-                played -= opening.id
-                window = listOf(opening) + window
-            }
-            played += track.id
-            // The CI's slow search check waits for this line.
-            log.info { "vibe: nothing online in $LOCAL_AFTER_MS ms, «${track.title}» from the device" }
-        }
-        track != null && playTrack(track)
     }
 
     // Opens the track's album as a tap does and plays the track alone; false when the album or the track is missing,
