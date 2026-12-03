@@ -114,6 +114,48 @@ class VibeTest {
                     "Y"
             }
         assertTrue(liked > 1_200)
+        // An artist only the chart names starts behind an unknown similar one (2 in 3), behind a liked one never.
+        val chart = setOf(normalize("Y"))
+        val similarFirst =
+            (1..2_000).count {
+                byTaste(
+                    listOf("X", "Y"),
+                    emptyMap(),
+                    emptySet(),
+                    random,
+                    chart,
+                )[0] == "X"
+            }
+        assertTrue(similarFirst in 1_200..1_470)
+        val likedChart = (1..2_000).count { byTaste(listOf("X", "Y"), emptyMap(), chart, random, chart)[0] == "Y" }
+        assertTrue(likedChart > 1_200)
+    }
+
+    @Test
+    fun anArtistSkippedEarlyLeavesTheFoundTracksUntilTheNextSearch() {
+        val learning = VibeLearning()
+        learning.started()
+        assertTrue(learning.skipped("Kino", 5_000))
+        learning.started()
+        assertFalse(learning.skipped("Aria", EARLY_SKIP_MS))
+        val found = listOf(track(1, "Кино", "A"), track(2, "Aria", "B"), track(3, "KINO", "C"))
+        assertEquals(listOf(2L), found.without("Кино").map { it.id })
+    }
+
+    @Test
+    fun countsWhatTheUserDidWithTheTracks() {
+        val learning = VibeLearning()
+        listOf("Kino", "Kino", "Aria").forEach {
+            learning.started()
+            learning.ended(it)
+        }
+        learning.started()
+        learning.skipped("Aria", 1_000)
+        learning.started()
+        learning.skipped("Aria", EARLY_SKIP_MS)
+        learning.disliked("Aria", playing = false)
+        assertEquals(VibeStats(heard = 3, earlySkips = 1, laterSkips = 1, dislikes = 1, newArtists = 2), learning.stats)
+        assertEquals(20, learning.stats.earlySkipPercent)
     }
 
     @Test

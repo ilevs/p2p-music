@@ -80,7 +80,7 @@ class RecQualityLiveTest {
             }
         val similar = vibeArtists(Taste.Unfamiliar, names, { listenedWith }, { emptyList() })
         val artists = vibeArtists(null, names, { listenedWith + forYou.take(SHOWN) }, { popular })
-        val plays = List(REPLAYS) { replay(artists, taste, Random(it)) }
+        val plays = List(REPLAYS) { replay(artists, names, popular, taste, Random(it)) }
         val result =
             Judged(
                 forYou = score(forYou.take(SHOWN), hidden),
@@ -98,9 +98,13 @@ class RecQualityLiveTest {
     // artists taking turns, a new search when they run out; the listener judges each track.
     private fun replay(
         artists: List<String>,
+        favorites: List<String>,
+        popular: List<String>,
         taste: Set<String>,
         random: Random,
     ): List<String> {
+        val liked = favorites.mapTo(HashSet(), ::normalize)
+        val chart = popular.mapTo(HashSet(), ::normalize)
         val learning = VibeLearning()
         val played = mutableSetOf<Long>()
         var candidates = emptyList<VibeTrack>()
@@ -108,14 +112,18 @@ class RecQualityLiveTest {
         return List(TRACKS_PLAYED) {
             val track =
                 nextTrack(candidates, played, last, null) ?: run {
-                    val asked = learning.order(artists.shuffled(random), emptySet(), random).take(ARTISTS_ASKED)
+                    val asked = learning.order(artists.shuffled(random), liked, chart, random).take(ARTISTS_ASKED)
                     candidates = asked.map(::tracksOf).interleaved()
                     checkNotNull(nextTrack(candidates, played, last, null))
                 }
             played += track.id
             last = track.artist
             learning.started()
-            if (normalize(track.artist) in taste) learning.ended(track.artist) else learning.skipped(track.artist, 0)
+            if (normalize(track.artist) in taste) {
+                learning.ended(track.artist)
+            } else if (learning.skipped(track.artist, 0)) {
+                candidates = candidates.without(track.artist)
+            }
             track.artist
         }
     }
@@ -134,11 +142,13 @@ class RecQualityLiveTest {
     // The [user]'s most listened artists, as (name, MusicBrainz id).
     private fun topArtists(user: String): List<Pair<String, String?>> {
         val artists = listenBrainz("stats/user/$user/artists?range=all_time&count=$HISTORY")?.optJSONArray("artists")
-        return (0 until (artists?.length() ?: 0)).map { i ->
-            val artist = checkNotNull(artists).getJSONObject(i)
-            val id = artist.optString("artist_mbid").ifEmpty { artist.optJSONArray("artist_mbids")?.optString(0) }
-            artist.getString("artist_name") to id?.ifEmpty { null }
-        }
+        return (0 until (artists?.length() ?: 0))
+            .map { i ->
+                val artist = checkNotNull(artists).getJSONObject(i)
+                val id = artist.optString("artist_mbid").ifEmpty { artist.optJSONArray("artist_mbids")?.optString(0) }
+                artist.getString("artist_name") to id?.ifEmpty { null }
+            }.filter { it.first !in NOT_ARTISTS }
+            .distinctBy { normalize(it.first) }
     }
 
     // A ListenBrainz answer's payload; null when it has none (204: no statistics yet). Waits out the rate limit.
@@ -259,6 +269,9 @@ private val PANEL =
         "Duster",
         "Mdou Moctar",
     )
+
+// Names listening histories give tracks without a real artist.
+private val NOT_ARTISTS = setOf("<Unknown>", "Various Artists", "[unknown]")
 private const val LISTENERS_PER_ARTIST = 2
 private const val HISTORY = 100
 private const val MIN_HISTORY = 30

@@ -119,6 +119,12 @@ class VibeController(
     private val similar = ConcurrentHashMap<String, List<String>>()
     private val learning = prefs.vibeLearning()
 
+    /** What the user did with the vibe's tracks on this device; the debug screen shows it. */
+    val stats: VibeStats get() = learning.stats
+
+    // The chart's artists the last search asked, normalized: they come after the user's own and similar ones.
+    private var chart = emptySet<String>()
+
     // The next tracks, picked and their openings fetched ahead; see prepare. The first is kept over restarts.
     private var window: List<VibeTrack> =
         listOfNotNull(prefs.readyTrack()?.takeIf { prefs.getString(READY_FOR, null) == "${state.value.settings}" })
@@ -264,6 +270,7 @@ class VibeController(
         log.info { "vibe dislike $key" }
         prefs.edit { putStringSet(DISLIKED, prefs.disliked() + key) }
         learning.disliked(track?.artist ?: artist, playing = track != null)
+        track?.let { forget(it.artist) }
     }
 
     /**
@@ -273,7 +280,7 @@ class VibeController(
     fun next(skipped: Boolean = false) {
         state.value.track
             ?.takeIf { skipped && !state.value.isLoading }
-            ?.let { learning.skipped(it.artist, stream.player.currentPosition) }
+            ?.let { skippedNow(it.artist) }
         job?.cancel()
         // The window's next track gets the bandwidth; the window fills again once it sounds.
         preparing?.cancel()
@@ -384,6 +391,24 @@ class VibeController(
         catalog.state.value.likedArtists
             .mapTo(HashSet()) { normalize(it.artist) }
 
+    // The user's own artists: the taste poll's and the liked albums'.
+    private val favorite: List<String> get() {
+        val polled = recs.state.value.favorites
+        val liked = catalog.state.value.liked
+        return (polled.map { it.name } + liked.map { it.artist }).distinct()
+    }
+
+    // The skipped artist's other tracks, found or fetched ahead, wait for the next search: there the learned scores
+    // decide if the artist comes back. A property, not a function: detekt caps the class's functions.
+    private val forget: (String) -> Unit = { artist ->
+        candidates = candidates.without(artist)
+        window = window.without(artist)
+    }
+
+    private val skippedNow: (String) -> Unit = { artist ->
+        if (learning.skipped(artist, stream.player.currentPosition)) forget(artist)
+    }
+
     private val upNext get() = nextTrack(candidates, played, state.value.track?.artist, state.value.settings.language)
 
     private val upNextInAnyLanguage get() = upNext ?: nextTrack(candidates, played, state.value.track?.artist, null)
@@ -417,7 +442,7 @@ class VibeController(
         coroutineScope {
             val disliked = prefs.disliked()
             learning
-                .order(artists(settings.taste).shuffled(), likedArtists)
+                .order(artists(settings.taste).shuffled(), likedArtists + favorite.map(::normalize), chart)
                 .take(asked)
                 .map { artist ->
                     async {
@@ -435,8 +460,6 @@ class VibeController(
 
     private fun artists(taste: Taste?): List<String> {
         val recommended = recs.state.value
-        val liked = catalog.state.value.liked
-        val favorite = (recommended.favorites.map { it.name } + liked.map { it.artist }).distinct()
         val alike by lazy {
             // ListenBrainz's listeners name underground artists Deezer's related lists lack.
             val listenedWith =
@@ -457,7 +480,12 @@ class VibeController(
                     .map { it.name }
             listenedWith + related
         }
-        val popular by lazy { runCatching { deezer.chartArtists() }.getOrDefault(emptyList()).map { it.name } }
+        val popular by lazy {
+            runCatching { deezer.chartArtists() }
+                .getOrDefault(emptyList())
+                .map { it.name }
+                .also { names -> chart = names.mapTo(HashSet(), ::normalize) }
+        }
         return vibeArtists(taste, favorite, { alike }, { popular })
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ilevs.peerlude.R
+import io.github.ilevs.peerlude.catalog.VibeStats
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
 import io.github.ilevs.peerlude.search.SearchController
@@ -40,12 +41,13 @@ private const val MESSAGE_LINES = 3
 
 /**
  * Opens a given magnet, or a release the trackers or Soulseek found as is, then its tracks; shows what the torrent
- * in the player does: peers, trackers, DHT, timings.
+ * in the player does: peers, trackers, DHT, timings, and what the user did with the [vibe]'s tracks.
  */
 @Composable
 fun DebugScreen(
     controller: StreamController,
     search: SearchController,
+    vibe: VibeStats,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -75,6 +77,9 @@ fun DebugScreen(
             Text(text = statsText(state), style = MaterialTheme.typography.bodySmall)
         }
         item {
+            Text(text = vibeText(vibe), style = MaterialTheme.typography.bodySmall)
+        }
+        item {
             FieldRow(
                 value = query,
                 onValue = { query = it },
@@ -96,6 +101,12 @@ fun DebugScreen(
         }
     }
 }
+
+@Composable
+private fun vibeText(vibe: VibeStats) =
+    with(vibe) {
+        stringResource(R.string.vibe_stats, heard, earlySkips, laterSkips, dislikes, newArtists, earlySkipPercent)
+    }
 
 /** A text field labelled [label] and the button [action] beside it, enabled once the field has text. */
 @Composable

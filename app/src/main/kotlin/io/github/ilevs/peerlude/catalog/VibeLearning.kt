@@ -14,6 +14,16 @@ import kotlin.random.Random
 
 // What the vibe learned of each artist, as JSON {normalized artist: [plus, minus]}.
 private const val SCORES = "scores"
+
+// VibeStats as a JSON array, in the order of its fields.
+private const val STATS = "stats"
+private const val HEARD = 0
+private const val EARLY = 1
+private const val LATER = 2
+private const val DISLIKES = 3
+private const val NEW_ARTISTS = 4
+private const val STATS_FIELDS = 5
+private const val PERCENT = 100
 private const val MS_IN_S = 1000
 
 private val log = Logger.getLogger("peerlude")
@@ -24,9 +34,14 @@ private val log = Logger.getLogger("peerlude")
  */
 internal class VibeLearning(
     private val scores: MutableMap<String, ArtistScore> = mutableMapOf(),
-    /** Keeps the scores, as JSON. */
-    private val save: (String) -> Unit = {},
+    stats: VibeStats = VibeStats(),
+    /** Keeps the scores, as JSON, and the stats. */
+    private val save: (String, VibeStats) -> Unit = { _, _ -> },
 ) {
+    /** What the user did with the vibe's tracks on this device, all sessions together. */
+    var stats = stats
+        private set
+
     // Whether the track playing was skipped or disliked, so its end does not count as heard; skips in a row.
     private var judged = false
     private var skipsInRow = 0
@@ -45,20 +60,29 @@ internal class VibeLearning(
         if (judged) return
         skipsInRow = 0
         heard++
+        val first = (scores[normalize(artist)]?.plus ?: 0.0) == 0.0
+        stats = stats.copy(heard = stats.heard + 1, newArtists = stats.newArtists + if (first) 1 else 0)
         learn(artist, plus = 1.0)
     }
 
-    /** The user skipped the track playing at [positionMs]: one in the first 30 s counts against its artist. */
+    /**
+     * The user skipped the track playing at [positionMs]: one in the first 30 s counts against its artist, and then
+     * returns true: the stream's other tracks of that artist should wait for a new search.
+     */
     fun skipped(
         artist: String,
         positionMs: Long,
-    ) {
-        if (judged) return
+    ): Boolean {
+        if (judged) return false
         judged = true
         val weight = skipWeight(positionMs, ++skipsInRow)
-        if (positionMs < EARLY_SKIP_MS) earlySkips++
+        val early = positionMs < EARLY_SKIP_MS
+        if (early) earlySkips++
+        stats =
+            if (early) stats.copy(earlySkips = stats.earlySkips + 1) else stats.copy(laterSkips = stats.laterSkips + 1)
         log.info { "vibe skip «$artist» at ${positionMs / MS_IN_S} s, weight $weight" }
-        if (weight > 0) learn(artist, minus = weight)
+        learn(artist, minus = weight)
+        return weight > 0
     }
 
     /** The user disliked a track of [artist], the vibe's one [playing] or another. */
@@ -67,6 +91,7 @@ internal class VibeLearning(
         playing: Boolean,
     ) {
         if (playing) judged = true
+        stats = stats.copy(dislikes = stats.dislikes + 1)
         learn(artist, minus = DISLIKE_WEIGHT)
     }
 
@@ -74,8 +99,9 @@ internal class VibeLearning(
     fun order(
         artists: List<String>,
         liked: Set<String>,
+        popular: Set<String>,
         random: Random = Random.Default,
-    ) = byTaste(artists, scores, liked, random)
+    ) = byTaste(artists, scores, liked, random, popular)
 
     /** The offline stream of [tracks]: see [localStream]. */
     fun local(
@@ -92,7 +118,7 @@ internal class VibeLearning(
         val key = normalize(artist)
         val score = scores[key] ?: ArtistScore()
         scores[key] = ArtistScore(score.plus + plus, score.minus + minus)
-        save(scores.toJson())
+        save(scores.toJson(), stats)
         val judgedTracks = heard + earlySkips
         // The CI reads the last line: vibe_early_skip_rate.
         log.info { "vibe learned «$key» ${scores[key]}; early skips $earlySkips of $judgedTracks" }
@@ -100,7 +126,38 @@ internal class VibeLearning(
 }
 
 /** The vibe's learning kept in these prefs. */
-internal fun SharedPreferences.vibeLearning() = VibeLearning(scores().toMutableMap()) { edit { putString(SCORES, it) } }
+internal fun SharedPreferences.vibeLearning() =
+    VibeLearning(scores().toMutableMap(), stats()) { scores, stats ->
+        edit {
+            putString(SCORES, scores)
+            putString(
+                STATS,
+                JSONArray(stats.run { listOf(heard, earlySkips, laterSkips, dislikes, newArtists) }).toString(),
+            )
+        }
+    }
+
+private fun SharedPreferences.stats(): VibeStats =
+    runCatching {
+        val json = JSONArray(getString(STATS, null) ?: "[]")
+        val n = List(STATS_FIELDS, json::optInt)
+        VibeStats(n[HEARD], n[EARLY], n[LATER], n[DISLIKES], n[NEW_ARTISTS])
+    }.getOrDefault(VibeStats())
+
+/**
+ * What the user did with the vibe's tracks on this device, over all sessions: tracks heard to the end, skipped in
+ * the first 30 s and later, disliked, and artists heard to the end for the first time. Nothing leaves the device.
+ */
+data class VibeStats(
+    val heard: Int = 0,
+    val earlySkips: Int = 0,
+    val laterSkips: Int = 0,
+    val dislikes: Int = 0,
+    val newArtists: Int = 0,
+) {
+    /** The tracks skipped in the first 30 s, in percent of the tracks heard or skipped. */
+    val earlySkipPercent get() = earlySkips * PERCENT / maxOf(1, heard + earlySkips + laterSkips)
+}
 
 // Broken or older data is no data: the vibe learns anew.
 private fun SharedPreferences.scores(): Map<String, ArtistScore> =
@@ -123,6 +180,9 @@ internal const val DISLIKE_WEIGHT = 3.0
 
 // A liked artist starts as if this many of their tracks were heard to the end.
 private const val LIKED_PRIOR = 3.0
+
+// An artist only the chart names starts as if one track was skipped: the user's own and similar ones come first.
+private const val POPULAR_PRIOR = 1.0
 
 // From this many skips in a row the user browses: each skip says less (Meggetto et al., CIKM 2021).
 private const val BROWSING_RUN = 3
@@ -147,20 +207,23 @@ internal fun skipWeight(
 
 /**
  * [artists] ordered by a draw from each one's Beta(1 + plus, 1 + minus) (Thompson sampling): an artist the user
- * skips comes later, but not never, and an artist never heard gets a fair chance. [liked] artists start ahead.
+ * skips comes later, but not never, and an artist never heard gets a fair chance. [liked] artists start ahead,
+ * [popular] ones (normalized, as liked) behind.
  */
 internal fun byTaste(
     artists: List<String>,
     scores: Map<String, ArtistScore>,
     liked: Set<String>,
     random: Random = Random.Default,
+    popular: Set<String> = emptySet(),
 ): List<String> =
     artists
         .map { artist ->
             val key = normalize(artist)
             val score = scores[key] ?: ArtistScore()
             val prior = if (key in liked) LIKED_PRIOR else 0.0
-            artist to beta(1 + score.plus + prior, 1 + score.minus, random)
+            val against = if (key in popular && key !in liked) POPULAR_PRIOR else 0.0
+            artist to beta(1 + score.plus + prior, 1 + score.minus + against, random)
         }.sortedByDescending { it.second }
         .map { it.first }
 
