@@ -73,6 +73,8 @@ import io.github.ilevs.peerlude.search.ProxySettings
 import io.github.ilevs.peerlude.search.Rutor
 import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.TorrentsCsv
+import io.github.ilevs.peerlude.search.fetchBestTrackers
+import io.github.ilevs.peerlude.search.parseTrackerList
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import io.github.ilevs.peerlude.ui.album
 import kotlinx.coroutines.CoroutineDispatcher
@@ -207,6 +209,15 @@ class AppGraph(
 
     init {
         LocalNetwork.watch(context.getSystemService(ConnectivityManager::class.java))
+        // The open trackers: the built-in list, then the cached one, then a fresh one from ngosang's mirrors.
+        scope.launch(io) {
+            val cache = File(storage, "trackers_best.txt")
+            runCatching { parseTrackerList(cache.readText()) }.getOrNull()?.let { engine.openTrackers = it }
+            fetchBestTrackers(trackerClient())?.let { fresh ->
+                engine.openTrackers = fresh
+                cache.writeText(fresh.joinToString("\n"))
+            }
+        }
     }
 
     val cast =

@@ -24,6 +24,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -34,6 +35,32 @@ private const val WAIT_STEP_MS = 500L
 private const val MIN_UPLOAD_BYTES_PER_SECOND = 1024
 private const val MIN_RECONNECT_SECONDS = 5
 private const val REMOVE_TIMEOUT_MS = 5_000L
+
+// ngosang/trackerslist trackers_best.txt of 2026-12-02. In the sources research of that day they doubled the test
+// magnets that got their metadata in 60 s (10-11 of 32 to 20-21); Knaben's bare hashes went from 6 of 16 to 16.
+internal val BEST_TRACKERS =
+    listOf(
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://open.demonii.com:1337/announce",
+        "udp://open.tracker.cl:1337/announce",
+        "udp://exodus.desync.com:6969/announce",
+        "udp://tracker.qu.ax:6969/announce",
+        "udp://tracker-udp.gbitt.info:80/announce",
+        "udp://tracker.corpscorp.online:80/announce",
+        "udp://tracker.bittor.pw:1337/announce",
+        "udp://tracker.dler.org:6969/announce",
+        "http://tracker2.dler.org:80/announce",
+        "http://tracker.dler.com:6969/announce",
+        "udp://tracker.ducks.party:1984/announce",
+        "udp://tracker.tryhackx.org:6969/announce",
+        "udp://explodie.org:6969/announce",
+        "udp://tracker.nyaa.vc:6969/announce",
+        "udp://tracker.gmi.gd:6969/announce",
+        "udp://tracker.t-rb.org:6969/announce",
+        "udp://tracker.ixuexi.click:6969/announce",
+    )
 
 // Two searches' worth: 6 albums and up to 16 tracks' releases each, warm when the user goes back to them.
 private const val MAX_PREFETCHED = 40
@@ -53,6 +80,10 @@ class TorrentEngine(
     /** Called on libtorrent's thread for each file that finished downloading. */
     private val onFileDone: (TorrentRef) -> Unit = {},
 ) : Closeable {
+    /** Open trackers added to every torrent, so a bare hash or a release whose trackers died still finds peers. */
+    @Volatile
+    var openTrackers: List<String> = BEST_TRACKERS
+
     /** Cached .torrent files, `<infohash>.torrent`. */
     val torrentsDir = File(dataDir, "torrents")
 
@@ -139,7 +170,7 @@ class TorrentEngine(
         // An opened torrent stays in the session: [prefetch] no longer removes it.
         synchronized(prefetched) { prefetched.remove(hash) }
         if (find(hash) == null && !addCached(hash)) {
-            session.download(magnet, downloadsDir, TorrentFlags.DEFAULT_DONT_DOWNLOAD)
+            session.download(withTrackers(magnet, openTrackers), downloadsDir, TorrentFlags.DEFAULT_DONT_DOWNLOAD)
         }
         val handle = awaitMetadata(hash, timeoutMs)
         File(torrentsDir, "$hash.torrent").takeUnless { it.exists() }?.writeBytes(torrentFileBytes(handle))
@@ -152,7 +183,7 @@ class TorrentEngine(
      * pause the playing one. Over [MAX_PREFETCHED], the oldest never opened one is removed, with its peers.
      */
     fun prefetch(magnet: String) {
-        val params = parseMagnet(magnet)
+        val params = parseMagnet(withTrackers(magnet, openTrackers))
         val hash = params.infoHashes.best.toHex()
         synchronized(prefetched) {
             if (prefetched.remove(hash)) {
@@ -230,6 +261,8 @@ class TorrentEngine(
         if (error.value() != 0) throw IOException(text(R.string.torrent_damaged, hash, error.message()))
         params.setSave_path(downloadsDir.absolutePath)
         params.setFlags(params.getFlags().or_(TorrentFlags.DEFAULT_DONT_DOWNLOAD))
+        // A cached magnet was saved without its trackers; a release's own ones stay first.
+        params.setTrackers(params.getTrackers().apply { addAll(openTrackers - toSet()) })
         session.swig().async_add_torrent(params)
         return true
     }
@@ -352,6 +385,17 @@ internal fun TorrentEngine.downloadPaths(hash: String): List<File> {
     val name = runCatching { TorrentInfo(File(torrentsDir, "$hash.torrent")).name() }.getOrNull()
     return listOfNotNull(name?.let { File(downloadsDir, it) }, File(downloadsDir, ".$hash.parts"))
 }
+
+/** [magnet] with each of [trackers] it does not name yet. */
+internal fun withTrackers(
+    magnet: String,
+    trackers: List<String>,
+): String =
+    magnet +
+        trackers
+            .map { URLEncoder.encode(it, Charsets.UTF_8.name()) }
+            .filterNot { "tr=$it" in magnet }
+            .joinToString("") { "&tr=$it" }
 
 // Not private: called from the class, and lint forbids synthetic accessors.
 internal fun parseMagnet(magnet: String): AddTorrentParams =
