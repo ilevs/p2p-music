@@ -2,7 +2,7 @@
 # Chaos step 1: Android's own monkey taps, swipes, rotates, presses back and home in the app at random, in rounds
 # of fixed seeds (found failures stay found) and one new seed per run. Counts crashes, ANRs and a screen that no
 # longer answers. Usage: chaos-monkey.sh <apk> [seed...]
-# Replay a failure locally: adb shell monkey -p io.github.ilevs.peerlude -s <seed> --throttle 100 ... (printed below).
+# A failure prints its replay command, the same monkey line with its seed.
 set -u
 apk="$1"; shift
 package=io.github.ilevs.peerlude
