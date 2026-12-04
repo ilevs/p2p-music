@@ -542,7 +542,14 @@ internal fun MutableStateFlow<CatalogState>.showSources(
     found: List<SearchResult>,
 ) = update {
     // Soulseek folders and Internet Archive items found before the trackers answered stay.
-    val others = if (it.sourcesOf == album.id) it.sources.filter { s -> s.source == SOULSEEK || s.source == ARCHIVE } else emptyList()
+    val others =
+        if (it.sourcesOf ==
+            album.id
+        ) {
+            it.sources.filter { s -> s.source == SOULSEEK || s.source == ARCHIVE }
+        } else {
+            emptyList()
+        }
     val sources = listOf(AutoSource) + rankTorrents(album, found) + others
     it.copy(sourcesOf = album.id, sources = ranked(sources, it.starts))
 }

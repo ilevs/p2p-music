@@ -69,6 +69,7 @@ import io.github.ilevs.peerlude.playback.TorrentDataSource
 import io.github.ilevs.peerlude.playback.Waveforms
 import io.github.ilevs.peerlude.search.AllSources
 import io.github.ilevs.peerlude.search.Cardigann
+import io.github.ilevs.peerlude.search.InternetArchive
 import io.github.ilevs.peerlude.search.Knaben
 import io.github.ilevs.peerlude.search.NnmClub
 import io.github.ilevs.peerlude.search.ProxySettings
@@ -77,7 +78,6 @@ import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.TorrentsCsv
 import io.github.ilevs.peerlude.search.fetchBestTrackers
 import io.github.ilevs.peerlude.search.parseTrackerList
-import io.github.ilevs.peerlude.search.InternetArchive
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import io.github.ilevs.peerlude.ui.album
 import kotlinx.coroutines.CoroutineDispatcher

@@ -41,8 +41,14 @@ class InternetArchive(
                     "q",
                     "mediatype:audio AND creator:(${terms(artist)}) AND title:(${terms(title)}) " +
                         "AND -access-restricted-item:true",
-                ).apply { listOf("identifier", "title", "creator", "item_size").forEach { addQueryParameter("fl[]", it) } }
-                .addQueryParameter("sort[]", "downloads desc")
+                ).apply {
+                    listOf(
+                        "identifier",
+                        "title",
+                        "creator",
+                        "item_size",
+                    ).forEach { addQueryParameter("fl[]", it) }
+                }.addQueryParameter("sort[]", "downloads desc")
                 .addQueryParameter("rows", MAX_ITEMS.toString())
                 .addQueryParameter("output", "json")
                 .build()
@@ -51,8 +57,22 @@ class InternetArchive(
 
     /** The tracks of the item [id] in its best format, playable over HTTP; none when it has no free audio. */
     fun files(id: String): List<AudioFile> {
-        val download = baseUrl.newBuilder().addPathSegment("download").addPathSegment(id).build()
-        return parseArchiveFiles(get(baseUrl.newBuilder().addPathSegment("metadata").addPathSegment(id).build()), download)
+        val download =
+            baseUrl
+                .newBuilder()
+                .addPathSegment("download")
+                .addPathSegment(id)
+                .build()
+        return parseArchiveFiles(
+            get(
+                baseUrl
+                    .newBuilder()
+                    .addPathSegment("metadata")
+                    .addPathSegment(id)
+                    .build(),
+            ),
+            download,
+        )
     }
 
     /** Fetches the first [bytes] of the file at [url], as the player would to start it; throws when it can't. */
@@ -60,7 +80,12 @@ class InternetArchive(
         url: String,
         bytes: Long,
     ) {
-        val request = Request.Builder().url(url).header("Range", "bytes=0-${bytes - 1}").build()
+        val request =
+            Request
+                .Builder()
+                .url(url)
+                .header("Range", "bytes=0-${bytes - 1}")
+                .build()
         client().newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("$ARCHIVE: HTTP ${response.code}")
             // archive.org honours Range (206), so this is the opening only.
@@ -75,10 +100,10 @@ class InternetArchive(
         }
 }
 
-private fun terms(text: String) = text.replace(QuerySyntax, " ").trim()
+internal fun terms(text: String) = text.replace(QuerySyntax, " ").trim()
 
 // A field archive.org gives as a string or, when there are several, as an array.
-private fun JSONObject.text(name: String): String =
+private fun JSONObject.field(name: String): String =
     when (val value = opt(name)) {
         is JSONArray -> (0 until value.length()).joinToString(", ") { value.optString(it) }
         null -> ""
@@ -91,7 +116,7 @@ internal fun parseArchiveSearch(json: String): List<SearchResult> {
         val doc = docs.getJSONObject(i)
         SearchResult(
             id = doc.getString("identifier"),
-            title = listOf(doc.text("creator"), doc.text("title")).filter(String::isNotEmpty).joinToString(" - "),
+            title = listOf(doc.field("creator"), doc.field("title")).filter(String::isNotEmpty).joinToString(" - "),
             category = "",
             sizeBytes = doc.optLong("item_size"),
             seeds = 0,
@@ -107,18 +132,20 @@ internal fun parseArchiveFiles(
     download: HttpUrl,
 ): List<AudioFile> {
     val item = JSONObject(json)
-    if (item.optBoolean("is_dark") || item.optJSONObject("metadata")?.text("access-restricted-item") == "true") {
-        return emptyList()
-    }
-    val all = item.optJSONArray("files") ?: return emptyList()
-    val files = (0 until all.length()).map(all::getJSONObject).filter { it.text("private") != "true" }
-    val format = Formats.firstOrNull { format -> files.any { it.text("format") == format } } ?: return emptyList()
+    val restricted =
+        item.optBoolean("is_dark") || item.optJSONObject("metadata")?.field("access-restricted-item") == "true"
+    val all = item.optJSONArray("files")?.takeUnless { restricted } ?: JSONArray()
+    val files = (0 until all.length()).map(all::getJSONObject).filter { it.field("private") != "true" }
+    val format = Formats.firstOrNull { format -> files.any { it.field("format") == format } }
     return files
-        .filter { it.text("format") == format }
-        .sortedWith(compareBy({ it.text("track").substringBefore('/').toIntOrNull() ?: Int.MAX_VALUE }, { it.text("name") }))
+        .filter { it.field("format") == format }
+        .sortedWith(compareBy({ trackNumber(it) }, { it.field("name") }))
         .mapIndexed { i, file ->
-            val name = file.text("name")
+            val name = file.field("name")
             val url = download.newBuilder().addPathSegments(name).build()
-            AudioFile(i, name, file.text("size").toLongOrNull() ?: 0, url.toString())
+            AudioFile(i, name, file.field("size").toLongOrNull() ?: 0, url.toString())
         }
 }
+
+// "01", or "2/36" for track 2 of 36; files without one go last.
+private fun trackNumber(file: JSONObject) = file.field("track").substringBefore('/').toIntOrNull() ?: Int.MAX_VALUE

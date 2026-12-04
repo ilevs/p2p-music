@@ -43,7 +43,10 @@ class InternetArchiveTest {
         val files = archive.files("ghosts")
 
         assertEquals("/metadata/ghosts", server.takeRequest().requestUrl!!.encodedPath)
-        assertEquals(listOf("CD1/01 Ghosts I.flac", "CD1/02 Ghosts II.flac", "10 Ghosts #10.flac"), files.map { it.name })
+        assertEquals(
+            listOf("CD1/01 Ghosts I.flac", "CD1/02 Ghosts II.flac", "10 Ghosts #10.flac"),
+            files.map { it.name },
+        )
         assertEquals(listOf(0, 1, 2), files.map { it.index })
         assertEquals(server.url("/download/ghosts/CD1/01%20Ghosts%20I.flac").toString(), files[0].uri)
         assertEquals(server.url("/download/ghosts/10%20Ghosts%20%2310.flac").toString(), files[2].uri)
@@ -74,7 +77,8 @@ class InternetArchiveTest {
         val SEARCH =
             """
             {"response":{"numFound":2,"docs":[
-              {"identifier":"ghosts","title":"Ghosts I-IV","creator":["Nine Inch Nails","Trent Reznor"],"item_size":1000},
+              {"identifier":"ghosts","title":"Ghosts I-IV","creator":["Nine Inch Nails","Trent Reznor"],
+               "item_size":1000},
               {"identifier":"slip","title":"The Slip","creator":"Nine Inch Nails"}
             ]}}
             """.trimIndent()

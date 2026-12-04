@@ -22,7 +22,8 @@ class ArchiveRaceTest {
     private val album = Album("a", "Ghosts I-IV", "Nine Inch Nails", "2008")
     private val state = MutableStateFlow(CatalogState())
     private val server = MockWebServer().apply { start() }
-    private val archive = InternetArchive({ OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build() }, server.url("/"))
+    private val archive =
+        InternetArchive({ OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build() }, server.url("/"))
 
     @After
     fun tearDown() {
@@ -46,7 +47,8 @@ class ArchiveRaceTest {
 
     @Test
     fun aSlowArchiveDoesNotHoldBackAFasterSource() {
-        server.dispatcher = archiveWith { MockResponse().setResponseCode(206).setBody("opening").setBodyDelay(1, TimeUnit.SECONDS) }
+        server.dispatcher =
+            archiveWith { MockResponse().setResponseCode(206).setBody("opening").setBodyDelay(1, TimeUnit.SECONDS) }
         val race = SourceRace(album, state) { false }
         val peer = SearchResult("peer", "peer", "", 0, 0, 0, source = "peer")
         race.raceArchive(archive)

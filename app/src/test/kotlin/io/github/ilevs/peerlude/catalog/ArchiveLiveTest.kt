@@ -29,7 +29,12 @@ class ArchiveLiveTest {
                                     .search(album.artist, album.title)
                                     .filter { namesAlbum(album, it) }
                                     .take(3)
-                                    .firstNotNullOfOrNull { item -> archive.files(item.id).takeIf { it.isNotEmpty() }?.let { item to it } }
+                                    .firstNotNullOfOrNull { item ->
+                                        archive.files(item.id).takeIf { it.isNotEmpty() }?.let {
+                                            item to
+                                                it
+                                        }
+                                    }
                                     ?: error("no item with free audio")
                             archive.opening(checkNotNull(item.second[0].uri), 1L shl 20)
                             "${item.first.id} ${item.second.size} × ${item.second[0].name.substringAfterLast('.')}"
