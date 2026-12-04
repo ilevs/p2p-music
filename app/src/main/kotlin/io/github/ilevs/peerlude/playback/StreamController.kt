@@ -159,7 +159,11 @@ class StreamController(
 
     /** Whether the current track sounded already in this run: a stall or a seek in it is not a first wait. */
     val currentSounded: Boolean
-        get() = player.currentMediaItem?.mediaId?.let(::parseTorrentUri)?.let(sounded::contains) == true
+        get() =
+            player.currentMediaItem
+                ?.mediaId
+                ?.let(::parseTorrentUri)
+                ?.let(sounded::contains) == true
 
     init {
         player.addListener(
