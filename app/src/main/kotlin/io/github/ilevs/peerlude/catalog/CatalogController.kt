@@ -341,20 +341,23 @@ class CatalogController(
 
     /**
      * Waits for the first of [race]'s sources to send its opening and plays the album from it instead of [shown],
-     * unless that was [shown] itself, a track of [shown] sounds already, or the user picked another source or album
-     * since (the third argument says whether not).
+     * unless that was [shown] itself, a track of [shown] sounds already (or sounded and waits), or the user picked
+     * another source or album since (the third argument says whether not).
      * A track tapped and still waiting starts from the new source. A property, not a function: detekt caps the
      * class's functions.
      */
     private val playFastest: suspend (SourceRace, Lap, () -> Boolean) -> Unit = { race, shown, unchanged ->
         val album = race.album
         val winner = withContext(io) { race.firstStart(START_WAIT_MS) }
+        // A track that sounded and now waits after a seek or a stall keeps its release: a late winner would restart
+        // it from the top (CI, 2026-12-04: the vibe's track went back to 0:00 and stopped).
+        val sounding = stream.playingIndex() != null || stream.currentSounded
         when {
             !unchanged() || stream.state.value.albumId != album.id -> {
                 race.finish(null)
             }
 
-            winner == null || winner.pick == shown.pick || stream.playingIndex() != null -> {
+            winner == null || winner.pick == shown.pick || sounding -> {
                 mutableState.choose(race, shown, settings, soulseekAlbums, stream.engine)
             }
 

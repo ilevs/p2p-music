@@ -157,6 +157,14 @@ class StreamController(
     // Torrent tracks that played in this run: their opening bytes are on disk, so switching back needs no wait.
     private val sounded = ConcurrentHashMap.newKeySet<TorrentRef>()
 
+    /** Whether the current track sounded already in this run: a stall or a seek in it is not a first wait. */
+    val currentSounded: Boolean
+        get() =
+            player.currentMediaItem
+                ?.mediaId
+                ?.let(::parseTorrentUri)
+                ?.let(sounded::contains) == true
+
     init {
         player.addListener(
             object : Player.Listener {
