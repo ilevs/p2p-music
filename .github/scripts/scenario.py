@@ -46,8 +46,12 @@ def check_alive(started):
         return
     print(f"::error::The app's process {started} died during the listening scenario (now «{now}»)")
     print(adb("logcat", "-d", "-b", "crash")[-4000:])
-    events = adb("logcat", "-d", "-b", "events,system")
-    print("\n".join(line for line in events.splitlines() if PACKAGE in line or f" {started} " in line or "lowmemory" in line.lower())[-6000:])
+    # Every line right before the restart, then the system's verdicts on the process at any time.
+    lines = adb("logcat", "-d", "-b", "events,system,main").splitlines()
+    restart = next((i for i, line in enumerate(lines) if f"Start proc {now}:" in line), len(lines))
+    print("\n".join(lines[max(0, restart - 300):restart]))
+    verdicts = re.compile(r"am_kill|am_proc_died|am_crash|am_anr|has died|Killing|lowmemory|lmkd|Force stopping|am_finish_activity|Fatal signal|oom", re.I)
+    print("\n".join(line for line in lines if verdicts.search(line) and (PACKAGE in line or str(started) in line)))
     sys.exit(1)
 
 
