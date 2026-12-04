@@ -156,6 +156,8 @@ Every warning fails the build.
   (including 16 KB memory pages) and walks the real user path: search, open an album, tap a
   track, hear sound. Each step prints `METRIC name=value` lines (for example `launch_to_sound_s`)
   into the job summary, and a change made for speed reports its numbers before and after.
+  Its `chaos` job lets Android's monkey tap the app at random on Android 8.1 and 17 and counts
+  crashes, ANRs and a stuck screen (`chaos_crashes`, `chaos_anrs`, `chaos_stuck_ui`).
 - `release.yml` publishes a GitHub Release `v0.1.<run number>` on every push to `main`.
 
 <details>
