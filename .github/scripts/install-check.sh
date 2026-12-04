@@ -753,7 +753,11 @@ adb shell cat /sdcard/ui.xml > ui.xml
 # setting $switched and $last_sound. The track before must play on meanwhile: half a minute of silence fails,
 # or with $2 = soft only warns (live Soulseek users can stop sending mid-switch, which no app can prevent).
 switch_source() {
-  python3 "$here/tap.py" "=$1" || fail "No release $1 in the source menu"
+  # Soulseek folders often share a title ("The Dark Side of the Moon"): tap the one not playing now, as
+  # menu_source picked it. The first match could be the current one, disabled, which leaves the menu open.
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  python3 "$here/tap.py" "=$1" "$(menu_index "$1")" || fail "No release $1 in the source menu"
   switched=$(date +%s)
   last_sound=$switched
   replaced=
@@ -798,6 +802,15 @@ for title, details in zip(texts, texts[1:]):
     if sys.argv[2] in details and not details.startswith("Сейчас") and title not in tried:
         print(title)
         break
+PY
+}
+# Which of the menu's sources titled <title> (from 0) is the first not playing now, for tap.py.
+menu_index() {
+  python3 - ui.xml "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
+same = [details for title, details in zip(texts, texts[1:]) if title == sys.argv[2]]
+print(next((i for i, details in enumerate(same) if not details.startswith("Сейчас")), 0))
 PY
 }
 # Then another release of the same album from the player's source menu, as a user whose release is slow or in

@@ -21,11 +21,34 @@ HOP_PAUSE_S = 2
 SOUND_WAIT_S = 90
 LIST_WAIT_S = 30
 # Texts of the search screen itself, which can stand right before a row's "artist" line.
+PACKAGE = "io.github.ilevs.peerlude"
 UI_TEXTS = ["Что послушать?", "Любимый исполнитель", "Альбом, который давно хотели", "Или вставьте ссылку от друга", "Найти", "Топ", "Альбомы", "Исполнители", "Исполнитель", "Раздачи", "Мои альбомы"]
 
 
 def adb(*args):
     return subprocess.run(["adb", *args], check=False, capture_output=True, text=True).stdout
+
+
+def pid():
+    return adb("shell", "pidof", PACKAGE).strip()
+
+
+def clear_log():
+    # The main buffer only: the crash buffer must keep why the app died, if it did.
+    adb("logcat", "-b", "main", "-c")
+
+
+def check_alive(started):
+    """Fails the scenario, saying why, once the app's process is not the one it began with: the screen then shows
+    the launcher, and every later tap lands on other apps."""
+    now = pid()
+    if now == started:
+        return
+    print(f"::error::The app's process {started} died during the listening scenario (now «{now}»)")
+    print(adb("logcat", "-d", "-b", "crash")[-4000:])
+    events = adb("logcat", "-d", "-b", "events,system")
+    print("\n".join(line for line in events.splitlines() if PACKAGE in line or f" {started} " in line or "lowmemory" in line.lower())[-6000:])
+    sys.exit(1)
 
 
 def nodes():
@@ -125,7 +148,7 @@ def wait_sound(title):
     return None
 
 
-def listen_in_turn():
+def listen_in_turn(process):
     """Plays ALBUMS_PER_ARTIST albums of each artist in turn; returns the albums that played, by artist."""
     started = time.time()
     times, tried, played = [], 0, {}
@@ -135,11 +158,12 @@ def listen_in_turn():
         for title in titles:
             tried += 1
             tap("Поиск", exact=True)
-            adb("logcat", "-c")
+            clear_log()
             if not tap(title, exact=True):
                 print(f"  no row «{title}»")
                 continue
             seconds = wait_sound(title)
+            check_alive(process)
             print(f"  «{title}»: " + (f"sound in {seconds:.0f} s, release «{opened_name(title)}»" if seconds else "no sound"))
             if seconds is not None:
                 times.append(seconds)
@@ -162,14 +186,14 @@ def come_back(played):
     started = time.time()
     search(artist)
     tap("Поиск", exact=True)
-    adb("logcat", "-c")
+    clear_log()
     tapped = time.time()
     seconds = wait_sound(title) if tap(title, exact=True) else None
     print(f"Back to «{title}»: search {tapped - started:.0f} s")
     print(f"METRIC return_to_album_sound_s={seconds:.0f}" if seconds is not None else "METRIC return_to_album_sound_s=none")
 
 
-def hop_quickly(played):
+def hop_quickly(played, process):
     """Taps two albums that played, of one artist, back and forth HOPS times HOP_PAUSE_S apart; the last one tapped
     must be the one that plays."""
     artist = next((a for a in ARTISTS if len(played.get(a, [])) >= 2), None)
@@ -179,10 +203,11 @@ def hop_quickly(played):
         return True
     search(artist)
     titles = [played[artist][i % 2] for i in range(HOPS)]
-    adb("logcat", "-c")
+    clear_log()
     for title in titles:
         tap("Поиск", exact=True)
-        tap(title, exact=True)
+        if not tap(title, exact=True):
+            print(f"Quick hops: no row «{title}» to tap")
         last_tap = time.time()
         time.sleep(HOP_PAUSE_S)
     last = titles[-1]
@@ -192,6 +217,7 @@ def hop_quickly(played):
         time.sleep(1)
     time.sleep(5)
     right = shows(last)
+    check_alive(process)
     # From the last tap, as the user feels it.
     seconds = time.time() - last_tap if right and wait_sound(last) is not None else None
     print(adb("logcat", "-d", "-s", "peerlude:I")[-3000:])
@@ -202,7 +228,9 @@ def hop_quickly(played):
 
 
 if __name__ == "__main__":
-    heard = listen_in_turn()
-    right = hop_quickly(heard)
+    app = pid()
+    heard = listen_in_turn(app)
+    right = hop_quickly(heard, app)
     come_back(heard)
+    check_alive(app)
     sys.exit(0 if right else 1)
