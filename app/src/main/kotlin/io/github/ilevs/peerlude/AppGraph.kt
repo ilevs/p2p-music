@@ -77,6 +77,7 @@ import io.github.ilevs.peerlude.search.SearchController
 import io.github.ilevs.peerlude.search.TorrentsCsv
 import io.github.ilevs.peerlude.search.fetchBestTrackers
 import io.github.ilevs.peerlude.search.parseTrackerList
+import io.github.ilevs.peerlude.search.InternetArchive
 import io.github.ilevs.peerlude.search.trackerHttpClient
 import io.github.ilevs.peerlude.ui.album
 import kotlinx.coroutines.CoroutineDispatcher
@@ -275,6 +276,8 @@ class AppGraph(
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             findTracks = deezer::searchTracks,
             seen = SeenIndex(context.getSharedPreferences("seen", Context.MODE_PRIVATE)),
+            // Direct, as the player streams its files.
+            archive = InternetArchive({ catalogClient }),
         )
     val lyrics = LrcLib(catalogClient)
 

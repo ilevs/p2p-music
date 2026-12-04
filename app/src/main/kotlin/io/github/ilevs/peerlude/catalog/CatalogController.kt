@@ -16,6 +16,8 @@ import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.listAudio
 import io.github.ilevs.peerlude.playback.playingIndex
 import io.github.ilevs.peerlude.playback.torrentAlbum
+import io.github.ilevs.peerlude.search.ARCHIVE
+import io.github.ilevs.peerlude.search.InternetArchive
 import io.github.ilevs.peerlude.search.SOULSEEK
 import io.github.ilevs.peerlude.search.SearchResult
 import io.github.ilevs.peerlude.search.TorrentSource
@@ -126,6 +128,8 @@ class CatalogController(
     private val findTracks: (String) -> List<FoundTrack> = { emptyList() },
     /** What the search showed before, found again as the user types; none when null. */
     private val seen: SeenIndex? = null,
+    /** Free audio on archive.org, raced with the trackers and Soulseek; none when null. */
+    private val archive: InternetArchive? = null,
 ) {
     private val mutableState =
         MutableStateFlow(
@@ -148,7 +152,7 @@ class CatalogController(
             ?.let(source::magnet)
     }
 
-    // Soulseek albums raced in this run, by catalog id: their files keep downloading, so going back needs no race.
+    // Soulseek (and Internet Archive) albums raced in this run, by catalog id: going back needs no race.
     private val soulseekAlbums = ConcurrentHashMap<String, OpenedAlbum>()
 
     // Counts the user's picks of an album or a source, so a race does not override a later one.
@@ -330,6 +334,7 @@ class CatalogController(
             race.raceSaved(stream.engine, SearchResult(it.hash, album.title, "", 0, 0, 0))
         }
         race.raceTrackers(searches, source, stream.engine)
+        archive?.let(race::raceArchive)
         val user = settings.load()
         val raced = soulseekAlbums[album.id]
         if (raced != null) {
@@ -396,7 +401,11 @@ class CatalogController(
         stream.openAlbum(album.coverUrl, album.id, album.artist, album.title, track, kept) {
             val folder = state.value.folders[pick.id]
             val opened =
-                if (folder != null) {
+                if (pick.source == ARCHIVE) {
+                    val files = checkNotNull(archive).files(pick.id)
+                    if (files.isEmpty()) throw IOException(text(R.string.album_not_in_release, pick.title, album.title))
+                    OpenedAlbum(null, album.title, files)
+                } else if (folder != null) {
                     soulseekAlbums.getOrPut(pick.id) { openFolder(stream.soulseek, listOf(folder), pick.title) }
                 } else if (pick == AutoSource) {
                     val race = SourceRace(album, mutableState) { stream.state.value.albumId != album.id }
@@ -424,6 +433,8 @@ class CatalogController(
             if (state.value.sourcesOf != album.id) {
                 val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
                 mutableState.showSources(album, found.getOrDefault(emptyList()))
+                val items = withContext(io) { runCatching { archive?.search(album.artist, album.title) } }
+                mutableState.showOthers(album, items.getOrNull().orEmpty().filter { namesAlbum(album, it) })
             }
             val shared = withContext(io) { runCatching { findFolders(stream.soulseek, settings.load(), album) } }
             if (state.value.sourcesOf == album.id) mutableState.showFolders(album, shared.getOrDefault(emptyList()))
@@ -530,8 +541,9 @@ internal fun MutableStateFlow<CatalogState>.showSources(
     album: Album,
     found: List<SearchResult>,
 ) = update {
-    val soulseek = if (it.sourcesOf == album.id) it.sources.filter { s -> s.source == SOULSEEK } else emptyList()
-    val sources = listOf(AutoSource) + rankTorrents(album, found) + soulseek
+    // Soulseek folders and Internet Archive items found before the trackers answered stay.
+    val others = if (it.sourcesOf == album.id) it.sources.filter { s -> s.source == SOULSEEK || s.source == ARCHIVE } else emptyList()
+    val sources = listOf(AutoSource) + rankTorrents(album, found) + others
     it.copy(sourcesOf = album.id, sources = ranked(sources, it.starts))
 }
 

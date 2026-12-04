@@ -509,7 +509,7 @@ internal fun prefetchTrack(
     stop: () -> Boolean,
 ): Boolean {
     val first = album.files.getOrNull(index) ?: album.files.firstOrNull()
-    // Soulseek files: the race already got their opening bytes.
+    // Soulseek and Internet Archive files: the race already got their opening bytes.
     val hash = album.hash
     if (hash == null || first == null) return true
     val started = SystemClock.elapsedRealtime()
