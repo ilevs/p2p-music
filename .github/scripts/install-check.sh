@@ -44,6 +44,9 @@ if ! adb install -r "$apk"; then
   exit 1
 fi
 
+# For the voice search step, while the emulator has room: the downloads fill it up later (API 36, 2026-12-04).
+adb install -r voice-stub.apk || { echo "::error::The speech recognizer stub does not install"; exit 1; }
+
 # The app list as the user sees it, to check the launcher icon by eye.
 read -r w h < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
 adb shell input keyevent KEYCODE_HOME; sleep 3
@@ -1474,9 +1477,8 @@ echo "::endgroup::"
 echo "::group::Search by voice"
 # Google images have one (Speech Services), which cannot hear the emulator: set aside so no chooser comes up.
 recognizers="$(adb shell cmd package query-activities -a android.speech.action.RECOGNIZE_SPEECH |
-  grep -oE 'packageName=[^ ]+' | sed 's/packageName=//' | sort -u | tr -d '\r')"
+  grep -oE 'packageName=[^ ]+' | sed 's/packageName=//' | tr -d '\r' | grep -vx io.github.ilevs.peerlude.voicestub | sort -u)"
 for p in $recognizers; do adb shell pm disable-user --user 0 "$p" > /dev/null || echo "::warning::Cannot disable $p"; done
-adb install -r voice-stub.apk || fail "The speech recognizer stub does not install"
 python3 "$here/tap.py" "=Поиск" || fail "No search tab"
 adb logcat -c
 python3 "$here/tap.py" "Голосовой поиск" || fail "No voice search button beside the search field"
