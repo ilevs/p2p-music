@@ -197,3 +197,48 @@ jobs:
         run: |
           sudo apt-get install -y imagemagick > /dev/null
           for f in screen-*.png; do echo "SCREEN $f base64: $(convert "$f" -resize 480x -quality 60 jpg:- | base64 -w0)"; done
+
+  # Chaos step 1: the monkey taps at random, as an impatient user does, and the job counts crashes, ANRs and a
+  # screen that stops answering (METRIC chaos_*). Slowest head unit and newest phone.
+  chaos:
+    name: Chaos monkey (API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: '27', target: default }
+          - { api: '37.0', target: google_apis }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Monkey in the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          disable-animations: true
+          script: bash .github/scripts/chaos-monkey.sh app-universal-release.apk
+
+      - name: Upload monkey logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-${{ matrix.api }}
+          path: |
+            monkey-*.txt
+            screen-*.png
+          if-no-files-found: ignore
