@@ -18,6 +18,8 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 
+private const val PLATFORM_ID = "receiver-0"
+
 /**
  * A Cast device on the CI machine, as a Chromecast or an Android TV behaves on the wire: TLS with a certificate
  * no public CA signed, a virtual connection before anything else, the Default Media Receiver started by LAUNCH,
@@ -136,13 +138,26 @@ class FakeCastReceiverTest {
     }
 }
 
-/** Speaks the receiver's side of Cast v2 for one sender. */
-private class FakeCastDevice(
-    private val failsAsIdle: Boolean,
-    private var silentStatusRequests: Int,
-    private val ignoresLaunch: Boolean,
-    private val dropsLaunchAfterStop: Boolean,
+/** Speaks the receiver's side of Cast v2 for one sender, and fails as a TV does when asked to. */
+internal class FakeCastDevice(
+    private val failsAsIdle: Boolean = false,
+    private var silentStatusRequests: Int = 0,
+    private val ignoresLaunch: Boolean = false,
+    private val dropsLaunchAfterStop: Boolean = false,
 ) {
+    @Volatile
+    private var current: Socket? = null
+
+    @Volatile
+    private var currentOutput: DataOutputStream? = null
+
+    @Volatile
+    private var loadedOn: Socket? = null
+
+    // Switched off or out of the Wi-Fi with the socket left open: answers nothing until connected again.
+    @Volatile
+    var isSilent = false
+
     @Volatile
     private var hasApp = true
 
@@ -172,9 +187,35 @@ private class FakeCastDevice(
 
     fun close() = server.close()
 
+    /** The receiver plays what the last LOAD gave it, on the live connection. */
+    val isPlaying get() = current.let { it != null && it === loadedOn && !it.isClosed } && !isSilent && hasApp
+
+    fun dropConnection() = current?.close()
+
+    /** Someone closes the player with the TV's remote: the TV tells the sender its app is gone. */
+    fun closePlayer() {
+        hasApp = false
+        val output = currentOutput ?: return
+        val status = "{\"type\":\"RECEIVER_STATUS\",\"requestId\":0,\"status\":{}}"
+        write(output, CastMessage(PLATFORM_ID, "sender-0", "urn:x-cast:com.google.cast.receiver", status))
+    }
+
+    private fun write(
+        output: DataOutputStream,
+        message: CastMessage,
+    ) = synchronized(output) {
+        val reply = encodeCastMessage(message)
+        output.writeInt(reply.size)
+        output.write(reply)
+        output.flush()
+    }
+
     private fun talk(socket: Socket) {
         val input = DataInputStream(socket.getInputStream())
         val output = DataOutputStream(socket.getOutputStream())
+        current = socket
+        currentOutput = output
+        isSilent = false
         while (true) {
             val bytes = ByteArray(input.readInt())
             input.readFully(bytes)
@@ -182,11 +223,10 @@ private class FakeCastDevice(
             val json = JSONObject(message.payload)
             val type = json.getString("type")
             if (type != "PING" && type != "GET_STATUS") synchronized(received) { received += type }
-            val answer = answer(message, json) ?: continue
-            val reply = encodeCastMessage(CastMessage(message.destination, message.source, message.namespace, answer))
-            output.writeInt(reply.size)
-            output.write(reply)
-            output.flush()
+            // A STOP that comes late on a connection already replaced must not stop the new receiver.
+            val isLateStop = type == "STOP" && socket !== current
+            val answer = (if (isLateStop) null else answer(message, json))?.takeUnless { isSilent } ?: continue
+            write(output, CastMessage(message.destination, message.source, message.namespace, answer))
         }
     }
 
@@ -221,6 +261,7 @@ private class FakeCastDevice(
                 check(silentStatusRequests == 0) { "LOAD before the receiver app answered" }
                 val content = json.getJSONObject("media")
                 val fetched = fetch(content.getString("contentId"), content.getString("contentType"))
+                if (fetched) loadedOn = current
                 if (fetched && failsAsIdle) {
                     "{\"type\":\"MEDIA_STATUS\",\"requestId\":${json.getInt("requestId")}," +
                         "\"status\":[{\"mediaSessionId\":1,\"playerState\":\"IDLE\",\"idleReason\":\"ERROR\"}]}"
