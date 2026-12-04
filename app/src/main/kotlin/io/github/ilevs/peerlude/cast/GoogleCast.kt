@@ -38,6 +38,9 @@ private const val STATUS_RETRY_MS = 1_000L
 private const val LOAD_ANSWER_MS = 20_000L
 private const val NANOS_PER_MS = 1_000_000L
 private const val POLL_MS = 100L
+
+// A TV pings every 5 s and answers each status request; this long without a word, it is gone.
+private const val SILENT_TV_MS = 12_000L
 private const val MS_PER_SECOND = 1_000.0
 private const val METADATA_GENERIC = 0
 private const val METADATA_MUSIC = 3
@@ -79,6 +82,7 @@ class GoogleCastRenderer(
     override val name: String,
     override val host: String,
     private val port: Int,
+    private val silentTvMs: Long = SILENT_TV_MS,
 ) : Renderer {
     override val kind = "Google Cast"
     private var output: DataOutputStream? = null
@@ -101,6 +105,17 @@ class GoogleCastRenderer(
     @Volatile
     private var mediaAnswered = false
 
+    // What plays, loaded again where it was when the connection drops; null once closed.
+    @Volatile
+    private var playing: CastMedia? = null
+
+    // The player was closed on the TV itself (its remote, another app): not ours to start again.
+    @Volatile
+    private var closedOnTv = false
+
+    @Volatile
+    private var heardAt = 0L
+
     // What the TV last said it runs, for the error when the media receiver does not start.
     @Volatile
     private var runningApps = "no answer"
@@ -109,6 +124,8 @@ class GoogleCastRenderer(
         media: CastMedia,
         positionMs: Long,
     ) {
+        playing = media
+        closedOnTv = false
         val transport = transportId ?: launch()
         status = null
         val metadata =
@@ -133,8 +150,8 @@ class GoogleCastRenderer(
         )
         // The receiver answers a LOAD it cannot play (URL out of reach, format it lacks) with LOAD_FAILED; waited
         // for so the user hears why instead of silence. A slow torrent just runs out the wait and plays later.
-        val deadline = nowMs + LOAD_ANSWER_MS
-        while (status == null && loadError == null && nowMs < deadline) Thread.sleep(POLL_MS)
+        // A TV fallen silent is not waited for: the next status request connects again.
+        waitUntil(LOAD_ANSWER_MS) { status != null || loadError != null || nowMs - heardAt > silentTvMs }
         loadError?.let { throw IOException("Cast: $it") }
     }
 
@@ -145,6 +162,16 @@ class GoogleCastRenderer(
     override fun seek(positionMs: Long) = mediaCommand(request("SEEK").put("currentTime", positionMs / MS_PER_SECOND))
 
     override fun positionMs(): Long? {
+        if (closedOnTv) throw IOException("Cast: the player was closed on $name")
+        // A TV switched off or gone from the Wi-Fi may leave the socket open, only silent.
+        if (transportId != null && nowMs - heardAt > silentTvMs) {
+            runCatching { socket?.close() }
+            transportId = null
+        }
+        val media = playing
+        val before = status?.let { it.positionMs + if (it.isPlaying) nowMs - it.atMs else 0L } ?: 0L
+        // The connection dropped (Wi-Fi, the TV asleep): connected again, the same media from where it was.
+        if (transportId == null && media != null) load(media, if (media.isLive) 0L else before)
         // The status request doubles as the heartbeat that keeps the device from dropping the connection.
         send(PLATFORM, NS_HEARTBEAT, JSONObject().put("type", "PING"))
         transportId?.let { send(it, NS_MEDIA, request("GET_STATUS")) }
@@ -153,6 +180,7 @@ class GoogleCastRenderer(
     }
 
     override fun close() {
+        playing = null
         sessionId?.let { runCatching { send(PLATFORM, NS_RECEIVER, request("STOP").put("sessionId", it)) } }
         runCatching { socket?.close() }
         // The next load starts the receiver again instead of sending to the stopped one.
@@ -176,11 +204,13 @@ class GoogleCastRenderer(
         socket = connected
         output = DataOutputStream(connected.outputStream)
         val input = DataInputStream(connected.inputStream)
+        heardAt = nowMs
         thread(isDaemon = true) {
             runCatching {
                 while (true) {
                     val bytes = ByteArray(input.readInt())
                     input.readFully(bytes)
+                    heardAt = nowMs
                     onMessage(decodeCastMessage(bytes))
                 }
             }
@@ -222,6 +252,7 @@ class GoogleCastRenderer(
             "RECEIVER_STATUS" -> {
                 runningApps = json.optJSONObject("status")?.optJSONArray("applications")?.toString() ?: "no app"
                 val app = defaultReceiver(json)
+                if (app == null && transportId != null) closedOnTv = true
                 transportId = app?.optString("transportId")
                 sessionId = app?.optString("sessionId")
             }

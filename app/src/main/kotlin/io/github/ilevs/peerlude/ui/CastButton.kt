@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.ilevs.peerlude.R
 import io.github.ilevs.peerlude.cast.CastController
+import io.github.ilevs.peerlude.cast.isSame
 
 /** Opens the list of TVs to play on; highlighted while a TV plays. */
 @Composable
@@ -82,7 +83,7 @@ private fun CastDialog(
                     onDismiss()
                 }
                 devices.forEach { device ->
-                    Choice(device.name, playingHere(active == device) ?: device.kind) {
+                    Choice(device.name, playingHere(isSame(active, device)) ?: device.kind) {
                         cast.connect(device)
                         onDismiss()
                     }

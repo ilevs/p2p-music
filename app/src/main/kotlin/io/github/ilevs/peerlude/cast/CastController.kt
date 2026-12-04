@@ -31,6 +31,7 @@ private const val MAX_DRIFT_MS = 3_000L
 // A TV reports the previous track's position for a moment after a new one is loaded.
 private const val SETTLE_MS = 4_000L
 private const val NO_SOUND_MS = 30_000L
+private const val MAX_FAILURES = 3
 private const val PLAYABLE_BYTES = 1_000_000L
 private const val BYTES_PER_KB = 1_000L
 
@@ -147,6 +148,8 @@ class CastController(
     }
 
     fun connect(renderer: Renderer) {
+        // The TV playing, tapped again in a list found anew: it goes on, not restarted.
+        if (isSame(mutableActive.value, renderer)) return
         disconnect()
         mutableActive.value = renderer
         player.volume = 0f
@@ -254,13 +257,17 @@ class CastController(
     }
 
     private suspend fun sync(renderer: Renderer) {
+        var failures = 0
         while (currentCoroutineContext().isActive) {
             delay(SYNC_INTERVAL_MS)
-            val known = withContext(remote) { runCatching { renderer.positionMs() }.getOrNull() }
+            val answer = withContext(remote) { runCatching { renderer.positionMs() } }
+            failures = if (answer.isFailure) failures + 1 else 0
+            val known = answer.getOrNull()
             val sinceLoad = SystemClock.elapsedRealtime() - loadedAt
             val url = loadedUrl.takeIf { !isSounding && sinceLoad > NO_SOUND_MS }
-            silenceReason(url, url?.let(server::bytesServed))?.let {
-                log.warning("cast: silent, $it")
+            // Silent, out of reach or its player closed: the phone plays again and says why.
+            (lostReason(answer, failures) ?: silenceReason(url, url?.let(server::bytesServed)))?.let {
+                log.warning("cast: lost, $it")
                 mutableError.value = "${renderer.name}: $it"
                 disconnect()
                 return
@@ -335,3 +342,15 @@ internal fun silenceReason(
             null
         }
     }
+
+/** Why the TV is given up after [failures] status requests in a row went unanswered, the last one [answer]. */
+internal fun lostReason(
+    answer: Result<*>,
+    failures: Int,
+) = answer.exceptionOrNull()?.takeIf { failures >= MAX_FAILURES }?.let { it.message ?: "$it" }
+
+/** One TV, though found again as a new object by the next search. */
+internal fun isSame(
+    one: Renderer?,
+    other: Renderer,
+) = one != null && one.host == other.host && one.kind == other.kind
