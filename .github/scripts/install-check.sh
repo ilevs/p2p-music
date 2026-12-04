@@ -1377,7 +1377,11 @@ vibe_album() {
 }
 album="$(vibe_album)"
 [ -n "$album" ] || fail "The vibe logged no album it plays"
+# The full player names the artist even while the track waits for data, when the bar shows the loading line
+# instead (vibe-end.py may leave the track waiting near its end on a slow swarm).
+python3 "$here/tap.py" "Открыть плеер" > /dev/null
 check_metadata "${album%% — *}" "${album#* — }" "Vibe"
+python3 "$here/tap.py" "Свернуть плеер" > /dev/null
 adb exec-out screencap -p > screen-vibe.png
 frame_cost vibe_playing
 # The aura moving to the music, for the PR and the owner: 8 s of the screen, printed like the screenshots.
