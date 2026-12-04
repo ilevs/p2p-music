@@ -22,14 +22,16 @@ private val steps =
         "Wi-Fi drops",
         "the TV falls silent",
         "the player closed on the TV",
+        "the TV switched off",
+        "another TV picked",
         "nothing",
     )
 
 /**
  * What a careless user and a flaky TV do to a cast, in random order: play, pause and seek at once, karaoke on and
- * off, the same track tapped twice, while the Wi-Fi drops, the TV falls silent or someone closes the player with
- * the TV's remote. After every step the TV plays again by itself, or the phone hears why it cannot. CI tested one
- * careful path while the TV kept dropping for the owner.
+ * off, the same track tapped twice, another TV picked mid-track, while the Wi-Fi drops, the TV falls silent, is
+ * switched off or someone closes the player with the TV's remote. After every step the TV plays again by itself,
+ * or the phone hears why it cannot. CI tested one careful path while the TV kept dropping for the owner.
  */
 class CastChaosTest {
     private val track = ByteArray(200_000) { it.toByte() }
@@ -51,8 +53,8 @@ class CastChaosTest {
         var worstMs = 0L
         for (seed in 1..SEEDS) {
             val random = Random(seed)
-            val device = FakeCastDevice().also { devices += it }
-            val renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port, SILENT_TV_MS)
+            var device = FakeCastDevice().also { devices += it }
+            var renderer = GoogleCastRenderer("Fake TV", "127.0.0.1", device.port, SILENT_TV_MS)
             renderer.load(audio, 0)
             val done = mutableListOf<String>()
             repeat(STEPS) {
@@ -99,6 +101,22 @@ class CastChaosTest {
                         // The user picks the TV again.
                         renderer.load(audio, 0)
                     }
+
+                    "the TV switched off" -> {
+                        device.close()
+                        device.dropConnection()
+                        assertTrue("seed $seed: no reason after $done", saysWhy(renderer))
+                    }
+                }
+                // Off, or another TV tapped in the list: the user picks a TV that is on, and the old one stops.
+                if (step == "the TV switched off" || step == "another TV picked") {
+                    val old = device
+                    renderer.close()
+                    device = FakeCastDevice().also { devices += it }
+                    renderer = GoogleCastRenderer("Other TV", "127.0.0.1", device.port, SILENT_TV_MS)
+                    renderer.load(audio, 0)
+                    waitUntil(RECOVERY_MS) { !old.isPlaying }
+                    assertTrue("seed $seed: the old TV still plays after $done", !old.isPlaying)
                 }
                 assertTrue("seed $seed: the TV does not play after $done", plays(renderer, device))
                 worstMs = maxOf(worstMs, (System.nanoTime() - started) / NANOS_PER_MS)
