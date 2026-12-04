@@ -116,7 +116,7 @@ internal fun parseArchiveSearch(json: String): List<SearchResult> {
         val doc = docs.getJSONObject(i)
         SearchResult(
             id = doc.getString("identifier"),
-            title = listOf(doc.field("creator"), doc.field("title")).filter(String::isNotEmpty).joinToString(" - "),
+            title = archiveTitle(doc.field("creator"), doc.field("title")),
             category = "",
             sizeBytes = doc.optLong("item_size"),
             seeds = 0,
@@ -149,3 +149,9 @@ internal fun parseArchiveFiles(
 
 // "01", or "2/36" for track 2 of 36; files without one go last.
 private fun trackNumber(file: JSONObject) = file.field("track").substringBefore('/').toIntOrNull() ?: Int.MAX_VALUE
+
+// "Creator - Title", unless the title names its creator already, as uploads often do.
+private fun archiveTitle(
+    creator: String,
+    title: String,
+) = if (creator.isEmpty() || title.contains(creator, ignoreCase = true)) title else "$creator - $title"

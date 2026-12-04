@@ -32,6 +32,8 @@ class InternetArchiveTest {
         )
         assertEquals(listOf("ghosts", "slip"), found.map { it.id })
         assertEquals("Nine Inch Nails, Trent Reznor - Ghosts I-IV", found[0].title)
+        // A title that names its creator already is not prefixed again.
+        assertEquals("Nine Inch Nails - The Slip", found[1].title)
         assertEquals(ARCHIVE, found[0].source)
         assertEquals(1_000L, found[0].sizeBytes)
     }
@@ -79,7 +81,7 @@ class InternetArchiveTest {
             {"response":{"numFound":2,"docs":[
               {"identifier":"ghosts","title":"Ghosts I-IV","creator":["Nine Inch Nails","Trent Reznor"],
                "item_size":1000},
-              {"identifier":"slip","title":"The Slip","creator":"Nine Inch Nails"}
+              {"identifier":"slip","title":"Nine Inch Nails - The Slip","creator":"Nine Inch Nails"}
             ]}}
             """.trimIndent()
 

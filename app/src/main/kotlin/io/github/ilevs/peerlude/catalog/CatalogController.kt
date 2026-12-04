@@ -334,7 +334,7 @@ class CatalogController(
             race.raceSaved(stream.engine, SearchResult(it.hash, album.title, "", 0, 0, 0))
         }
         race.raceTrackers(searches, source, stream.engine)
-        archive?.let(race::raceArchive)
+        archive?.let { race.raceArchive(it) { tracklist(album, TRACKS_WAIT_MS) } }
         val user = settings.load()
         val raced = soulseekAlbums[album.id]
         if (raced != null) {

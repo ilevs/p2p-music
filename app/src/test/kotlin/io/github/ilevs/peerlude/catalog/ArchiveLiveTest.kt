@@ -17,27 +17,26 @@ class ArchiveLiveTest {
         assumeTrue("LIVE_TESTS is not set", System.getenv("LIVE_TESTS") == "true")
         val client = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
         val archive = InternetArchive({ client })
-        for ((label, albums) in listOf("set" to SearchCoverageLiveTest.Albums, "free" to Free)) {
+        val tracklists = Tracklists(MusicBrainz(client), ITunes(client), Deezer(client), Discogs(client))
+        for ((label, set) in listOf("set" to SearchCoverageLiveTest.Albums, "free" to Free)) {
+            // Ids of their own: the track lists are kept by album id.
+            val albums = set.map { it.copy(id = "live:${it.artist}/${it.title}") }
             val opens = mutableListOf<Long>()
             val found =
                 albums.filter { album ->
                     val start = System.nanoTime()
                     val outcome =
                         runCatching {
-                            val item =
-                                archive
-                                    .search(album.artist, album.title)
-                                    .filter { namesAlbum(album, it) }
-                                    .take(3)
-                                    .firstNotNullOfOrNull { item ->
-                                        archive.files(item.id).takeIf { it.isNotEmpty() }?.let {
-                                            item to
-                                                it
-                                        }
-                                    }
-                                    ?: error("no item with free audio")
-                            archive.opening(checkNotNull(item.second[0].uri), 1L shl 20)
-                            "${item.first.id} ${item.second.size} × ${item.second[0].name.substringAfterLast('.')}"
+                            val found = archive.search(album.artist, album.title).filter { namesAlbum(album, it) }
+                            val tracks = tracklists.of(album, TRACKS_WAIT_MS)
+                            val lap = archiveAlbum(archive, album, found) { tracks } ?: error("no item holds it")
+                            archive.opening(checkNotNull(lap.opened.files[0].uri), 1L shl 20)
+                            val matched = withTracks(album, tracks, lap.opened).files.count { it.track != null }
+                            val format =
+                                lap.opened.files[0]
+                                    .name
+                                    .substringAfterLast('.')
+                            "${lap.pick.id} ${lap.opened.files.size} × $format, $matched/${tracks.size} tracks"
                         }
                     val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                     outcome
@@ -53,6 +52,8 @@ class ArchiveLiveTest {
     }
 
     private companion object {
+        const val TRACKS_WAIT_MS = 30_000L
+
         // Free releases (Creative Commons, netlabels, live tapes allowed by the band) the archive is known for.
         val Free =
             listOf(
