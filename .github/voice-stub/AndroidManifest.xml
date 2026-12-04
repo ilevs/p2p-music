@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A speech recognizer for the install check, whose emulators have none: it "hears" a fixed query at once. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  package="io.github.ilevs.peerlude.voicestub">
+
+  <application android:label="Voice stub">
+    <activity
+      android:name=".VoiceStub"
+      android:exported="true"
+      android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

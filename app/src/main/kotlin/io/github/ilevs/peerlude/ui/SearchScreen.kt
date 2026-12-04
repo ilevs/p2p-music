@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,8 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,11 +116,18 @@ fun SearchScreen(
             if (searched != query.trim() || catalogState.message != null) find()
         }
     }
+    // Heard words search at once, timed from the recognizer's answer as typing is from the last keystroke.
+    val voice =
+        rememberVoiceSearch {
+            query = it
+            typedAt = System.nanoTime()
+            search()
+        }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchField(query, { query = it }, search)
+        SearchField(query, { query = it }, search, voice)
         KindChips(kind, onKind = { kind = it })
         Status(catalogState.isLoading, catalogState.message)
         // An empty field shows recommendations; a tap on an artist searches their albums.
@@ -134,16 +152,44 @@ fun SearchScreen(
     }
 }
 
-/** The search field, whose hints take turns: music first, a friend's link among them. */
+/**
+ * The search field, whose hints take turns: music first, a friend's link among them; beside it a microphone where
+ * the device recognizes speech. The remote reaches it by right from an empty field.
+ */
 @Composable
 private fun SearchField(
     query: String,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
+    onVoice: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val field = modifier.fillMaxWidth()
-    PillField(query, onQuery, R.string.search_field, R.string.search_hint, field, onSearch, R.array.search_hints)
+    val mic = remember { FocusRequester() }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PillField(
+            query,
+            onQuery,
+            R.string.search_field,
+            R.string.search_hint,
+            // A text field keeps right for its cursor.
+            Modifier.weight(1f).onPreviewKeyEvent {
+                val toMic =
+                    onVoice != null &&
+                        query.isBlank() &&
+                        it.type == KeyEventType.KeyDown &&
+                        it.key == Key.DirectionRight
+                if (toMic) mic.requestFocus()
+                toMic
+            },
+            onSearch,
+            R.array.search_hints,
+        )
+        onVoice?.let {
+            IconButton(onClick = it, modifier = Modifier.focusRequester(mic)) {
+                Icon(painterResource(R.drawable.ic_voice_search), stringResource(R.string.voice_search))
+            }
+        }
+    }
 }
 
 @Composable
