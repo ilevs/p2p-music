@@ -199,6 +199,9 @@ Every warning fails the build.
   into the job summary, and a change made for speed reports its numbers before and after.
   Its `chaos` job lets Android's monkey tap the app at random on Android 8.1 and 17 and counts
   crashes, ANRs and a stuck screen (`chaos_crashes`, `chaos_anrs`, `chaos_stuck_ui`).
+  Then `chaos.py` plays an impatient user on two local albums (bursts of taps, the other album
+  while one plays, back, home, rotation, a killed app) and checks that the last pick plays and
+  nothing unrelated cuts the track (`chaos_user_wrong_pick`, `chaos_user_cut_tracks`, ...).
 - `release.yml` publishes a GitHub Release `v0.1.<run number>` on every push to `main`.
 
 <details>

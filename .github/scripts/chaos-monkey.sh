@@ -43,4 +43,32 @@ done
 for m in "chaos_events=$done_events" "chaos_crashes=$crashes" "chaos_anrs=$anrs" "chaos_stuck_ui=$stuck"; do
   echo "METRIC $m" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 done
-[ $((crashes + anrs + stuck)) -eq 0 ]
+monkey_ok=$((crashes + anrs + stuck))
+
+# Step 2: chaos.py, an impatient user on two local albums, checks sound, the last pick and cuts. It reads the Russian
+# texts, as install-check.sh does; the monkey may have changed any setting, so the app starts clean.
+here="$(dirname "$0")"
+adb root > /dev/null; adb wait-for-device
+adb shell pm clear "$package" > /dev/null
+adb shell setprop persist.sys.locale ru-RU
+adb shell setprop ctl.restart zygote
+sleep 10
+adb wait-for-device
+for _ in $(seq 60); do
+  adb shell pm path android 2> /dev/null | grep -q package && adb shell dumpsys window | grep -q mCurrentFocus && break
+  sleep 2
+done
+sleep 10
+adb shell settings put system accelerometer_rotation 0
+work="$(mktemp -d)"
+# Distinct lengths, so the player bar's "played / length" names the track that plays.
+hash_a="$(python3 "$here/make-test-torrent.py" "$work/a")"
+hash_b="$(python3 "$here/make-test-torrent.py" "$work/b" "Второй альбом" "01 Гром.wav=70" "02 Град.wav=80")"
+python3 "$here/seed.py" "$work/a/$hash_a.torrent" "$work/a/data" "$work/b/$hash_b.torrent" "$work/b/data" > seeder.log 2>&1 &
+trap 'kill %1 2>/dev/null' EXIT
+adb reverse tcp:6882 tcp:6882
+python3 "$here/chaos.py" "${CHAOS_USER_SEEDS:-1,$(( $(date +%s) % 100000 ))}" "${CHAOS_USER_STEPS:-30}" "$hash_a" "$hash_b" \
+  | tee chaos-user.txt | grep -v "^METRIC"
+user_ok=${PIPESTATUS[0]}
+grep "^METRIC" chaos-user.txt | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$monkey_ok" -eq 0 ] && [ "$user_ok" -eq 0 ]

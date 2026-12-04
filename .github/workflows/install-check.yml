@@ -198,13 +198,14 @@ jobs:
           sudo apt-get install -y imagemagick > /dev/null
           for f in screen-*.png; do echo "SCREEN $f base64: $(convert "$f" -resize 480x -quality 60 jpg:- | base64 -w0)"; done
 
-  # Chaos step 1: the monkey taps at random, as an impatient user does, and the job counts crashes, ANRs and a
-  # screen that stops answering (METRIC chaos_*). Slowest head unit and newest phone.
+  # Chaos: the monkey taps at random and counts crashes, ANRs and a screen that stops answering; then chaos.py, an
+  # impatient user on two local albums, checks sound, the last pick and cuts (METRIC chaos_*). Slowest head unit
+  # and newest phone.
   chaos:
     name: Chaos monkey (API ${{ matrix.api }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -224,6 +225,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Install the test seeder
+        run: sudo apt-get install -y python3-libtorrent
+
       - name: Monkey in the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -240,5 +244,7 @@ jobs:
           name: chaos-${{ matrix.api }}
           path: |
             monkey-*.txt
+            chaos-user.txt
+            seeder.log
             screen-*.png
           if-no-files-found: ignore
