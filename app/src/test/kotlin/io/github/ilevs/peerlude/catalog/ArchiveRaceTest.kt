@@ -24,8 +24,8 @@ class ArchiveRaceTest {
     private val album = Album("a", "Ghosts I-IV", "Nine Inch Nails", "2008")
     private val state = MutableStateFlow(CatalogState())
     private val server = MockWebServer().apply { start() }
-    private val archive =
-        InternetArchive({ OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build() }, server.url("/"))
+    private val client = OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build()
+    private val archive = InternetArchive({ client }, server.url("/"))
 
     @After
     fun tearDown() {
