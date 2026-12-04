@@ -70,7 +70,8 @@ echo "Installed and running."
 tap_scrolling() {
   for i in $(seq 24); do
     python3 "$here/tap.py" "$1" "${2:-0}" > /dev/null && return 0
-    if [ "$i" -le 12 ]; then adb shell input swipe 160 500 160 300 1000; else adb shell input swipe 160 300 160 500 1000; fi
+    # Swipes start above y=480: lower, on the 640 px phone, lies the player bar, which takes the drag, not the list.
+    if [ "$i" -le 12 ]; then adb shell input swipe 160 400 160 200 1000; else adb shell input swipe 160 200 160 400 1000; fi
     sleep 1
   done
   return 1
@@ -1390,6 +1391,56 @@ grep -q 'content-desc="Пауза"' ui.xml || fail "The vibe played nothing offl
 metric vibe_offline_next_to_sound_s "$started"
 # The network comes back before the next step's app start needs it.
 sleep 5
+echo "::endgroup::"
+
+# ilia, 2026-12-03: "if no track is found for my vibe in 3 seconds, play a local one". HTTP and HTTPS are dropped,
+# so every search and catalog call hangs as on a dead connection while the network stays up; taking the taste chip
+# back (a chip toggles) empties the window of fetched tracks. The next track must come from the device after the 3 s, not after the search.
+echo "::group::My vibe on a slow search"
+# Taps a vibe chip below the aura, scrolling down to it from mid-screen, then scrolls back up.
+tap_vibe_chip() {
+  local found=
+  for _ in 1 2 3 4; do
+    python3 "$here/tap.py" "=$1" > /dev/null && found=1 && break
+    adb shell input swipe $((width / 2)) $((height / 2)) $((width / 2)) $((height / 5)) 800
+    sleep 1
+  done
+  for _ in 1 2 3 4; do adb shell input swipe $((width / 2)) $((height / 5)) $((width / 2)) $((height / 2)) 300; done
+  [ -n "$found" ]
+}
+for ipt in iptables ip6tables; do
+  adb shell "$ipt" -I OUTPUT -p tcp --dport 443 -j DROP
+  adb shell "$ipt" -I OUTPUT -p tcp --dport 80 -j DROP
+done
+tap_vibe_chip "Любимое" || fail "No taste chips on the vibe tab"
+sleep 2
+python3 "$here/tap.py" "Открыть плеер" || fail "No mini player while the vibe plays on a slow search"
+await_desc "Следующий трек" 10 || fail "No next button in the player while the vibe plays on a slow search"
+sounded_before="$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')"
+python3 "$here/tap.py" "=Следующий трек" || fail "No next button in the player while the vibe plays on a slow search"
+started=$(date +%s)
+# The device track playing may end by itself meanwhile: then the app logs "end" for the same wait.
+for _ in $(seq 30); do
+  [ "$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')" -gt "$sounded_before" ] && break
+  sleep 1
+done
+slow_log="$(adb logcat -d -s peerlude:I | grep -i vibe | tail -10)"
+for ipt in iptables ip6tables; do
+  adb shell "$ipt" -D OUTPUT -p tcp --dport 443 -j DROP
+  adb shell "$ipt" -D OUTPUT -p tcp --dport 80 -j DROP
+done
+echo "$slow_log"
+[ "$(adb logcat -d -s peerlude:I | grep -cE 'vibe (tap|end) to sound: ')" -gt "$sounded_before" ] ||
+  fail "The vibe played nothing in 30 s on a slow search"
+echo "$slow_log" | grep -q 'vibe: nothing online in [0-9]* ms, .* from the device' ||
+  fail "The vibe did not play a device track on a slow search"
+metric vibe_slow_search_next_to_sound_s "$started"
+echo "METRIC vibe_slow_search_next_to_sound_ms=$(vibe_ms 'vibe (tap|end) to sound: [0-9]+ ms')" |
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+adb shell input keyevent 4
+sleep 1
+# The taste the later steps expect, picked again.
+tap_vibe_chip "Любимое" || fail "No taste chips on the vibe tab"
 echo "::endgroup::"
 
 # ilia, 2026-11-30: the first tap on "Мой вайб" after opening the app took long. The app now picks the first track
