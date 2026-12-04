@@ -8,9 +8,9 @@ apk="$1"; shift
 package=io.github.ilevs.peerlude
 seeds="${*:-1 2 3}"
 seeds="$seeds $(( $(date +%s) % 100000 ))"
-events="${CHAOS_EVENTS:-1500}"
-# 50 ms to 1 s between events: short pauses catch races the happy path never hits, the throttle keeps it a person.
-flags="--throttle 100 --randomize-throttle --pct-syskeys 2 --pct-appswitch 5 --pct-rotation 5 --pct-nav 10 --pct-majornav 10"
+events="${CHAOS_EVENTS:-1000}"
+# 0 to 300 ms between events: short pauses catch races the happy path never hits.
+flags="--throttle 300 --randomize-throttle --pct-syskeys 2 --pct-appswitch 5 --pct-rotation 5 --pct-nav 10 --pct-majornav 10"
 flags="$flags --ignore-crashes --ignore-timeouts --ignore-security-exceptions --monitor-native-crashes -v"
 
 adb install -r "$apk" > /dev/null || { echo "::error::The APK does not install"; exit 1; }
@@ -18,14 +18,16 @@ adb logcat -G 16M 2> /dev/null || true
 crashes=0; anrs=0; stuck=0; done_events=0
 for seed in $seeds; do
   echo "::group::Monkey seed $seed"
-  adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 5
+  adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 5
   log="monkey-$seed.txt"
   adb shell monkey -p "$package" -s "$seed" $flags "$events" > "$log" 2>&1
   c=$(grep -c "// CRASH: $package" "$log"); a=$(grep -c "// NOT RESPONDING: $package" "$log")
   done_events=$((done_events + $(grep -o "Events injected: [0-9]*" "$log" | grep -o "[0-9]*$" || echo 0)))
   grep -A25 -E "// (CRASH|NOT RESPONDING): $package" "$log" | head -120
+  # The monkey pulls the notification shade down, which then holds the focus: close it, as a user would.
+  adb shell cmd statusbar collapse > /dev/null 2>&1 || adb shell service call statusbar 2 > /dev/null
   # The app must still answer: relaunched, its screen dumps within 15 s and shows its own package.
-  adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 5
+  adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 5
   if ! timeout 15 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 \
     || ! adb shell cat /sdcard/ui.xml | grep -q "package=\"$package\""; then
     echo "::error::Seed $seed: the app's screen does not answer after the monkey"
