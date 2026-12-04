@@ -878,10 +878,18 @@ for _ in $(seq 75); do
   # keyboard it would leave the search.
   adb shell dumpsys input_method | grep -q 'mInputShown=true' && adb shell input keyevent 4
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell cat /sdcard/ui.xml | grep -q 'text="Wish You Were Here"' || continue
+  adb shell cat /sdcard/ui.xml > ui.xml
+  grep -q 'text="Wish You Were Here"' ui.xml || continue
   [ -z "$counted" ] && metric typed_to_albums_s "$typed" && counted=yes
-  # Deezer and iTunes rows carry no year, so the band's row can read just "Pink Floyd".
-  python3 "$here/tap.py" "Pink Floyd · " || python3 "$here/tap.py" "=Pink Floyd" && break
+  # The band's row, by its title: a bare "=Pink Floyd" (Deezer and iTunes rows carry no year) also matched the
+  # player bar's artist while other artists' rows came first, and opened the player instead of the album.
+  row=$(python3 - ui.xml <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = [n.get("text") for n in ET.parse(sys.argv[1]).iter("node") if n.get("text")]
+rows = [after for title, after in zip(texts, texts[1:]) if title == "Wish You Were Here"]
+sys.exit(next((print(i) for i, after in enumerate(rows) if after == "Pink Floyd" or after.startswith("Pink Floyd · ")), 1))
+PY
+  ) && python3 "$here/tap.py" "=Wish You Were Here" "$row" && break
 done || fail "The catalog shows no Pink Floyd album for Wish You Were Here"
 # The loop ends quietly when no row came (its last command is the continue).
 [ -n "$counted" ] || fail "The catalog shows no Wish You Were Here row in 75 s"
