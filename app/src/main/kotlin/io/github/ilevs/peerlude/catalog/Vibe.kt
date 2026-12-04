@@ -122,3 +122,10 @@ internal fun dislikeKey(
     artist: String,
     title: String,
 ) = normalize(artist) + "|" + titleKey(title)
+
+/** The lists' items taking turns: the first of each, then the second of each... */
+internal fun <T> List<List<T>>.interleaved(): List<T> =
+    flatMap { it.withIndex() }.sortedBy { it.index }.map { it.value }
+
+/** The tracks without [artist]'s: an artist skipped early waits for the stream's next search (Thompson draw). */
+internal fun List<VibeTrack>.without(artist: String) = filterNot { normalize(it.artist) == normalize(artist) }

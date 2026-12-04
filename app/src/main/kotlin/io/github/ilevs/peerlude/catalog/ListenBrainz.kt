@@ -29,8 +29,10 @@ class ListenBrainz(
      * underground music (ilia, 2026-11-29): the most similar ones are mostly famous. None when MusicBrainz does not
      * know the artist by that name.
      */
-    fun similarArtists(artist: String): List<String> {
-        val id = musicBrainz.artistId(artist) ?: return emptyList()
+    fun similarArtists(artist: String): List<String> = musicBrainz.artistId(artist)?.let(::similarTo).orEmpty()
+
+    /** [similarArtists] of the artist with MusicBrainz [id]. */
+    internal fun similarTo(id: String): List<String> {
         val similar = radio(id)
         // Without listener counts any similar artists still do.
         val listeners = runCatching { listeners(similar.keys) }.getOrDefault(emptyMap())

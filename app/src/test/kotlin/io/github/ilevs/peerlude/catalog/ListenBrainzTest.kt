@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 import kotlin.system.measureTimeMillis
 
 class ListenBrainzTest {
@@ -44,7 +45,8 @@ class ListenBrainzTest {
     @Test
     fun findsArtistsLikeAnArtistLive() {
         assumeTrue("LIVE_TESTS is not set", System.getenv("LIVE_TESTS") == "true")
-        val client = OkHttpClient()
+        // LB Radio took over OkHttp's default 10 s to answer in CI (2026-12-03).
+        val client = OkHttpClient.Builder().readTimeout(1, TimeUnit.MINUTES).build()
         val musicBrainz = MusicBrainz(client)
         val listenBrainz = ListenBrainz(client, musicBrainz)
         var similar = emptyList<String>()

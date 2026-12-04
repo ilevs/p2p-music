@@ -155,3 +155,33 @@ jobs:
       - name: Speed metrics
         if: ${{ !cancelled() }}
         run: grep -rahoE "METRIC \S+" app/build/test-results/ | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true
+
+  # How good the recommendations are on real listeners' public histories (RecQualityLiveTest): the rec_* and
+  # vibe_replay_* metrics. PRs only, as the other live tests.
+  rec-quality:
+    name: Recommendation quality
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: ./.github/actions/rust
+
+      - name: Measure
+        env:
+          REC_QUALITY: 'true'
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --tests '*RecQualityLiveTest' -i | grep -E "REC|METRIC|FAILED|Exception|at io.github|Assert"
+
+      - name: Quality metrics
+        if: ${{ !cancelled() }}
+        run: grep -rahoE "METRIC \S+" app/build/test-results/ | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true

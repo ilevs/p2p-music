@@ -223,7 +223,7 @@ private fun ScreenContent(
         Screen.Player -> player()
         Screen.ArtistPage -> ArtistScreen(graph.catalog, artist, openAlbum, onBack, modifier)
         Screen.Settings -> settings()
-        Screen.Debug -> DebugScreen(graph.stream, graph.search, toAlbum, modifier = modifier)
+        Screen.Debug -> DebugScreen(graph.stream, graph.search, graph.vibe.stats, toAlbum, modifier = modifier)
         Screen.Artists -> ArtistPollScreen(graph.recs, onFinish = onBack, modifier = modifier)
         null -> TabContent(tab, graph, openAlbum, onScreen, onArtist, modifier)
     }

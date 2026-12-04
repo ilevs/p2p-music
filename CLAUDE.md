@@ -18,4 +18,5 @@ Development is driven by numbers, not by impressions.
 - CI measures them on every PR. A test or script prints `METRIC name=value`, and the job writes these lines to its summary. A new metric is one more such line, not a new tool.
 - A change made for speed or reliability names its metric and reports the number before and after, in the PR and to the owner. No number, no claim: say "not measured" instead.
 - A new step on the user's path (next track, seek, resume, the car) adds its own metric in the same PR.
+- Recommendations: `RecQualityLiveTest` (CI job "Recommendation quality") prints the `rec_*` and `vibe_replay_*` metrics on public ListenBrainz histories; a change to recommendations or the vibe reports them before and after, and updates the table in README "Recommendation quality".
 - A metric that got worse blocks the merge until it is explained or fixed. Live numbers are noisy: compare several runs before calling a small difference a result.
