@@ -33,7 +33,7 @@
   <string name="sources_searching">Ищу раздачи…</string>
   <string name="source_current">Сейчас · %1$s</string>
   <string name="source_auto">Авто</string>
-  <string name="source_auto_details">Все источники сразу, трекеры и Soulseek наравне: играет тот, кто первым начнёт отдавать</string>
+  <string name="source_auto_details">Все источники сразу, трекеры, Soulseek и Internet Archive наравне: играет тот, кто первым начнёт отдавать</string>
   <string name="source_started">%1$s · начало за %2$.1f с</string>
   <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f МБ · %4$.1f МБ/с · %5$s</string>
   <string name="soulseek_slot_free">слот свободен</string>
@@ -75,6 +75,7 @@
   <string name="export_library">Сохранить в файл</string>
   <string name="import_library">Загрузить из файла</string>
   <string name="result_details">%1$s · %2$.0f МБ · Сиды: %3$d</string>
+  <string name="archive_details">%1$s · %2$.0f МБ · по HTTP</string>
   <string name="soulseek_hint">Запасной источник: ищет там альбом, если на трекерах его нет. Аккаунт создаётся при первом входе, пароль не восстановить.</string>
   <string name="login">Логин</string>
   <string name="password">Пароль</string>

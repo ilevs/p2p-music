@@ -69,6 +69,7 @@ import io.github.ilevs.peerlude.playback.TorrentDataSource
 import io.github.ilevs.peerlude.playback.Waveforms
 import io.github.ilevs.peerlude.search.AllSources
 import io.github.ilevs.peerlude.search.Cardigann
+import io.github.ilevs.peerlude.search.InternetArchive
 import io.github.ilevs.peerlude.search.Knaben
 import io.github.ilevs.peerlude.search.NnmClub
 import io.github.ilevs.peerlude.search.ProxySettings
@@ -275,6 +276,10 @@ class AppGraph(
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             findTracks = deezer::searchTracks,
             seen = SeenIndex(context.getSharedPreferences("seen", Context.MODE_PRIVATE)),
+            // Through the tracker proxy, as the trackers' searches.
+            // shortcut: the player streams its files direct; route them through the proxy too if archive.org is
+            // ever blocked where users are.
+            archive = InternetArchive(::trackerClient),
         )
     val lyrics = LrcLib(catalogClient)
 

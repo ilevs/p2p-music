@@ -59,7 +59,7 @@ class SearchCoverageLiveTest {
         results: List<SearchResult>,
     ) = rankTorrents(album, results).any { namesAlbum(album, it) }
 
-    private companion object {
+    internal companion object {
         // Russian, Western and from other countries, popular and niche; the sets of the source research.
         val Albums =
             listOf(

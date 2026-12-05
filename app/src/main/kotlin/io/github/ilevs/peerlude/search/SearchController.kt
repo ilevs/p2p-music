@@ -38,7 +38,7 @@ private const val ALBUM_TRACKS = 3
 private const val RACE_MS = 60_000L
 
 // What the winner of a Soulseek race must send before its album replaces the one playing: a second or more of sound.
-private const val OPENING_BYTES = 1L shl 20
+internal const val OPENING_BYTES = 1L shl 20
 private const val OPENING_MS = 30_000L
 
 // The releases a user is likely to tap: the top of the list, by seeds.

@@ -37,7 +37,7 @@
   <string name="sources_searching">Looking for releases…</string>
   <string name="source_current">Now · %1$s</string>
   <string name="source_auto">Auto</string>
-  <string name="source_auto_details">All sources at once, trackers and Soulseek alike: the first to start sending plays</string>
+  <string name="source_auto_details">All sources at once, trackers, Soulseek and Internet Archive alike: the first to start sending plays</string>
   <string name="source_started">%1$s · sent its start in %2$.1f s</string>
   <string name="soulseek_folder_details">%1$s · %2$s · %3$.0f MB · %4$.1f MB/s · %5$s</string>
   <string name="soulseek_slot_free">slot free</string>
@@ -79,6 +79,7 @@
   <string name="export_library">Save to a file</string>
   <string name="import_library">Load from a file</string>
   <string name="result_details">%1$s · %2$.0f MB · Seeds: %3$d</string>
+  <string name="archive_details">%1$s · %2$.0f MB · streamed over HTTP</string>
   <string name="soulseek_section" translatable="false">Soulseek</string>
   <string name="soulseek_hint">A fallback source: the album is looked up there when the trackers don’t have it. The account is created at the first login, and its password can’t be recovered.</string>
   <string name="login">Login</string>

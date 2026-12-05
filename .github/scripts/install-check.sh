@@ -1529,8 +1529,8 @@ adb uninstall io.github.ilevs.peerlude.voicestub > /dev/null
 for p in $recognizers; do adb shell pm enable --user 0 "$p" > /dev/null; done
 echo "::endgroup::"
 
-# Soulseek, the fallback source: the tracker proxy points nowhere, so both trackers fail and the catalog album
-# must come from Soulseek, the way a user hears an album the trackers do not have. A new account per run and
+# Soulseek, the fallback source: the tracker proxy points nowhere, so the trackers and the Internet Archive fail
+# and the catalog album must come from Soulseek, the way a user hears an album the trackers do not have. A new account per run and
 # emulator: the server drops a session when the same name logs in elsewhere, and a fixed name once stopped
 # accepting its password (API 37.0 on 2026-11-28). The server registers an unknown name on its first login.
 echo "::group::Play a catalog album from Soulseek"

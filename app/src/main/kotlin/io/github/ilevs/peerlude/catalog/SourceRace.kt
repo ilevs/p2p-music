@@ -16,6 +16,7 @@ import io.github.ilevs.peerlude.playback.torrentAlbum
 import io.github.ilevs.peerlude.search.SOULSEEK
 import io.github.ilevs.peerlude.search.SearchResult
 import io.github.ilevs.peerlude.search.TorrentSource
+import io.github.ilevs.peerlude.search.folderId
 import io.github.ilevs.peerlude.search.folderResult
 import io.github.ilevs.peerlude.search.raceOpening
 import io.github.ilevs.peerlude.text
@@ -292,14 +293,31 @@ internal fun MutableStateFlow<CatalogState>.showFolders(
     album: Album,
     folders: List<List<SoulseekFile>>,
 ) = update { state ->
-    // Found before the trackers answered: the trackers' releases join them then (showSources).
-    val sources = if (state.sourcesOf == album.id) state.sources else listOf(AutoSource)
-    val listed = folders.map(::folderResult).filter { result -> sources.none { it.id == result.id } }
-    state.copy(
-        sourcesOf = album.id,
-        sources = ranked(sources + listed, state.starts),
-        folders = state.folders + listed.map(SearchResult::id).zip(folders),
+    val listed =
+        folders.filter { folder ->
+            state.sourcesOf != album.id ||
+                state.sources.none { it.id == folderId(folder) }
+        }
+    state.withOthers(album, listed.map(::folderResult)).copy(
+        folders =
+            state.folders + listed.map(::folderId).zip(listed),
     )
+}
+
+/** Adds [others], found besides the trackers' releases (Internet Archive items), to [album]'s sources, once each. */
+internal fun MutableStateFlow<CatalogState>.showOthers(
+    album: Album,
+    others: List<SearchResult>,
+) = update { it.withOthers(album, others) }
+
+// Found before the trackers answered: the trackers' releases join them then (showSources).
+private fun CatalogState.withOthers(
+    album: Album,
+    others: List<SearchResult>,
+): CatalogState {
+    val known = if (sourcesOf == album.id) sources else listOf(AutoSource)
+    val listed = others.filter { result -> known.none { it.id == result.id } }
+    return copy(sourcesOf = album.id, sources = ranked(known + listed, starts))
 }
 
 /** [sources] by how soon each sent its opening, [AutoSource] first; those not measured last, in the order they came. */

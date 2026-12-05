@@ -43,6 +43,7 @@ import io.github.ilevs.peerlude.engine.SoulseekFile
 import io.github.ilevs.peerlude.playback.AudioFile
 import io.github.ilevs.peerlude.playback.StreamController
 import io.github.ilevs.peerlude.playback.StreamState
+import io.github.ilevs.peerlude.search.ARCHIVE
 import io.github.ilevs.peerlude.search.SearchResult
 
 private const val BYTES_PER_MB = 1_048_576f
@@ -232,6 +233,7 @@ private fun sourceDetails(
     val listed =
         when {
             source == AutoSource -> stringResource(R.string.source_auto_details)
+            source.source == ARCHIVE -> stringResource(R.string.archive_details, source.source, size)
             folder == null -> stringResource(R.string.result_details, source.source, size, source.seeds)
             else -> folderDetails(folder)
         }

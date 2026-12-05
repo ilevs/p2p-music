@@ -9,14 +9,19 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
 import io.github.ilevs.peerlude.engine.TorrentEngine
 import io.github.ilevs.peerlude.engine.TorrentReader
 import io.github.ilevs.peerlude.engine.parseTorrentUri
 
-/** Plays a file straight from a torrent: `torrent://<infohash>/<file index>`. See [TorrentReader]. */
+/**
+ * Plays a file straight from a torrent: `torrent://<infohash>/<file index>`. See [TorrentReader]. Every other URI
+ * (Internet Archive's https files) goes to [other].
+ */
 @OptIn(UnstableApi::class)
 class TorrentDataSource(
     private val engine: TorrentEngine,
+    private val other: DataSource,
 ) : BaseDataSource(true) {
     private var uri: Uri? = null
     private var reader: TorrentReader? = null
@@ -24,9 +29,7 @@ class TorrentDataSource(
     private var isOpened = false
 
     override fun open(dataSpec: DataSpec): Long {
-        val ref =
-            parseTorrentUri(dataSpec.uri.toString())
-                ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+        val ref = parseTorrentUri(dataSpec.uri.toString()) ?: return other.open(dataSpec)
         uri = dataSpec.uri
         transferInitializing(dataSpec)
         val torrentReader = TorrentReader(engine, ref, dataSpec.position)
@@ -46,11 +49,12 @@ class TorrentDataSource(
         offset: Int,
         length: Int,
     ): Int {
+        val torrentReader = reader ?: return other.read(buffer, offset, length)
         val read =
             when {
                 length == 0 -> 0
                 remaining == 0L -> C.RESULT_END_OF_INPUT
-                else -> checkNotNull(reader).read(buffer, offset, minOf(length.toLong(), remaining).toInt())
+                else -> torrentReader.read(buffer, offset, minOf(length.toLong(), remaining).toInt())
             }
         if (read > 0) {
             remaining -= read
@@ -59,9 +63,10 @@ class TorrentDataSource(
         return if (read < 0) C.RESULT_END_OF_INPUT else read
     }
 
-    override fun getUri(): Uri? = uri
+    override fun getUri(): Uri? = uri ?: other.uri
 
     override fun close() {
+        if (reader == null) other.close()
         reader?.close()
         reader = null
         uri = null
@@ -73,7 +78,8 @@ class TorrentDataSource(
 
     class Factory(
         private val engine: TorrentEngine,
+        private val other: DataSource.Factory = DefaultHttpDataSource.Factory(),
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = TorrentDataSource(engine)
+        override fun createDataSource(): DataSource = TorrentDataSource(engine, other.createDataSource())
     }
 }
