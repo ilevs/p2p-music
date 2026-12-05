@@ -276,8 +276,10 @@ class AppGraph(
             tracklist = Tracklists(musicBrainz, itunes, deezer, discogs)::of,
             findTracks = deezer::searchTracks,
             seen = SeenIndex(context.getSharedPreferences("seen", Context.MODE_PRIVATE)),
-            // Direct, as the player streams its files.
-            archive = InternetArchive({ catalogClient }),
+            // Through the tracker proxy, as the trackers' searches.
+            // shortcut: the player streams its files direct; route them through the proxy too if archive.org is
+            // ever blocked where users are.
+            archive = InternetArchive(::trackerClient),
         )
     val lyrics = LrcLib(catalogClient)
 

@@ -9,6 +9,9 @@ import io.github.ilevs.peerlude.search.SearchResult
 // Internet Archive items named after the album whose files are listed; the first that holds the album races.
 private const val ARCHIVE_ITEMS_TRIED = 3
 
+// Items listed among the album's sources: a famous album has dozens of uploads, and Soulseek's folders follow.
+internal const val ARCHIVE_ITEMS_LISTED = 5
+
 /**
  * Searches the Internet Archive and races the first item that holds the album (see [archiveAlbum]): its first
  * track's opening is fetched over HTTP, and the player streams the rest from archive.org. The items named after
@@ -19,7 +22,7 @@ internal fun SourceRace.raceArchive(
     tracks: () -> List<String>,
 ) = run(ARCHIVE) {
     val found = archive.search(album.artist, album.title).filter { namesAlbum(album, it) }
-    state.showOthers(album, found)
+    state.showOthers(album, found.take(ARCHIVE_ITEMS_LISTED))
     val lap = archiveAlbum(archive, album, found, tracks) ?: return@run
     listed(lap.pick, lap.opened)
     archive.opening(checkNotNull(lap.opened.files[0].uri), OPENING_BYTES)

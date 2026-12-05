@@ -434,7 +434,14 @@ class CatalogController(
                 val found = withContext(io) { runCatching { searches.search("${album.artist} ${album.title}") } }
                 mutableState.showSources(album, found.getOrDefault(emptyList()))
                 val items = withContext(io) { runCatching { archive?.search(album.artist, album.title) } }
-                mutableState.showOthers(album, items.getOrNull().orEmpty().filter { namesAlbum(album, it) })
+                mutableState.showOthers(
+                    album,
+                    items
+                        .getOrNull()
+                        .orEmpty()
+                        .filter { namesAlbum(album, it) }
+                        .take(ARCHIVE_ITEMS_LISTED),
+                )
             }
             val shared = withContext(io) { runCatching { findFolders(stream.soulseek, settings.load(), album) } }
             if (state.value.sourcesOf == album.id) mutableState.showFolders(album, shared.getOrDefault(emptyList()))
